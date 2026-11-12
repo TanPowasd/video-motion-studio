@@ -30,6 +30,9 @@ const workflows = {
       'flow_focus',
       'flow_plan',
       'flow_preview_node',
+      'flow_template_inspect',
+      'flow_template_export',
+      'flow_template_plan',
       'workflow_providers',
       'workflow_nodes_query',
       'workflow_inspect',
@@ -420,7 +423,7 @@ export function agentGuide(raw: unknown = {}) {
     },
     discovery: {
       initialTools: 10,
-      availableCapabilities: 174,
+      availableCapabilities: 177,
       search:
         'tools_search returns paginated capability summaries; tool_schema returns one exact interface.',
       invoke:

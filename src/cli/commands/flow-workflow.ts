@@ -188,6 +188,132 @@ export function registerFlowWorkflowCommands(program: Command) {
       }
       output(res);
     });
+  flowCli
+    .command('templates')
+    .description('List fixed-style series templates in local library or inspect one .vmpack')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--id <templateId>', 'Inspect specific template ID in local library')
+    .option('--pack <file>', 'Inspect a .vmpack file path')
+    .action(async (o) =>
+      output(
+        await withProject(o.project, 'flowTemplateInspect', {
+          ...(o.id ? { templateId: o.id } : {}),
+          ...(o.pack ? { packPath: o.pack } : {}),
+        }),
+      ),
+    );
+  flowCli
+    .command('template-export')
+    .description('Export a whole-film pipeline + locked style/voice/brand assets to .vmpack and/or local library')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--flow <path>', 'Flow path')
+    .option('--sequence <id>', 'Mounted sequence ID')
+    .option('--id <templateId>', 'Template ID override')
+    .option('--name <name>', 'Template display name')
+    .option('--version <ver>', 'Semver string', '1.0.0')
+    .option('--description <text>', 'Template description')
+    .option('-o, --output <file>', 'Output .vmpack path')
+    .option('--no-library', 'Skip saving to ~/.vmotion/pipeline-templates')
+    .option('--keep-episode-media', 'Keep unlocked episode baked media instead of stripping')
+    .action(async (o) =>
+      output(
+        await withProject(o.project, 'flowTemplateExport', {
+          action: 'export',
+          ...(o.flow ? { flowPath: o.flow } : {}),
+          ...(o.sequence ? { sequenceId: o.sequence } : {}),
+          ...(o.id ? { templateId: o.id } : {}),
+          ...(o.name ? { name: o.name } : {}),
+          version: o.version,
+          ...(o.description ? { description: o.description } : {}),
+          ...(o.output ? { output: path.resolve(o.output) } : {}),
+          saveToLibrary: Boolean(o.library),
+          stripEpisodeContent: !o.keepEpisodeMedia,
+        }),
+      ),
+    );
+  flowCli
+    .command('template-import')
+    .description('Plan or apply importing a .vmpack or local library series template into the project')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--id <templateId>', 'Template ID in local library')
+    .option('--pack <file>', 'Path to .vmpack archive')
+    .option('--flow-id <id>', 'Target flow ID in project')
+    .option('--sequence <id>', 'Mount imported pipeline onto sequence ID (e.g. main)')
+    .option('--model-remap <json>', 'JSON map {"old.safetensors":"new.safetensors"}', '{}')
+    .option('--episode <file>', 'JSON file of initial episodeValues')
+    .option('--apply', 'Preflight and apply immediately (1-step undo)')
+    .action(async (o) =>
+      output(
+        await withSession(o.project, async (call) => {
+          const episodeValues = o.episode
+            ? JSON.parse(await fsReadFile(path.resolve(o.episode), 'utf8'))
+            : {};
+          const plan = await call('flowTemplatePlan', {
+            action: {
+              op: 'import',
+              ...(o.id ? { templateId: o.id } : {}),
+              ...(o.pack ? { packPath: path.resolve(o.pack) } : {}),
+              ...(o.flowId ? { flowId: o.flowId } : {}),
+              ...(o.sequence ? { mountSequenceId: o.sequence } : {}),
+              modelRemap: JSON.parse(o.modelRemap),
+              episodeValues,
+            },
+          });
+          if (!o.apply) return plan;
+          const preflight = await call('projectPreflight', { ...plan.candidate, visual: false });
+          if (!preflight.valid) {
+            process.exitCode = 2;
+            return { plan, preflight };
+          }
+          const applied = await call('projectApply', plan.apply);
+          return {
+            summary: plan.summary,
+            flowPath: plan.flowPath,
+            remappedModelsCount: plan.remappedModelsCount,
+            revision: applied.revision ?? applied.snapshot?.revision,
+          };
+        }),
+      ),
+    );
+  flowCli
+    .command('fill-episode')
+    .description('Fill new episode script/inputs into a series pipeline; pass --apply to commit')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--flow <path>', 'Flow path')
+    .option('--sequence <id>', 'Mounted sequence ID')
+    .requiredOption('--episode <file>', 'JSON file mapping episodeInputs keys to values')
+    .option('--clear-bakes', 'Clear unlocked bakedItems so all shots re-generate cleanly')
+    .option('--apply', 'Preflight and apply immediately (1-step undo)')
+    .action(async (o) =>
+      output(
+        await withSession(o.project, async (call) => {
+          const episodeValues = JSON.parse(await fsReadFile(path.resolve(o.episode), 'utf8'));
+          const plan = await call('flowTemplatePlan', {
+            action: {
+              op: 'fillEpisode',
+              ...(o.flow ? { flowPath: o.flow } : {}),
+              ...(o.sequence ? { sequenceId: o.sequence } : {}),
+              episodeValues,
+              clearUnlockedBakes: Boolean(o.clearBakes),
+            },
+          });
+          if (!o.apply) return plan;
+          const preflight = await call('projectPreflight', { ...plan.candidate, visual: false });
+          if (!preflight.valid) {
+            process.exitCode = 2;
+            return { plan, preflight };
+          }
+          const applied = await call('projectApply', plan.apply);
+          return {
+            summary: plan.summary,
+            flowPath: plan.flowPath,
+            appliedEpisodeKeys: plan.appliedEpisodeKeys,
+            durationSeconds: plan.durationSeconds,
+            revision: applied.revision ?? applied.snapshot?.revision,
+          };
+        }),
+      ),
+    );
 
   const workflowCli = program
     .command('workflow')

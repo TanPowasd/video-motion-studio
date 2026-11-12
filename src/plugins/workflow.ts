@@ -11,6 +11,14 @@ import {
   flowPreviewNodeSchema,
 } from '../service/flow.js';
 import {
+  flowTemplateExport,
+  flowTemplateExportSchema,
+  flowTemplateInspect,
+  flowTemplateInspectSchema,
+  flowTemplatePlan,
+  flowTemplatePlanSchema,
+} from '../service/pipeline-templates.js';
+import {
   workflowAccept,
   workflowAcceptSchema,
   workflowInspect,
@@ -39,6 +47,9 @@ export const workflowPlugin: BuiltinPluginModule = {
     'flowFocus',
     'flowPlan',
     'flowPreviewNode',
+    'flowTemplateInspect',
+    'flowTemplateExport',
+    'flowTemplatePlan',
     'workflowProviders',
     'workflowNodesQuery',
     'workflowInspect',
@@ -102,6 +113,51 @@ export const workflowPlugin: BuiltinPluginModule = {
           'Render one isolated flow node capsule (0..nodeDuration) to PNG without evaluating unrelated timeline shots. Returns compact timing/hash metadata plus optional inline PNG media.',
         categories: ['workflow', 'render'],
         keywords: '单节点 预览 隔离 渲染 取样 flow preview node isolated frame',
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: 'flow_template_inspect',
+        method: 'flowTemplateInspect',
+        schema: flowTemplateInspectSchema.shape,
+        description:
+          'List fixed-style series pipeline templates in the local library (~/.vmotion/pipeline-templates) or inspect a .vmpack archive (episodeInputs, locked assets, required ComfyUI nodes/models and local /object_info compatibility).',
+        categories: ['workflow'],
+        keywords: '系列 模板 风格锁 列表 检查 兼容 vmpack template inspect series style',
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: 'flow_template_export',
+        method: 'flowTemplateExport',
+        schema: flowTemplateExportSchema.shape,
+        description:
+          'Export a whole-film creation pipeline (flow + locked style/voice/brand/BGM assets + ComfyUI recipes + intro/outro scenes/TSX, stripping unlocked episode bakes and private URLs) into a deterministic .vmpack archive and/or save/delete in the local template library.',
+        categories: ['workflow', 'media'],
+        keywords: '导出 打包 系列模板 固定风格 跨工程 复用 vmpack template export pack series',
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: 'flow_template_plan',
+        method: 'flowTemplatePlan',
+        schema: flowTemplatePlanSchema.omit({ inline: true }).shape,
+        description:
+          'Plan 1-step undoable import of a fixed-style series pipeline template (.vmpack or library templateId, with ComfyUI modelRemap, initial episodeValues and sequence mounting) or fill new episode script/inputs (fillEpisode) into an existing pipeline.',
+        categories: ['workflow', 'editing'],
+        keywords: '导入 套用 系列模板 换文案 填词 新一期 模型映射 vmpack template import fill episode',
         annotations: {
           readOnlyHint: true,
           destructiveHint: false,
@@ -238,6 +294,18 @@ export const workflowRpcHandlers = {
   flowPreviewNode: defineRpcHandler(
     passthroughRpcSchema(flowPreviewNodeSchema),
     async (host, params) => flowPreviewNode(host, params),
+  ),
+  flowTemplateInspect: defineRpcHandler(
+    passthroughRpcSchema(flowTemplateInspectSchema),
+    async (host, params) => flowTemplateInspect(host.root, host.snapshot, params),
+  ),
+  flowTemplateExport: defineRpcHandler(
+    passthroughRpcSchema(flowTemplateExportSchema),
+    async (host, params) => flowTemplateExport(host.root, host.snapshot, params),
+  ),
+  flowTemplatePlan: defineRpcHandler(
+    passthroughRpcSchema(flowTemplatePlanSchema),
+    async (host, params) => flowTemplatePlan(host.root, structuredClone(host.snapshot), params),
   ),
   workflowProviders: defineRpcHandler(
     passthroughRpcSchema(workflowProvidersSchema),

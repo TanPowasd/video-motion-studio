@@ -46,6 +46,7 @@ const workflowTopoOrder = [
   'src/service/workflow/inspect-plan.ts',
   'src/service/workflow/accept.ts',
   'src/service/workflow-runner.ts',
+  'src/service/pipeline-templates.ts',
 ];
 const workflowTopoSet = new Set(workflowTopoOrder);
 const rawServiceBaseFiles = collectTsFiles('src/service').filter(

@@ -416,3 +416,14 @@ export type {
   RecipeDependencyReport,
   RecipeSlotRuntimeValues,
 } from '../core/workflow-convert.js';
+export {
+  PIPELINE_PACK_FORMAT,
+  pipelinePackManifestSchema,
+  pipelinePackFileEntrySchema,
+  pipelinePackModelRefSchema,
+} from '../core/pipeline-pack-schema.js';
+export type {
+  PipelinePackManifest,
+  PipelinePackFileEntry,
+  PipelinePackModelRef,
+} from '../core/pipeline-pack-schema.js';
