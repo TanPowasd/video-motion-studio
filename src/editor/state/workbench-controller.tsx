@@ -1,4 +1,4 @@
-import React, { lazy, useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { SequenceAction } from '../../core/editing.js';
 import type { CompositionDraft } from '../../core/interaction.js';
 import type { KeyframeAction } from '../../core/keyframes.js';
@@ -20,21 +20,6 @@ import {
 } from './workbench-effects.js';
 import { useWorkbenchField } from './workbench-selectors.js';
 import { useWorkbenchStore } from './workbench-store.js';
-const StudioWorkspace = lazy(() =>
-  import('../studio/StudioWorkspace.js').then((m) => ({ default: m.StudioWorkspace })),
-);
-const DriverInspector = lazy(() =>
-  import('../DriverInspector.js').then((m) => ({ default: m.DriverInspector })),
-);
-const DrawingWorkspace = lazy(() =>
-  import('../DrawingWorkspace.js').then((m) => ({ default: m.DrawingWorkspace })),
-);
-const SoundEditor = lazy(() =>
-  import('../SoundEditor.js').then((m) => ({ default: m.SoundEditor })),
-);
-const PluginManager = lazy(() =>
-  import('../PluginManager.js').then((m) => ({ default: m.PluginManager })),
-);
 const uid = () => crypto.randomUUID();
 export function useWorkbenchController() {
   const [state, setState] = useWorkbenchField('project', 'state');
@@ -1185,6 +1170,19 @@ export function useWorkbenchController() {
       }
     }
   };
+  const placeAssetOnSequence = async (assetId: string) => {
+    if (!sequence) return;
+    const result = await run('assetPlace', {
+      assetId,
+      sequenceId: sequence.id,
+      frame: sequenceFrame,
+      revision: stateRef.current?.snapshot.revision,
+    });
+    if (result?.clipId) {
+      setWorkspace('editing');
+      setClipSelected(result.clipId);
+    }
+  };
   useEffect(() => {
     const drop = (event: Event) => {
       const { assetId, clientX, clientY } = (event as CustomEvent<AssetDropDetail>).detail,
@@ -1275,6 +1273,7 @@ export function useWorkbenchController() {
     selectedAsset,
     setSelectedAsset,
     placeAsset,
+    placeAssetOnSequence,
     sequenceFrame,
     stateRef,
     setClipSelected,

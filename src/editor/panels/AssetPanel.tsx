@@ -5,11 +5,7 @@ import type { useWorkbenchController } from '../state/workbench-controller.js';
 
 type ControllerValues = ReturnType<typeof useWorkbenchController>;
 type PanelProps<K extends keyof ControllerValues> = Pick<ControllerValues, K> & {
-  [P in Extract<K, 'project' | 'scene' | 'sequence' | 'state'>]: NonNullable<ControllerValues[P]>;
-} & {
-  selectedClip?: NonNullable<ControllerValues['sequence']>['tracks'][number]['clips'][number] & {
-    trackId: string;
-  };
+  [P in Extract<K, 'project' | 'scene'>]: NonNullable<ControllerValues[P]>;
 };
 
 const uid = () => crypto.randomUUID();
@@ -22,19 +18,16 @@ export const AssetPanel = React.memo(function AssetPanel({
   filter,
   setFilter,
   setMediaManaging,
-  setSoundEditing,
   importAsset,
   snapshot,
   selectedAsset,
   setSelectedAsset,
   placeAsset,
+  placeAssetOnSequence,
   workspace,
   run,
-  sequence,
-  sequenceFrame,
   stateRef,
   setWorkspace,
-  setClipSelected,
   setDrawingId,
   transact,
   setSceneId,
@@ -61,19 +54,16 @@ export const AssetPanel = React.memo(function AssetPanel({
   | 'filter'
   | 'setFilter'
   | 'setMediaManaging'
-  | 'setSoundEditing'
   | 'importAsset'
   | 'snapshot'
   | 'selectedAsset'
   | 'setSelectedAsset'
   | 'placeAsset'
+  | 'placeAssetOnSequence'
   | 'workspace'
   | 'run'
-  | 'sequence'
-  | 'sequenceFrame'
   | 'stateRef'
   | 'setWorkspace'
-  | 'setClipSelected'
   | 'setDrawingId'
   | 'transact'
   | 'setSceneId'
@@ -172,20 +162,7 @@ export const AssetPanel = React.memo(function AssetPanel({
               >
                 加入当前{workspace === 'editing' ? '轨道' : '合成'}
               </button>
-              <button
-                onClick={async () => {
-                  const result = await run('assetPlace', {
-                    assetId: selectedAsset,
-                    sequenceId: sequence.id,
-                    frame: sequenceFrame,
-                    revision: stateRef.current?.snapshot.revision,
-                  });
-                  if (result?.clipId) {
-                    setWorkspace('editing');
-                    setClipSelected(result.clipId);
-                  }
-                }}
-              >
+              <button onClick={() => void placeAssetOnSequence(selectedAsset)}>
                 加入主时间轴
               </button>
               {project.assets.find((a) => a.id === selectedAsset)?.type === 'drawing' && (

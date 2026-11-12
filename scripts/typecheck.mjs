@@ -86,6 +86,7 @@ const editorLeafFiles = editorAll.filter(
 );
 const studioFlowTopoOrder = [
   'src/editor/studio/flow/flow-helpers.ts',
+  'src/editor/studio/flow/FlowToolbar.tsx',
   'src/editor/studio/flow/FlowCanvasLanes.tsx',
   'src/editor/studio/flow/FlowShotFields.tsx',
   'src/editor/studio/flow/FlowCapsuleInspector.tsx',

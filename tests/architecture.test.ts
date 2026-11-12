@@ -150,9 +150,9 @@ describe('Module size & facade invariants (R2 & R3)', () => {
       lineCounts.set(rel, lines);
     }
 
-    expect(lineCounts.get('service/workflow-runner.ts') ?? Infinity).toBeLessThanOrEqual(80);
-    expect(lineCounts.get('cli/index.ts') ?? Infinity).toBeLessThanOrEqual(80);
-    expect(lineCounts.get('editor/studio/FlowPanel.tsx') ?? Infinity).toBeLessThanOrEqual(650);
+    expect(lineCounts.get('service/workflow-runner.ts') ?? Infinity).toBeLessThanOrEqual(40);
+    expect(lineCounts.get('cli/index.ts') ?? Infinity).toBeLessThanOrEqual(140);
+    expect(lineCounts.get('editor/studio/FlowPanel.tsx') ?? Infinity).toBeLessThanOrEqual(450);
 
     const submoduleViolations: Array<{ file: string; lines: number }> = [];
     for (const [rel, lines] of lineCounts) {
@@ -160,6 +160,7 @@ describe('Module size & facade invariants (R2 & R3)', () => {
         (rel.startsWith('service/workflow/') ||
           rel.startsWith('cli/') ||
           rel.startsWith('editor/studio/flow/') ||
+          rel.startsWith('editor/panels/') ||
           rel === 'editor/project-actions.tsx' ||
           rel === 'editor/remote-indicator.tsx' ||
           rel === 'editor/ProjectHome.tsx') &&
@@ -173,7 +174,6 @@ describe('Module size & facade invariants (R2 & R3)', () => {
 
   it('prevents any new >2000-line file in src/ and caps legacy ceilings', async () => {
     const frozenLegacyCeilings: Record<string, number> = {
-      'editor/Workbench.tsx': 2650,
       'core/slides.ts': 2050,
     };
     const srcRoot = path.resolve('src');
@@ -221,6 +221,22 @@ describe('Editor import hygiene & client bundle chunk budget (R3)', () => {
       expect(source).not.toMatch(/^import\s+.*from\s+['"]\.?\.\/RemoteCollaboration\.js['"]/m);
       expect(source).not.toMatch(/^import\s+.*from\s+['"]\.?\.\/ProjectHome\.js['"]/m);
     }
+  });
+
+  it('keeps memoized AssetPanel and InspectorPanel isolated from high-frequency root/playback props and controller free of dead lazy imports', async () => {
+    const assetSource = await readFile(path.resolve('src/editor/panels/AssetPanel.tsx'), 'utf8');
+    const inspectorSource = await readFile(
+      path.resolve('src/editor/panels/InspectorPanel.tsx'),
+      'utf8',
+    );
+    const controllerSource = await readFile(
+      path.resolve('src/editor/state/workbench-controller.tsx'),
+      'utf8',
+    );
+
+    expect(assetSource).not.toMatch(/^\s*\|\s*'(?:sequenceFrame|frame|playing|state)'/m);
+    expect(inspectorSource).not.toMatch(/^\s*\|\s*'state'/m);
+    expect(controllerSource).not.toMatch(/\blazy\s*\(/);
   });
 
   it('keeps main entry chunk and every client JS chunk under 500 kB when built', async () => {

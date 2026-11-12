@@ -20,7 +20,7 @@ import { Field, Section } from './WorkbenchFields.js';
 
 type ControllerValues = ReturnType<typeof useWorkbenchController>;
 type PanelProps<K extends keyof ControllerValues> = Pick<ControllerValues, K> & {
-  [P in Extract<K, 'project' | 'scene' | 'sequence' | 'state'>]: NonNullable<ControllerValues[P]>;
+  [P in Extract<K, 'project' | 'scene' | 'sequence'>]: NonNullable<ControllerValues[P]>;
 } & {
   selectedClip?: NonNullable<ControllerValues['sequence']>['tracks'][number]['clips'][number] & {
     trackId: string;
@@ -68,7 +68,6 @@ export const InspectorPanel = React.memo(function InspectorPanel({
   setError,
   selectedLayer,
   activeDuration,
-  state,
   focusContextFrames,
   setFocusPath,
   setFocusContextFrames,
@@ -111,7 +110,6 @@ export const InspectorPanel = React.memo(function InspectorPanel({
   | 'setError'
   | 'selectedLayer'
   | 'activeDuration'
-  | 'state'
   | 'focusContextFrames'
   | 'setFocusPath'
   | 'setFocusContextFrames'
@@ -593,7 +591,7 @@ export const InspectorPanel = React.memo(function InspectorPanel({
               onEdit={async (fields) => {
                 const plan = await rpc('graphicsPlan', {
                   sceneId,
-                  revision: state.snapshot.revision,
+                  revision: snapshot!.revision,
                   frame: nodeFrame,
                   targets: [
                     {

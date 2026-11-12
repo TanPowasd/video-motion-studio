@@ -64,7 +64,7 @@
 
 > 已消除仓库内 3 个 `1,978–3,190` 行的超长文件，原路径全部保留为薄桶重导出或顶层协调器，外部导入与测试 100% 兼容。
 
-### 3.1 `src/service/workflow-runner.ts`（3,190 行 → 41 行门面 + 7 个子模块）
+### 3.1 `src/service/workflow-runner.ts`（3,190 行 → 7 行 `export *` 门面 + 7 个子模块）
 
 | 子模块 | 职责范围 |
 |---|---|
@@ -75,7 +75,7 @@
 | `src/service/workflow/bridges.ts` | 画布帧 PNG 渲染桥接、ComfyUI Inpaint RGBA 遮罩合成与上传 |
 | `src/service/workflow/execute.ts` | `workflowRun` 与 `workflowTakes` 执行管线（ComfyUI HTTP+WS、本地 HTTP 端点、Agent Inbox 待办槽位与暂存 take 扫描） |
 | `src/service/workflow/accept.ts` | `workflowAccept` 三模态原子烘焙（图片、视频 `trim/fit-speed/extend-shot`、配音与涟漪字幕）及单步撤销 |
-| `src/service/workflow-runner.ts` | 薄门面（41 行）：完整重导出全部 27 个公共函数、Schema 与类型 |
+| `src/service/workflow-runner.ts` | 薄门面（7 行，`<= 40` 行）：`export *` 完整重导出全部公共函数、常量、Schema 与类型 |
 
 ### 3.2 `src/cli/index.ts`（2,087 行 → 21 行入口 + `shared.ts` + 4 个命令组）
 
@@ -86,24 +86,27 @@
 | `src/cli/commands/media-creative.ts` | `registerMediaCreativeCommands`（图片、演示文稿、声音、字形、绘画、跟踪、三维、效果、插件等创作命令） |
 | `src/cli/commands/flow-workflow.ts` | `registerFlowWorkflowCommands`（`flow-*`、`workflow-*` 与 `inbox-*` 命令） |
 | `src/cli/commands/history-remote.ts` | `registerHistoryRemoteCommands`（版本历史分支合并与网络远程协调命令） |
-| `src/cli/index.ts` | Commander 顶层实例与 4 个命令组注册入口（21 行）；`tests/agent-skill.test.ts` 已同步递归扫描 `src/cli/` |
+| `src/cli/index.ts` | Commander 顶层实例与 4 个命令组注册入口（21 行，`<= 140` 行）；`tests/agent-skill.test.ts` 已同步递归扫描 `src/cli/` |
 
-### 3.3 `src/editor/studio/FlowPanel.tsx`（1,978 行 → 585 行协调器 + 4 个子模块）
+### 3.3 `src/editor/studio/FlowPanel.tsx`（1,978 行 → 428 行协调器 + 5 个子模块）
 
 | 子模块 | 职责范围 |
 |---|---|
 | `src/editor/studio/flow/flow-helpers.ts` | `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge`、`createStarterNode` 等纯函数与大纲类型 |
+| `src/editor/studio/flow/FlowToolbar.tsx` | 受控空白流引导卡（`FlowEmptyState`）与场景流顶部状态栏/操作区（`FlowToolbar`） |
 | `src/editor/studio/flow/FlowCanvasLanes.tsx` | 受控左栏三泳道画布（`overlay-lane`、`spine-lane`、`draft-lane`） |
 | `src/editor/studio/flow/FlowShotFields.tsx` | 受控 `shot` 胶囊视觉、工作流绑定、配音与字幕表单 |
 | `src/editor/studio/flow/FlowCapsuleInspector.tsx` | 受控右栏检查器（`capsule` / `variables` / `soundbed` 标签页、单镜隔离预览与 `CandidateActions`） |
-| `src/editor/studio/FlowPanel.tsx` | 顶层状态协调器并保留 `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge` 等具名重导出 |
+| `src/editor/studio/FlowPanel.tsx` | 顶层状态协调器（428 行，`<= 450` 行），保留 `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge` 等具名重导出 |
 
 ---
 
-## 4. 阶段 R3 实施结果：Studio 工作台清理、按需懒加载分包与架构门禁（已完成）
+## 4. 阶段 R3 实施结果：Studio 工作台清理、状态订阅切片隔离、按需懒加载分包与架构门禁（已完成）
 
-### 4.1 清理交错声明与复制遗留死导入
-- 清理 `src/editor/Workbench.tsx`、`src/editor/panels/InspectorPanel.tsx`、`src/editor/panels/AssetPanel.tsx` 中夹在 `import` 之间的 `type` 声明与约 60 处遗留未用静态导入，彻底解除面板之间的虚假打包耦合。
+### 4.1 清理交错声明、死导入与面板 `React.memo` 订阅隔离
+- 清理 `src/editor/Workbench.tsx`、`src/editor/panels/InspectorPanel.tsx`、`src/editor/panels/AssetPanel.tsx` 中夹在 `import` 之间的 `type` 声明与约 60 处遗留未用静态导入，并移除 `src/editor/state/workbench-controller.tsx` 中 5 处未用 `lazy(...)` 声明。
+- **状态订阅切片隔离**：解除 `AssetPanel` 对高频时间轴播放帧 `sequenceFrame` 的订阅（改用稳定闭包回调 `placeAssetOnSequence` 与空高亮常量引用），解除 `InspectorPanel` 对根 `ApplicationState`（`state`）对象的订阅，确保时间轴播放与外部 `inbox` / `changeLog` / `agents` 状态刷新不会击穿两侧面板的 `React.memo`。
+- **工作台拆分（消除前端 `> 2,000` 行单文件）**：拆出 `src/editor/panels/palette-commands.ts`（仅在打开命令面板时按需构造，避免每帧分配约 50 个命令闭包）、`src/editor/panels/CanvasStageToolbar.tsx` 与 `src/editor/panels/WorkbenchModals.tsx`，将 `src/editor/Workbench.tsx` 从 `2,591` 行降至 `1,851` 行（`< 2,000` 行）。
 
 ### 4.2 轻量壳层解耦与次级重型视图按需分包
 - 新增 `src/editor/remote-indicator.tsx`（承载 `openRemoteCollaboration`、`notifyRemoteStateChanged`、`useRemoteIndicator`、`RemoteCollaborationButton`）并在 `src/editor/main.tsx` 通过 `RemoteCollaborationGate` 立即挂载 `dataset.remoteCollabReady = 'true'`，仅在首次触发 `vmotion:remote-collab` 时异步加载 `RemoteCollaboration.tsx`（原路径保留完整重导出）。
@@ -111,10 +114,10 @@
 - 对路由级工作区（`ProjectHome`、`Workbench`）及非首屏常驻面板/弹窗（`InspectorPanel`、`CodeEditor`、`CodeCheck`、`MediaManager`、`VisualAuditPanel`、`TrackingInspector`、`CommandPalette`、`ShortcutSheet`、`NewImageDialog`、`ImageExportDialog`、`VideoEncodeFields`）启用 `React.lazy` + `<Suspense>`。
 - **实测客户端构建分包指标（`npx vite build`）**：
   - 主入口 `dist/client/assets/index-*.js`：**`716.07 kB` → `352.38 kB`**（gzip `105.61 kB`，下降 **`-50.8%`**）。
-  - 工作台核心 chunk `Workbench-*.js`：`189.33 kB`（gzip `64.87 kB`）；`InspectorPanel-*.js`：`54.34 kB`；`RemoteCollaboration-*.js`：`36.25 kB`。
+  - 工作台核心 chunk `Workbench-*.js`：`191.36 kB`（gzip `65.69 kB`）；`InspectorPanel-*.js`：`54.32 kB`；`RemoteCollaboration-*.js`：`36.25 kB`。
   - 全量客户端 JS chunk 均显著低于 `500 kB`，Vite 零超限告警。
 
-### 4.3 架构回归门禁（`tests/architecture.test.ts`，共 11 项断言）
+### 4.3 架构回归门禁（`tests/architecture.test.ts`，共 12 项断言）
 - **R1 单向分层 DAG 守卫（6 项）**：禁止 `platform`、`core/sdk/media`、`service`、`plugins`、`mcp`、`editor/agent-editor` 任何反向跨层或环路复发。
-- **R2/R3 模块体积守卫（2 项）**：锁定拆分门面/协调器与领域子模块行数上限，禁止 `src/` 新增 `> 2,000` 行超长文件并冻结存量历史上限。
-- **R3 导入卫生与分包预算守卫（3 项）**：禁止 `Workbench` / `AssetPanel` / `InspectorPanel` 顶层 `import` 混排，禁止首屏顶部栏静态引入 `RemoteCollaboration` / `ProjectHome`，并断言 `dist/client/assets/*.js` 全部 chunk `< 500 kB`。
+- **R2/R3 模块体积守卫（2 项）**：严格锁定 `workflow-runner.ts <= 40` 行、`cli/index.ts <= 140` 行、`FlowPanel.tsx <= 450` 行及领域子模块 `< 1,200` 行，禁止 `src/` 新增 `> 2,000` 行超长文件（前端已零特例）。
+- **R3 导入卫生、Memo 订阅隔离与分包预算守卫（4 项）**：禁止 `Workbench` / `AssetPanel` / `InspectorPanel` 顶层 `import` 混排，禁止 `AssetPanel` / `InspectorPanel` 重新订阅高频播放帧或根 `state`，禁止首屏顶部栏静态引入 `RemoteCollaboration` / `ProjectHome`，并断言 `dist/client/assets/*.js` 全部 chunk `< 500 kB`。

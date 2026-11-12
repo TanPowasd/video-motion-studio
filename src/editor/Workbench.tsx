@@ -1,19 +1,18 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { InboxRequest } from '../core/inbox-model.js';
-import type { Node } from '../core/model.js';
 import { alignDrafts, layerBox, stillGuides, type AlignMode } from '../core/still.js';
 import type { VideoExportSettings } from '../core/video-export-schema.js';
 import { CanvasInteraction } from './CanvasInteraction.js';
 import { CanvasViewport } from './CanvasViewport.js';
-import type { PaletteCommand } from './CommandPalette.js';
-import { copyText } from './copy-text.js';
 import { FilmToolbar } from './FilmToolbar.js';
 import { Icon } from './Icons.js';
 import { openMcpConnection } from './McpConnection.js';
 import { compositionUrl } from './navigation.js';
 import { Splitter } from './panelLayout.js';
 import { AssetPanel } from './panels/AssetPanel.js';
-import { Field } from './panels/WorkbenchFields.js';
+import { CanvasStageToolbar } from './panels/CanvasStageToolbar.js';
+import { buildWorkbenchPaletteCommands } from './panels/palette-commands.js';
+import { WorkbenchDiagnosticsBanner, WorkbenchSystemModal } from './panels/WorkbenchModals.js';
 import { rpc } from './state/rpc-client.js';
 import { useWorkbenchController } from './state/workbench-controller.js';
 import { mergeApplicationState } from './state/workbench-effects.js';
@@ -27,7 +26,6 @@ import {
   type ArtboardView,
 } from './still/ImageWorkspace.js';
 import type { NewImageSettings } from './still/NewImageDialog.js';
-import { studioTabs } from './studio/types.js';
 import {
   clipHighlights,
   isHead,
@@ -42,7 +40,6 @@ import { ChangeFeed, DiffDialog, type FeedFilter } from './studio-ui/ChangeFeed.
 import { InboxPanel, InboxPrompt } from './studio-ui/InboxPanel.js';
 import { inboxSelection, requestEntries, requestHighlights } from './studio-ui/inbox-ui.js';
 import {
-  MODES,
   inferMode,
   modeFromShortcut,
   readLayout,
@@ -58,15 +55,11 @@ import { StageOverlays } from './studio-ui/StageOverlays.js';
 import { StudioTopBar, type AgentStatus, type Crumb, type MoreAction } from './studio-ui/StudioTopBar.js';
 import './studio-ui/studio-ui.css';
 import {
-  THEME_PREFERENCES,
-  THEME_TOGGLE_KEYS,
   getTheme,
   setThemePreference,
-  themeCommandLabel,
   toggledTheme,
   useTheme,
 } from './theme.js';
-import { ThemeSwitch } from './ThemeSwitch.js';
 import { Timeline } from './Timeline.js';
 import './workbench.css';
 import './studio-shell.css';
@@ -88,9 +81,6 @@ const NewImageDialog = lazy(() =>
 );
 const ImageExportDialog = lazy(() =>
   import('./still/ImageExportDialog.js').then((m) => ({ default: m.ImageExportDialog })),
-);
-const VideoEncodeFields = lazy(() =>
-  import('./VideoEncodeFields.js').then((m) => ({ default: m.VideoEncodeFields })),
 );
 const DrawingWorkspace = lazy(() =>
   import('./DrawingWorkspace.js').then((m) => ({ default: m.DrawingWorkspace })),
@@ -117,6 +107,7 @@ const MediaManager = lazy(() =>
 const VisualAuditPanel = lazy(() =>
   import('./VisualAuditPanel.js').then((m) => ({ default: m.VisualAuditPanel })),
 );
+const EMPTY_HIGHLIGHTS = new Map<string, ReturnType<typeof nodeHighlights> extends Map<string, infer V> ? V : never>();
 const uid = () => crypto.randomUUID();
 export function Workbench() {
   const {
@@ -153,7 +144,7 @@ export function Workbench() {
     selectedAsset,
     setSelectedAsset,
     placeAsset,
-    sequenceFrame,
+    placeAssetOnSequence,
     stateRef,
     setClipSelected,
     transact,
@@ -452,7 +443,7 @@ export function Workbench() {
     const map = new Map(nodeHighlights(changeLog, reviewed, now));
     // Finished requests: mint outlines on what the person pointed at (a .tsx edit has no node target).
     for (const [id, h] of requestHighlights(inbox, changeLog, reviewed, now)) if (!map.has(id)) map.set(id, h);
-    return map;
+    return map.size ? map : EMPTY_HIGHLIGHTS;
   }, [changeLog, reviewed, now, inbox]);
   const clipLights = React.useMemo(() => clipHighlights(changeLog, reviewed, now), [changeLog, reviewed, now]);
   const badges = React.useMemo(() => sceneBadges(changeLog, reviewed, now), [changeLog, reviewed, now]);
@@ -755,403 +746,59 @@ export function Workbench() {
     window.addEventListener('keydown', listener, true);
     return () => window.removeEventListener('keydown', listener, true);
   });
-  // Recomputed per render (cheap) so labels/disabled states always reflect current state.
-  const commands = ((): PaletteCommand[] => {
-    if (!state || !project || !scene || !sequence) return [];
-    const animation = workspace === 'animation',
-      none = !selectedIds.length,
-      list: PaletteCommand[] = [
-        ...MODES.map((m) => ({
-          id: `mode.${m.id}`,
-          group: '模式',
-          label: `${m.name}模式 — ${m.hint}`,
-          keywords: `mode workspace ${m.id} ${m.id === 'motion' ? '动画 animation' : ''}`,
-          icon: m.icon,
-          keys: m.keys,
-          disabled: m.id === mode && workspace !== 'code',
-          run: () => switchMode(m.id),
-        })),
-        ...(
-          [
-            ['drawing', '绘画', 'brush', '逐帧画稿'],
-            ['code', '代码', 'code', 'TypeScript 组件'],
-          ] as const
-        ).map(([id, name, icon, hint]) => ({
-          id: `workspace.${id}`,
-          group: '模式',
-          label: `打开${name}工作区 — ${hint}`,
-          keywords: `workspace ${id}`,
-          icon,
-          disabled: workspace === id,
-          run: () => switchSub(id),
-        })),
-        ...(workspace === 'animation' && mode !== 'music'
-          ? scene.nodes.map((n) => ({
-              id: `object.${n.id}`,
-              group: '对象',
-              label: `${n.name}`,
-              keywords: `${n.id} ${n.type} ${n.type === 'text' ? (n.text ?? '') : ''} 对象 图层 layer`,
-              icon: n.type === 'text' ? 'text' : n.type === 'component' ? 'code' : n.type === 'ellipse' ? 'ellipse' : n.type === 'rect' ? 'rect' : 'layers',
-              run: () => {
-                if (focusPath.length && !interactions?.layers.some((l) => l.node.id === n.id)) {
-                  setFocusPath([]);
-                  setFocusContextFrames([]);
-                  setComposition(undefined);
-                }
-                selectMany([n.id]);
-              },
-            }))
-          : []),
-        ...snapshot!.scenes.map((sc, i) => ({
-          id: `scene.${sc.id}`,
-          group: '场景',
-          label: `${i + 1} ${sc.name}`,
-          keywords: `scene 场景 ${sc.id}`,
-          icon: sc.still ? 'image' : 'scene',
-          disabled: workspace === 'animation' && sc.id === sceneId,
-          run: () => {
-            if (sc.still) setStudio({ mode: 'still' });
-            else if (mode === 'edit' || mode === 'music' || mode === 'still') setStudio({ mode: 'motion' });
-            leaveMusic();
-            enterScene(sc.id);
-          },
-        })),
-        {
-          id: 'ai.follow',
-          group: 'AI 协作',
-          label: studio.followAi ? '关闭跟随 AI' : '开启跟随 AI（自动跳到 AI 刚改的地方）',
-          keywords: 'follow ai 跟随',
-          icon: 'eye',
-          run: () => setStudio((v) => ({ followAi: !v.followAi })),
-        },
-        {
-          id: 'ai.hold',
-          group: 'AI 协作',
-          label: agents?.hold ? '恢复 AI 修改' : '暂停 AI 修改（拒绝 MCP 写入）',
-          keywords: 'pause hold ai mcp 暂停',
-          icon: agents?.hold ? 'play' : 'pause',
-          run: () => void setAgentHold(!agents?.hold),
-        },
-        {
-          id: 'ai.inbox',
-          group: 'AI 协作',
-          label: none ? '向 AI 发画布指令（整个画面）' : `向 AI 发画布指令（${selectedIds.length} 个对象）`,
-          keywords: 'inbox request ask ai prompt 画布指令 指令 外部 AI 请求',
-          keys: 'Ctrl+Enter',
-          icon: 'sparkles',
-          run: () => openInbox(),
-        },
-        {
-          id: 'ai.feed',
-          group: 'AI 协作',
-          label: '打开改动记录',
-          keywords: 'changes history feed 改动 记录',
-          icon: 'reset',
-          run: () => {
+  const commands =
+    overlay === 'palette' && state && project && scene && snapshot
+      ? buildWorkbenchPaletteCommands({
+          state,
+          project,
+          scene,
+          snapshot,
+          mode,
+          workspace,
+          sceneId,
+          selectedIds,
+          focusPath,
+          interactions,
+          studio,
+          agents,
+          stillMode,
+          stillScene,
+          playing,
+          activeDuration,
+          visualCheckBusy,
+          theme,
+          switchMode,
+          switchSub,
+          setFocusPath,
+          setFocusContextFrames,
+          setComposition,
+          selectMany,
+          setStudio,
+          leaveMusic,
+          enterScene,
+          setAgentHold,
+          openInbox,
+          openChangesTab: () => {
             setStudio({ rightTab: 'changes', showRight: true });
             if (fit.rightDrawer) setDrawerOpen(true);
           },
-        },
-        {
-          id: 'file.export',
-          group: '工程',
-          label: '导出作品…',
-          keywords: 'export render mp4 png wav',
-          icon: 'export',
-          run: () => setModal('export'),
-        },
-        {
-          id: 'file.newImage',
-          group: '图片',
-          label: '新建图片…',
-          keywords: 'new image still poster cover thumbnail 图片 海报 封面 缩略图 小红书 公众号',
-          icon: 'image',
-          run: () => {
-            setPlaying(false);
-            setImageDialog('new');
-          },
-        },
-        {
-          id: 'file.exportImage',
-          group: '图片',
-          label: '导出图片…',
-          keywords: 'export image png jpeg webp still poster 导出 图片 海报 封面',
-          icon: 'export',
-          disabled: !stillScene,
-          run: () => {
-            if (!stillScene) return;
-            if (!stillMode) enterScene(stillScene.id);
-            setImageDialog('export');
-          },
-        },
-        ...(stillMode
-          ? (
-              [
-                ['left', '左对齐'],
-                ['hcenter', '水平居中'],
-                ['right', '右对齐'],
-                ['top', '顶对齐'],
-                ['vcenter', '垂直居中'],
-                ['bottom', '底对齐'],
-                ['distribute-h', '水平等距分布'],
-                ['distribute-v', '垂直等距分布'],
-              ] as const
-            ).map(([mode, label]) => ({
-              id: `still.align.${mode}`,
-              group: '图片',
-              label: `${label}（选中图层）`,
-              keywords: `align distribute ${mode} 对齐 分布`,
-              icon: 'layers',
-              disabled: !selectedIds.length || (mode.startsWith('distribute') && selectedIds.length < 3),
-              run: () => void alignSelection(mode),
-            }))
-          : []),
-        {
-          id: 'file.save',
-          group: '工程',
-          label: '保存',
-          keywords: 'save',
-          icon: 'check',
-          keys: 'Ctrl+S',
-          run: () => void run('save'),
-        },
-        {
-          id: 'edit.undo',
-          group: '工程',
-          label: '撤销',
-          keywords: 'undo',
-          icon: 'undo',
-          keys: 'Ctrl+Z',
-          disabled: !state.canUndo,
-          run: () => void run('undo'),
-        },
-        {
-          id: 'edit.redo',
-          group: '工程',
-          label: '重做',
-          keywords: 'redo',
-          icon: 'redo',
-          keys: 'Ctrl+Shift+Z',
-          disabled: !state.canRedo,
-          run: () => void run('redo'),
-        },
-        {
-          id: 'file.settings',
-          group: '工程',
-          label: '工程设置（画布、帧率、时长）',
-          keywords: 'settings project canvas fps',
-          icon: 'settings',
-          run: () => setModal('settings'),
-        },
-        {
-          id: 'file.mcp',
-          group: '工程',
-          label: '连接 MCP / 外部 AI',
-          keywords: 'mcp agent ai connect',
-          icon: 'link',
-          run: () => openMcpConnection(),
-        },
-        {
-          id: 'file.media',
-          group: '工程',
-          label: '媒体与缓存管理',
-          keywords: 'media cache proxy',
-          icon: 'image',
-          run: () => setMediaManaging(true),
-        },
-        {
-          id: 'file.plugins',
-          group: '工程',
-          label: '打开插件管理器',
-          keywords: 'plugins plugin manager 插件 扩展 模块 依赖',
-          icon: 'plug',
-          run: () => openPlugins('list'),
-        },
-        {
-          id: 'file.plugins.install',
-          group: '工程',
-          label: '安装插件…',
-          keywords: 'install plugin vmplugin zip git folder upgrade 插件 安装 升级 导入',
-          icon: 'plus',
-          run: () => openPlugins('install'),
-        },
-        ...studioTabs.map((tab) => ({
-          id: `studio.${tab.id}`,
-          group: '创作工具',
-          label: `${tab.name} — ${tab.description}`,
-          keywords: `studio tool ${tab.id}`,
-          icon: tab.icon,
-          run: () => {
-            setPlaying(false);
-            setStudioTab(tab.id);
-          },
-        })),
-        ...(stillMode ? [] : [
-        {
-          id: 'play.toggle',
-          group: '播放',
-          label: playing ? '暂停' : '播放',
-          keywords: 'play pause',
-          icon: playing ? 'pause' : 'play',
-          keys: 'Space',
-          run: () => setPlaying(!playing),
-        },
-        {
-          id: 'play.start',
-          group: '播放',
-          label: '跳到第一帧',
-          keywords: 'start home',
-          icon: 'skipBack',
-          keys: 'Home',
-          run: () => setFrame(0),
-        },
-        {
-          id: 'play.end',
-          group: '播放',
-          label: '跳到最后一帧',
-          keywords: 'end',
-          icon: 'skipForward',
-          keys: 'End',
-          run: () => setFrame(Math.max(0, activeDuration - 1)),
-        },
-        ]),
-        ...(workspace === 'animation' || workspace === 'editing'
-          ? (
-              [
-                ['text', '文字', 'text'],
-                ['rect', '形状', 'shape rect'],
-                ['ellipse', '椭圆', 'ellipse circle'],
-                ['formula', '公式', 'formula math'],
-                ['chart', '图表', 'chart'],
-              ] as const
-            ).map(([type, label, keywords]) => ({
-              id: `add.${type}`,
-              group: '添加',
-              label: `添加${label}`,
-              keywords: `add ${keywords}`,
-              icon: type === 'formula' ? 'text' : type,
-              run: () => void addNode(type as Node['type']),
-            }))
-          : []),
-        ...(animation
-          ? [
-              {
-                id: 'layer.group',
-                group: '图层',
-                label: '编组选中图层',
-                keywords: 'group',
-                icon: 'layers',
-                keys: 'Ctrl+G',
-                disabled: none,
-                run: () => void editStructure('group'),
-              },
-              {
-                id: 'layer.duplicate',
-                group: '图层',
-                label: '复制图层',
-                keywords: 'duplicate',
-                icon: 'copy',
-                keys: 'Ctrl+D',
-                disabled: none,
-                run: () => void editStructure('duplicate', { offset: { x: 0, y: 0 } }),
-              },
-              {
-                id: 'layer.delete',
-                group: '图层',
-                label: '删除图层',
-                keywords: 'delete remove',
-                icon: 'delete',
-                keys: 'Delete',
-                disabled: none,
-                run: () => void editStructure('delete'),
-              },
-              {
-                id: 'layer.up',
-                group: '图层',
-                label: '上移一层',
-                keywords: 'order up raise',
-                icon: 'up',
-                disabled: none,
-                run: () => void editStructure('order', { direction: 'up' }),
-              },
-              {
-                id: 'layer.down',
-                group: '图层',
-                label: '下移一层',
-                keywords: 'order down lower',
-                icon: 'down',
-                disabled: none,
-                run: () => void editStructure('order', { direction: 'down' }),
-              },
-              {
-                id: 'layer.check',
-                group: '图层',
-                label: '检查画面',
-                keywords: 'visual check audit',
-                icon: 'eye',
-                disabled: visualCheckBusy || playing,
-                run: () => void checkVisual(),
-              },
-            ]
-          : []),
-        {
-          id: 'view.left',
-          group: '面板',
-          label: studio.showLeft ? '隐藏场景与图层栏' : '显示场景与图层栏',
-          keywords: 'panel sidebar left project',
-          icon: 'sidebarLeft',
-          keys: 'Ctrl+Alt+L',
-          run: () => toggleLayout('left'),
-        },
-        {
-          id: 'view.right',
-          group: '面板',
-          label: studio.showRight ? '隐藏改动记录 / 属性栏' : '显示改动记录 / 属性栏',
-          keywords: 'panel inspector right',
-          icon: 'sidebarRight',
-          keys: 'Ctrl+Alt+I',
-          run: () => toggleLayout('right'),
-        },
-        {
-          id: 'view.timeline',
-          group: '面板',
-          label: studio.showTimeline ? '折叠时间轴' : '展开时间轴',
-          disabled: stillMode,
-          keywords: 'timeline collapse expand',
-          icon: 'panelBottom',
-          keys: 'Ctrl+Alt+T',
-          run: () => toggleLayout('timeline'),
-        },
-        {
-          id: 'view.reset',
-          group: '面板',
-          label: '重置布局',
-          keywords: 'reset layout',
-          icon: 'reset',
-          run: resetStudioLayout,
-        },
-        ...THEME_PREFERENCES.map((p) => ({
-          id: `view.theme.${p.id}`,
-          group: '外观',
-          label: themeCommandLabel(p.id),
-          keywords: `theme appearance ${p.id} 主题 外观 ${p.id === 'light' ? '亮色 浅色 白色 light' : p.id === 'dark' ? '暗色 深色 黑色 dark' : '跟随系统 自动 system auto'}`,
-          icon: p.icon,
-          keys: p.id === toggledTheme(theme.resolved) ? THEME_TOGGLE_KEYS : undefined,
-          disabled: theme.preference === p.id,
-          run: () => setThemePreference(p.id),
-        })),
-        {
-          id: 'help.shortcuts',
-          group: '帮助',
-          label: '键盘快捷键',
-          keywords: 'shortcuts keyboard help',
-          icon: 'keyboard',
-          keys: '?',
-          run: () => setOverlay('shortcuts'),
-        },
-      ];
-    return list;
-  })();
+          setModal,
+          setPlaying,
+          setImageDialog,
+          alignSelection,
+          run,
+          setMediaManaging,
+          openPlugins,
+          setStudioTab,
+          setFrame,
+          addNode,
+          editStructure,
+          checkVisual,
+          toggleLayout,
+          resetStudioLayout,
+          setOverlay,
+        })
+      : [];
   if (!state || !project || !scene || !sequence)
     return (
       <div className="loading">
@@ -1413,19 +1060,16 @@ export function Workbench() {
                       filter={filter}
                       setFilter={setFilter}
                       setMediaManaging={setMediaManaging}
-                      setSoundEditing={setSoundEditing}
                       importAsset={importAsset}
                       snapshot={snapshot}
                       selectedAsset={selectedAsset}
                       setSelectedAsset={setSelectedAsset}
                       placeAsset={placeAsset}
+                      placeAssetOnSequence={placeAssetOnSequence}
                       workspace={workspace}
                       run={run}
-                      sequence={sequence}
-                      sequenceFrame={sequenceFrame}
                       stateRef={stateRef}
                       setWorkspace={setWorkspace}
-                      setClipSelected={setClipSelected}
                       setDrawingId={setDrawingId}
                       transact={transact}
                       setSceneId={setSceneId}
@@ -1498,251 +1142,45 @@ export function Workbench() {
                 onExport={() => setImageDialog('export')}
               />
             ) : (
-            <div className="canvas-toolbar">
-              <div className="tool-group">
-                {workspace === 'drawing' ? (
-                  <>
-                    <Icon name="brush" />
-                    <input
-                      aria-label="笔刷颜色"
-                      type="color"
-                      value={paintColor}
-                      onChange={(e) => setPaintColor(e.target.value)}
-                    />
-                    <label>
-                      笔刷{' '}
-                      <input
-                        aria-label="笔刷大小"
-                        type="number"
-                        value={brush}
-                        min={1}
-                        max={100}
-                        onChange={(e) => setBrush(Number(e.target.value))}
-                      />
-                    </label>
-                    <label>
-                      持帧{' '}
-                      <input
-                        aria-label="持帧帧数"
-                        type="number"
-                        value={hold}
-                        min={1}
-                        onChange={(e) => setHold(Number(e.target.value))}
-                      />
-                    </label>
-                    <button className={onion ? 'pressed' : ''} onClick={() => setOnion(!onion)}>
-                      洋葱皮
-                    </button>
-                  </>
-                ) : workspace === 'code' ? (
-                  <>
-                    <Icon name="code" />
-                    <span>{codePath}</span>
-                    <span className="tag">TYPESCRIPT</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="tool-group-label">添加</span>
-                    {[
-                      ['text', 'Text', '文字'],
-                      ['rect', 'Shape', '形状'],
-                      ['ellipse', 'Ellipse', '椭圆'],
-                      ['formula', 'Formula', '公式'],
-                      ['chart', 'Chart', '图表'],
-                    ].map(([type, label, name]) => (
-                      <button
-                        key={type}
-                        className="tool-button"
-                        title={`添加${name}`}
-                        aria-label={label}
-                        onClick={() => addNode(type as Node['type'])}
-                      >
-                        <Icon name={type === 'formula' ? 'text' : type} size={16} />
-                        <span>{name}</span>
-                      </button>
-                    ))}
-                    {workspace === 'animation' && (
-                      <>
-                        <span className="toolbar-separator" />
-                        <button
-                          title="编组 · Ctrl+G"
-                          aria-label="编组"
-                          disabled={!selectedIds.length}
-                          onClick={() => editStructure('group')}
-                        >
-                          <Icon name="layers" />
-                        </button>
-                        <button
-                          title="复制图层 · Ctrl+D"
-                          aria-label="复制图层"
-                          disabled={!selectedIds.length}
-                          onClick={() => editStructure('duplicate', { offset: { x: 0, y: 0 } })}
-                        >
-                          <Icon name="copy" />
-                        </button>
-                        <button
-                          title="从选中图层创建重复器，保留并隐藏来源"
-                          aria-label="创建重复器"
-                          disabled={!selectedIds.length || saving}
-                          onClick={createRepeated}
-                        >
-                          <Icon name="repeat" />
-                        </button>
-                        <button
-                          title="将选中图层预合成为可复用共享场景"
-                          aria-label="生成共享场景"
-                          disabled={!selectedIds.length || saving}
-                          onClick={createSharedScene}
-                        >
-                          <Icon name="scene" />
-                        </button>
-                        <select
-                          aria-label="添加共享场景"
-                          title="添加已存在的共享场景"
-                          value=""
-                          disabled={saving}
-                          className="scene-place-select"
-                          onChange={(e) => {
-                            void insertSharedScene(e.target.value);
-                          }}
-                        >
-                          <option value="">引用场景…</option>
-                          {snapshot!.scenes
-                            .filter((s) => s.id !== sceneId)
-                            .map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                        </select>
-                        <button
-                          title="删除图层 · Delete"
-                          aria-label="删除图层"
-                          disabled={!selectedIds.length}
-                          onClick={() => editStructure('delete')}
-                        >
-                          <Icon name="delete" />
-                        </button>
-                        <button
-                          title="上移一层"
-                          aria-label="上移图层"
-                          disabled={!selectedIds.length}
-                          onClick={() => editStructure('order', { direction: 'up' })}
-                        >
-                          <Icon name="up" />
-                        </button>
-                        <button
-                          title="下移一层"
-                          aria-label="下移图层"
-                          disabled={!selectedIds.length}
-                          onClick={() => editStructure('order', { direction: 'down' })}
-                        >
-                          <Icon name="down" />
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
-              </div>
-              {workspace === 'animation' && (mode === 'effects' || mode === 'type' || mode === 'motion') && (
-                <div className="tool-group mode-tools" role="group" aria-label="模式工具">
-                  <span className="toolbar-separator" />
-                  {(mode === 'effects'
-                    ? ([
-                        ['graph', '节点图', 'scene'],
-                        ['particles', '粒子', 'sparkles'],
-                        ['space', '三维', 'cube'],
-                        ['storyboard', '转场', 'film'],
-                        ['review', '画面检查', 'eye'],
-                      ] as const)
-                    : mode === 'motion'
-                      ? ([['motion', '动作模板', 'layers']] as const)
-                      : ([] as const)
-                  ).map(([tab, label, icon]) => (
-                    <button key={tab} className="tool-button" title={label} onClick={() => { setPlaying(false); setStudioTab(tab); }}>
-                      <Icon name={icon} size={15} />
-                      <span>{label}</span>
-                    </button>
-                  ))}
-                  {mode === 'effects' && (
-                    <button className="tool-button" title="效果堆栈 / 抠像 / 混合" onClick={() => openInspector('effects')}>
-                      <Icon name="settings" size={15} />
-                      <span>效果堆栈</span>
-                    </button>
-                  )}
-                  {mode === 'motion' && (
-                    <button className="tool-button" title="关键帧与曲线" onClick={() => openInspector('animation')}>
-                      <Icon name="key" size={15} />
-                      <span>关键帧</span>
-                    </button>
-                  )}
-                  {mode === 'type' && (
-                    <>
-                      <button className="tool-button" disabled={node?.type !== 'text'} title="字形面板：覆盖率、拼字、部件" onClick={() => setGlyphPanel(true)}>
-                        <span className="tool-glyph">字</span>
-                        <span>字形面板</span>
-                      </button>
-                      <button className="tool-button" title="逐字动画 / 路径文字" onClick={() => openInspector('animation')}>
-                        <Icon name="text" size={15} />
-                        <span>逐字动画</span>
-                      </button>
-                      <button className="tool-button" title="导入 SRT / VTT 字幕（剪辑模式）" onClick={() => switchMode('edit')}>
-                        <Icon name="film" size={15} />
-                        <span>字幕</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="top-spacer" />
-              {workspace === 'code' ? (
-                <>
-                  <button
-                    className="compact"
-                    disabled={codeBusy || !codeBase}
-                    onClick={() => checkCode()}
-                  >
-                    {' '}
-                    {codeBusy ? '检查中…' : '预检代码'}{' '}
-                  </button>
-                  <button
-                    className="primary compact"
-                    disabled={!codeDirty || codeBusy || !codeBase}
-                    onClick={() => checkCode(true)}
-                  >
-                    保存组件
-                  </button>
-                </>
-              ) : (
-                <span className="preview-quality">
-                  <select
-                    aria-label="素材预览方式"
-                    value={previewMedia}
-                    onChange={(e) => setPreviewMedia(e.target.value as 'auto' | 'original')}
-                  >
-                    <option value="auto">代理优先</option>
-                    <option value="original">原始素材</option>
-                  </select>
-                  <span />
-                  <select
-                    aria-label="预览质量"
-                    value={previewQuality}
-                    onChange={(e) => setPreviewQuality(Number(e.target.value))}
-                  >
-                    {[480, 720, 960, 1280, 1920].map((width) => (
-                      <option key={width} value={width}>
-                        稳定预览 · {width}px
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              )}
-              {workspace === 'animation' && (
-                <button className="compact" disabled={visualCheckBusy || playing} onClick={checkVisual}>
-                  {visualCheckBusy ? '画面检查中…' : '检查画面'}
-                </button>
-              )}
-            </div>
+              <CanvasStageToolbar
+                workspace={workspace}
+                mode={mode}
+                paintColor={paintColor}
+                setPaintColor={setPaintColor}
+                brush={brush}
+                setBrush={setBrush}
+                hold={hold}
+                setHold={setHold}
+                onion={onion}
+                setOnion={setOnion}
+                codePath={codePath}
+                selectedIds={selectedIds}
+                saving={saving}
+                scenes={snapshot!.scenes}
+                sceneId={sceneId}
+                node={node}
+                codeBusy={codeBusy}
+                codeDirty={codeDirty}
+                codeBase={codeBase}
+                previewMedia={previewMedia}
+                setPreviewMedia={setPreviewMedia}
+                previewQuality={previewQuality}
+                setPreviewQuality={setPreviewQuality}
+                visualCheckBusy={visualCheckBusy}
+                playing={playing}
+                addNode={addNode}
+                editStructure={editStructure}
+                createRepeated={createRepeated}
+                createSharedScene={createSharedScene}
+                insertSharedScene={insertSharedScene}
+                setPlaying={setPlaying}
+                setStudioTab={setStudioTab}
+                openInspector={openInspector}
+                onOpenGlyphPanel={() => setGlyphPanel(true)}
+                switchMode={switchMode}
+                checkCode={checkCode}
+                checkVisual={checkVisual}
+              />
             )}
             {workspace === 'code' ? (
               <Suspense fallback={<div className="studio-loading">正在打开代码编辑器…</div>}>
@@ -2172,7 +1610,6 @@ export function Workbench() {
                     setError={setError}
                     selectedLayer={selectedLayer}
                     activeDuration={activeDuration}
-                    state={state}
                     focusContextFrames={focusContextFrames}
                     setFocusPath={setFocusPath}
                     setFocusContextFrames={setFocusContextFrames}
@@ -2304,29 +1741,7 @@ export function Workbench() {
           快捷键
         </button>
       </footer>
-      {(state.diagnostics.length > 0 || state.conflicts.length > 0) && (
-        <div className="diagnostics">
-          <strong>{state.conflicts.length ? '文件冲突' : '工程诊断'}</strong>
-          {state.conflicts.map((c, i) => (
-            <div key={i}>
-              <span>
-                {c.file} {c.path}
-              </span>
-              <button onClick={() => run('resolve', { index: i, choice: 'ours' })}>
-                保留界面版本
-              </button>
-              <button onClick={() => run('resolve', { index: i, choice: 'theirs' })}>
-                采用文件版本
-              </button>
-            </div>
-          ))}
-          {state.diagnostics.map((d, i) => (
-            <p key={i}>
-              {d.code}: {d.message}
-            </p>
-          ))}
-        </div>
-      )}
+      <WorkbenchDiagnosticsBanner state={state} run={run} />
       {overlay === 'palette' && (
         <Suspense fallback={null}>
           <CommandPalette commands={commands} onClose={() => setOverlay(undefined)} />
@@ -2393,177 +1808,26 @@ export function Workbench() {
         </Suspense>
       )}
       {modal && (
-        <div className="modal-backdrop" onClick={() => setModal(undefined)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <button
-              className="modal-close"
-              aria-label="Close dialog"
-              onClick={() => setModal(undefined)}
-            >
-              <Icon name="close" />
-            </button>
-            {modal === 'export' ? (
-              <>
-                <span className="eyebrow">让想法成为影片</span>
-                <h2>导出你的作品</h2>
-                <p>基于固定工程版本，在本地渲染。</p>
-                <label className="modal-field">
-                  格式
-                  <select
-                    value={format}
-                    onChange={(e) => {
-                      setFormat(e.target.value);
-                      setExportPath(
-                        `${state.root}/exports/${e.target.value === 'png' ? 'frames' : `video.${e.target.value}`}`,
-                      );
-                    }}
-                  >
-                    <option value="mp4">MP4 视频</option>
-                    <option value="png">PNG 图像序列</option>
-                    <option value="wav">WAV 音频</option>
-                  </select>
-                </label>
-                <label className="modal-field">
-                  输出路径
-                  <input value={exportPath} onChange={(e) => setExportPath(e.target.value)} />
-                </label>
-                <label className="modal-field">
-                  特效渲染设备
-                  <select
-                    aria-label="导出渲染设备"
-                    value={exportGpu}
-                    onChange={(e) => setExportGpu(e.target.value)}
-                  >
-                    <option value="auto">自动选择</option>
-                    <option value="cpu">CPU</option>
-                    <option value="gpu">要求硬件 GPU</option>
-                  </select>
-                </label>
-                {format === 'mp4' && (
-                  <Suspense fallback={null}>
-                    <VideoEncodeFields
-                      value={videoExport ?? project.videoExport ?? {}}
-                      saved={project.videoExport}
-                      onChange={setVideoExport}
-                      run={run}
-                      transact={transact}
-                    />
-                  </Suspense>
-                )}
-                <div className="export-summary">
-                  <span>
-                    分辨率
-                    <strong>
-                      {project.width} × {project.height}
-                    </strong>
-                  </span>
-                  <span>
-                    时长<strong>{(sequence.duration / fps).toFixed(1)} sec</strong>
-                  </span>
-                  <span>
-                    帧率<strong>{fps.toFixed(2)} fps</strong>
-                  </span>
-                </div>
-                <button
-                  className="primary modal-primary"
-                  onClick={async () => {
-                    const result = await run('render', {
-                      output: exportPath,
-                      format,
-                      gpu: exportGpu,
-                      ...(format === 'mp4' ? (videoExport ?? project.videoExport ?? {}) : {}),
-                      revision: stateRef.current?.snapshot.revision,
-                      ...(sequence.workArea
-                        ? { start: sequence.workArea.start, end: sequence.workArea.end }
-                        : {}),
-                    });
-                    if (result) {
-                      setJobs((j) => [...j, result]);
-                      setModal(undefined);
-                    }
-                  }}
-                >
-                  <Icon name="export" />
-                  开始本地渲染
-                </button>
-              </>
-            ) : modal === 'connect' ? (
-              <>
-                <span className="eyebrow">外部工具</span>
-                <h2>连接你的 agent</h2>
-                <p>
-                  外部 agent 可以直接修改工程文件，也可通过本地 MCP 检查工程、执行编辑并获取画面。
-                </p>
-                <pre>
-                  {JSON.stringify(
-                    {
-                      mcpServers: {
-                        vmotion: state.connection,
-                      },
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-                <button
-                  className="secondary"
-                  onClick={() => copyText(state.root)}
-                >
-                  复制工程路径
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="eyebrow">工程设置</span>
-                <h2>工程画布</h2>
-                <Field
-                  label="宽度"
-                  value={project.width}
-                  onChange={(v) => transact([{ type: 'updateProject', patch: { width: v } }])}
-                />
-                <Field
-                  label="高度"
-                  value={project.height}
-                  onChange={(v) => transact([{ type: 'updateProject', patch: { height: v } }])}
-                />
-                <Field
-                  label="FPS numerator"
-                  value={project.fps.num}
-                  onChange={(v) =>
-                    transact([
-                      { type: 'updateProject', patch: { fps: { ...project.fps, num: v } } },
-                    ])
-                  }
-                />
-                <Field
-                  label="FPS denominator"
-                  value={project.fps.den}
-                  onChange={(v) =>
-                    transact([
-                      { type: 'updateProject', patch: { fps: { ...project.fps, den: v } } },
-                    ])
-                  }
-                />
-                <Field
-                  label="序列帧数"
-                  value={sequence.duration}
-                  onChange={(v) =>
-                    transact([
-                      { type: 'updateSequence', sequenceId: sequence.id, patch: { duration: v } },
-                    ])
-                  }
-                />
-                <p>SDR · sRGB · 48 kHz audio</p>
-                <p>新建或打开其他工程请使用顶部项目入口（Ctrl+N / Ctrl+O）。</p>
-                <div className="settings-appearance">
-                  <h3>界面外观</h3>
-                  <ThemeSwitch />
-                  <small>只影响本机界面，不写入工程；画面内容不随主题变化。{THEME_TOGGLE_KEYS} 切换亮色 / 暗色。</small>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <WorkbenchSystemModal
+          modal={modal}
+          setModal={setModal}
+          state={state}
+          project={project}
+          sequence={sequence}
+          fps={fps}
+          format={format}
+          setFormat={setFormat}
+          exportPath={exportPath}
+          setExportPath={setExportPath}
+          exportGpu={exportGpu}
+          setExportGpu={setExportGpu}
+          videoExport={videoExport}
+          setVideoExport={setVideoExport}
+          stateRef={stateRef}
+          run={run}
+          transact={transact}
+          setJobs={setJobs}
+        />
       )}
       {diffGroup && (
         <DiffDialog
