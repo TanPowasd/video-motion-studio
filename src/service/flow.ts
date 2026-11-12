@@ -12,13 +12,27 @@ import {
 } from '../core/model.js';
 import type { FileEdit } from '../core/file-edits.js';
 import {
+  arePipelinePortsCompatible,
+  detectPipelineCycle,
   flowDocumentSchema,
   flowIdSchema,
   flowNodeIdSchema,
   flowNodeSchema,
   flowSoundBedSchema,
+  getPipelineNodeDescriptor,
+  isPipelineOnlyNodeType,
+  pipelineEdgeSchema,
+  pipelineEpisodeInputSchema,
+  pipelineGroupSchema,
+  pipelinePortNameSchema,
+  pipelineViewportSchema,
+  scriptSheetItemSchema,
   type FlowNode,
 } from '../core/flow-schema.js';
+import {
+  autoLayoutPipelineNodes,
+  buildStarterSeriesPipeline,
+} from '../core/pipeline-compiler.js';
 import {
   compileFlow,
   compileSingleFlowNode,
@@ -152,7 +166,41 @@ function summarizeNode(node: FlowNode): string {
   if (node.type === 'beat-cut') {
     return `beat-cut:${node.soundAssetId} (${node.items.length} cuts, every ${node.beatsPerCut} beat(s))`;
   }
-  return `broll->${node.anchor.nodeId}${node.anchor.segmentId ? `#${node.anchor.segmentId}` : ''} (+${node.anchor.offsetSeconds}s)`;
+  if (node.type === 'broll-overlay') {
+    return `broll->${node.anchor.nodeId}${node.anchor.segmentId ? `#${node.anchor.segmentId}` : ''} (+${node.anchor.offsetSeconds}s)`;
+  }
+  if (node.type === 'script-sheet') {
+    return `分镜表 · ${node.items.length} 条镜头`;
+  }
+  if (node.type === 'media-source') {
+    return `素材源(${node.mediaKind}) · ${node.assetIds.length} 项`;
+  }
+  if (node.type === 'style-card') {
+    const refs = node.referenceAssetIds.length ? ` · ${node.referenceAssetIds.length} 参考图` : '';
+    return `画风锁${refs}${node.promptPrefix ? ` · ${node.promptPrefix.slice(0, 28)}` : ''}`;
+  }
+  if (node.type === 'voice-profile') {
+    return `音色锁 · ${node.provider}:${node.voicePreset} (${node.speed}x)`;
+  }
+  if (node.type === 'brand-pack') {
+    return `包装锁 · 字幕:${node.subtitle.mode} · ${node.defaultTiming.mode}`;
+  }
+  if (node.type === 'sound-bed') {
+    return `BGM锁 · ${node.bed.assetId}${node.bed.ducking?.enabled ? ' (闪避)' : ''}`;
+  }
+  if (node.type === 'gen-image' || node.type === 'gen-video' || node.type === 'gen-tts') {
+    const baked = Object.keys(node.bakedItems).length;
+    return `${node.type}(${node.engine.backend})${node.engine.workflow ? `:${node.engine.workflow}` : ''}${baked ? ` · 已烘焙 ${baked}` : ''}`;
+  }
+  if (node.type === 'scene-render') {
+    return node.target.kind === 'scene'
+      ? `动态场景 · ${node.target.sceneId}`
+      : `JSX组件 · ${node.target.source}`;
+  }
+  if (node.type === 'shot-compose') {
+    return `镜头与字幕组装${node.timing ? ` [${node.timing.mode}]` : ''}`;
+  }
+  return `成片序列输出 · ${node.segmentCount} 段插槽`;
 }
 
 export const flowOutlineSchema = z
@@ -185,9 +233,20 @@ export function flowOutline(snapshot: Snapshot, raw: unknown) {
     files: snapshot.files,
   });
   const placementMap = new Map(compiled.placements.map((p) => [p.nodeId, p]));
+  const placementsBySource = new Map<string, typeof compiled.placements>();
+  for (const p of compiled.placements) {
+    const srcId = p.sourceNodeId ?? p.nodeId;
+    const list = placementsBySource.get(srcId) ?? [];
+    list.push(p);
+    placementsBySource.set(srcId, list);
+  }
+  const graphIds = [...bundle.entries.keys()].filter(
+    (id) => bundle.entries.get(id)?.role === 'graph',
+  );
   const orderedIds = [
     ...bundle.document.spine,
     ...bundle.document.overlays,
+    ...graphIds,
     ...bundle.draftNodeIds,
   ];
   const pageIds = orderedIds.slice(req.offset, req.offset + req.limit);
@@ -203,6 +262,7 @@ export function flowOutline(snapshot: Snapshot, raw: unknown) {
     flowPath: bundle.flowPath,
     flowId: bundle.document.id,
     name: bundle.document.name,
+    isGraph: bundle.isGraph,
     split: bundle.split,
     nodesDir: bundle.nodesDir,
     mountedSequences: snapshot.sequences
@@ -214,10 +274,25 @@ export function flowOutline(snapshot: Snapshot, raw: unknown) {
       total: orderedIds.length,
       spine: bundle.document.spine.length,
       overlays: bundle.document.overlays.length,
+      graph: graphIds.length,
       drafts: bundle.draftNodeIds.length,
+      edges: bundle.document.edges.length,
       unbakedVisual,
       unbakedVoice,
     },
+    ...(bundle.isGraph
+      ? {
+          edges: bundle.document.edges,
+          groups: bundle.document.groups,
+          ...(bundle.document.viewport ? { viewport: bundle.document.viewport } : {}),
+          ...(bundle.document.episodeInputs.length > 0
+            ? { episodeInputs: bundle.document.episodeInputs }
+            : {}),
+          ...(bundle.document.templateOrigin
+            ? { templateOrigin: bundle.document.templateOrigin }
+            : {}),
+        }
+      : {}),
     ...(bundle.document.soundBed
       ? {
           soundBed: {
@@ -232,21 +307,66 @@ export function flowOutline(snapshot: Snapshot, raw: unknown) {
     hasMore: req.offset + pageIds.length < orderedIds.length,
     items: pageIds.map((id) => {
       const entry = bundle.entries.get(id)!;
-      const placement = placementMap.get(id);
+      const directPlacement = placementMap.get(id);
+      const sourcePlacements = placementsBySource.get(id);
+      const firstP = directPlacement ?? sourcePlacements?.[0];
+      const lastP = directPlacement ?? sourcePlacements?.at(-1);
+      const descriptor = getPipelineNodeDescriptor(
+        entry.node as { type: string; segmentCount?: number },
+      );
+      const bakeRep = compiled.bakeReports?.[id];
       return {
         id,
         role: entry.role,
         type: entry.node.type,
         name: entry.node.name ?? id,
         enabled: entry.node.enabled,
+        locked: entry.node.locked,
+        ...(entry.node.pos ? { pos: entry.node.pos } : {}),
         ...(entry.node.chapter ? { chapter: entry.node.chapter } : {}),
         file: entry.file,
-        ...(placement
+        ports: {
+          category: descriptor.category,
+          badge: descriptor.badge,
+          inputs: descriptor.inputs,
+          outputs: descriptor.outputs,
+        },
+        ...(firstP && lastP
           ? {
-              startSeconds: Number(placement.startSeconds.toFixed(3)),
-              endSeconds: Number(placement.endSeconds.toFixed(3)),
-              startFrame: placement.startFrame,
-              durationFrames: placement.durationFrames,
+              startSeconds: Number(firstP.startSeconds.toFixed(3)),
+              endSeconds: Number(lastP.endSeconds.toFixed(3)),
+              startFrame: firstP.startFrame,
+              durationFrames: Math.max(1, lastP.endFrame - firstP.startFrame),
+              ...(sourcePlacements && sourcePlacements.length > 1
+                ? {
+                    itemSpans: sourcePlacements.slice(0, 64).map((sp) => ({
+                      itemId: sp.itemId ?? sp.nodeId,
+                      startFrame: sp.startFrame,
+                      endFrame: sp.endFrame,
+                      startSeconds: Number(sp.startSeconds.toFixed(3)),
+                      endSeconds: Number(sp.endSeconds.toFixed(3)),
+                    })),
+                  }
+                : {}),
+            }
+          : {}),
+        ...(bakeRep
+          ? {
+              bakeSummary: {
+                modality: bakeRep.modality,
+                backend: bakeRep.backend,
+                ...(bakeRep.workflow ? { workflow: bakeRep.workflow } : {}),
+                totalItems: bakeRep.totalItems,
+                bakedCount: bakeRep.bakedCount,
+                unbakedItemIds: bakeRep.unbakedItemIds,
+                items: bakeRep.items.slice(0, 32).map((it) => ({
+                  itemId: it.itemId,
+                  label: it.label,
+                  isBaked: it.isBaked,
+                  ...(it.bakedAssetId ? { bakedAssetId: it.bakedAssetId } : {}),
+                  composedPrompt: it.composedPrompt.slice(0, 160),
+                })),
+              },
             }
           : {}),
         contentHash: entry.contentHash,
@@ -280,24 +400,32 @@ export function flowFocus(snapshot: Snapshot, raw: unknown) {
   });
 
   let targetId = req.nodeId;
+  let activeItemId: string | undefined;
   let querySeconds: number | undefined = req.atSeconds;
   if (!targetId) {
     if (req.atFrame !== undefined) {
       querySeconds = (req.atFrame * snapshot.project.fps.den) / snapshot.project.fps.num;
     }
     if (querySeconds !== undefined) {
-      const spineHit = compiled.placements.find(
-        (p) => p.role === 'spine' && querySeconds! >= p.startSeconds && querySeconds! < p.endSeconds,
-      );
+      const spineHit = compiled.placements
+        .filter(
+          (p) => p.role === 'spine' && querySeconds! >= p.startSeconds && querySeconds! < p.endSeconds,
+        )
+        .at(-1);
       const anyHit =
         spineHit ??
         compiled.placements.find(
           (p) => querySeconds! >= p.startSeconds && querySeconds! <= p.endSeconds,
         ) ??
         compiled.placements.at(-1);
-      targetId = anyHit?.nodeId;
+      targetId = anyHit?.sourceNodeId ?? anyHit?.nodeId;
+      activeItemId = anyHit?.itemId;
     } else {
-      targetId = bundle.document.spine[0] ?? bundle.document.overlays[0] ?? bundle.draftNodeIds[0];
+      targetId =
+        bundle.document.spine[0] ??
+        bundle.document.overlays[0] ??
+        [...bundle.entries.keys()][0] ??
+        bundle.draftNodeIds[0];
     }
   }
   if (!targetId) {
@@ -310,7 +438,11 @@ export function flowFocus(snapshot: Snapshot, raw: unknown) {
       nodeId: targetId,
     });
   }
-  const placement = compiled.placements.find((p) => p.nodeId === targetId);
+  const placement =
+    compiled.placements.find((p) => p.nodeId === targetId) ??
+    compiled.placements.find(
+      (p) => p.sourceNodeId === targetId && (!activeItemId || p.itemId === activeItemId),
+    );
   const spineIdx = bundle.document.spine.indexOf(targetId);
   const prevIds =
     spineIdx > 0
@@ -369,6 +501,8 @@ export function flowFocus(snapshot: Snapshot, raw: unknown) {
         }
       : {}),
     node: entry.rawNode,
+    ...(activeItemId ? { activeItemId } : {}),
+    ...(compiled.bakeReports?.[targetId] ? { bakeReport: compiled.bakeReports[targetId] } : {}),
     ...(rawJson !== resolvedJson ? { resolvedNode: entry.node } : {}),
     neighbors: {
       previous: prevIds.map((id) => {
@@ -390,7 +524,10 @@ export function flowFocus(snapshot: Snapshot, raw: unknown) {
           name: e.node.name ?? id,
           type: e.node.type,
           startSeconds: p ? Number(p.startSeconds.toFixed(3)) : undefined,
-          transitionIn: e.node.type === 'broll-overlay' ? undefined : e.node.transitionIn,
+          transitionIn:
+            e.node.type === 'shot' || e.node.type === 'transcript-cut' || e.node.type === 'beat-cut'
+              ? e.node.transitionIn
+              : undefined,
           summary: summarizeNode(e.node),
         };
       }),
@@ -434,19 +571,63 @@ const timelineFlowEditSchema: z.ZodType<TimelineFlowEdit> = z.discriminatedUnion
     .strict(),
 ]);
 
+const flowNodeTypeEnumSchema = z.enum([
+  'shot',
+  'transcript-cut',
+  'beat-cut',
+  'broll-overlay',
+  'script-sheet',
+  'media-source',
+  'style-card',
+  'voice-profile',
+  'brand-pack',
+  'sound-bed',
+  'gen-image',
+  'gen-video',
+  'gen-tts',
+  'scene-render',
+  'shot-compose',
+  'sequence-out',
+]);
+
+/**
+ * Compact JSON-Schema input wrapper for MCP `flow_plan` (`< 9 kB` instead of inlining all 16 node
+ * union branches twice), while delegating 100% strict validation to `flowNodeSchema`.
+ */
+const flowNodeInputSchema = z
+  .object({
+    id: flowNodeIdSchema,
+    type: flowNodeTypeEnumSchema,
+    name: z.string().min(1).max(240).optional(),
+    pos: z.tuple([z.number().finite(), z.number().finite()]).optional(),
+    locked: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .passthrough()
+  .superRefine((val, ctx) => {
+    const res = flowNodeSchema.safeParse(val);
+    if (!res.success) {
+      for (const issue of res.error.issues) ctx.addIssue(issue);
+    }
+  });
+
 const rawFlowPlanActionSchema = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('init'),
       flowId: flowIdSchema,
       name: z.string().min(1).max(240).optional(),
+      preset: z.enum(['series-pipeline', 'blank-canvas', 'linear']).optional(),
       split: z.boolean().default(true),
       mountSequenceId: z.string().min(1).max(200).optional(),
       variables: z.record(z.union([z.string(), z.number().finite(), z.boolean()])).default({}),
       soundBed: flowSoundBedSchema.optional(),
-      nodes: z.array(flowNodeSchema).max(500).default([]),
+      nodes: z.array(flowNodeInputSchema).max(500).default([]),
       spine: z.array(flowNodeIdSchema).max(500).optional(),
       overlays: z.array(flowNodeIdSchema).max(200).optional(),
+      edges: z.array(pipelineEdgeSchema).max(2000).optional(),
+      groups: z.array(pipelineGroupSchema).max(64).optional(),
+      episodeInputs: z.array(pipelineEpisodeInputSchema).max(64).optional(),
     })
     .strict(),
   z
@@ -461,8 +642,8 @@ const rawFlowPlanActionSchema = z.discriminatedUnion('op', [
   z
     .object({
       op: z.literal('upsertNode'),
-      node: flowNodeSchema,
-      role: z.enum(['spine', 'overlay', 'draft']).optional(),
+      node: flowNodeInputSchema,
+      role: z.enum(['spine', 'overlay', 'graph', 'draft']).optional(),
       index: z.number().int().nonnegative().optional(),
       afterNodeId: flowNodeIdSchema.optional(),
     })
@@ -479,6 +660,51 @@ const rawFlowPlanActionSchema = z.discriminatedUnion('op', [
       op: z.literal('removeNode'),
       nodeId: flowNodeIdSchema,
       deleteFile: z.boolean().default(true),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('connect'),
+      edgeId: flowNodeIdSchema.optional(),
+      fromNode: flowNodeIdSchema,
+      fromPort: pipelinePortNameSchema,
+      toNode: flowNodeIdSchema,
+      toPort: pipelinePortNameSchema,
+      appendMulti: z.boolean().default(false),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('disconnect'),
+      edgeId: flowNodeIdSchema.optional(),
+      fromNode: flowNodeIdSchema.optional(),
+      fromPort: pipelinePortNameSchema.optional(),
+      toNode: flowNodeIdSchema.optional(),
+      toPort: pipelinePortNameSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('layoutNodes'),
+      positions: z
+        .record(z.tuple([z.number().finite(), z.number().finite()]))
+        .optional(),
+      autoLayout: z.boolean().default(false),
+      groups: z.array(pipelineGroupSchema).max(64).optional(),
+      viewport: pipelineViewportSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('setEpisodeInputs'),
+      episodeInputs: z.array(pipelineEpisodeInputSchema).max(64),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('fillEpisode'),
+      values: z.record(z.unknown()),
+      clearEpisodeBakes: z.boolean().default(true),
     })
     .strict(),
   z
@@ -611,14 +837,52 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
         file: targetFlowPath,
       });
     }
-    const inferredSpine =
-      act.spine ?? act.nodes.filter((n) => n.type !== 'broll-overlay').map((n) => n.id);
-    const inferredOverlays =
-      act.overlays ?? act.nodes.filter((n) => n.type === 'broll-overlay').map((n) => n.id);
+
+    let seedNodes: FlowNode[] = act.nodes.map((n) => flowNodeSchema.parse(n));
+    let seedEdges = act.edges ?? [];
+    let seedGroups = act.groups ?? [];
+    let seedEpisodeInputs = act.episodeInputs ?? [];
+    let isPresetGraph = false;
+
+    if (act.preset === 'series-pipeline' && seedNodes.length === 0) {
+      const audioAsset = working.project.assets.find((a) => a.type === 'audio');
+      const starter = buildStarterSeriesPipeline(act.flowId, act.name ?? act.flowId, {
+        introSceneId: baseScenes[0]?.id,
+        soundBedAssetId: audioAsset?.id,
+      });
+      seedNodes = starter.nodes;
+      seedEdges = act.edges ?? starter.document.edges;
+      seedGroups = act.groups ?? starter.document.groups;
+      seedEpisodeInputs = act.episodeInputs ?? starter.document.episodeInputs;
+      isPresetGraph = true;
+    } else if (act.preset === 'blank-canvas' && seedNodes.length === 0) {
+      seedNodes = [
+        flowNodeSchema.parse({
+          id: 'seq-out',
+          type: 'sequence-out',
+          name: '成片序列输出',
+          pos: [640, 220],
+          segmentCount: 3,
+        }),
+      ];
+      isPresetGraph = true;
+    }
+
+    const useGraphTopology =
+      isPresetGraph ||
+      seedEdges.length > 0 ||
+      seedNodes.some((n) => isPipelineOnlyNodeType(n.type));
+
+    const inferredSpine = useGraphTopology
+      ? (act.spine ?? [])
+      : (act.spine ?? seedNodes.filter((n) => n.type !== 'broll-overlay').map((n) => n.id));
+    const inferredOverlays = useGraphTopology
+      ? (act.overlays ?? [])
+      : (act.overlays ?? seedNodes.filter((n) => n.type === 'broll-overlay').map((n) => n.id));
 
     if (act.split) {
       const nodesDir = flowNodesDir(targetFlowPath);
-      for (const node of act.nodes) {
+      for (const node of seedNodes) {
         const parsedNode = flowNodeSchema.parse(node);
         nextFiles[`${nodesDir}/${parsedNode.id}.json`] = json(parsedNode);
       }
@@ -629,12 +893,15 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
         name: act.name ?? act.flowId,
         spine: inferredSpine,
         overlays: inferredOverlays,
+        ...(seedEdges.length > 0 ? { edges: seedEdges } : {}),
+        ...(seedGroups.length > 0 ? { groups: seedGroups } : {}),
+        ...(seedEpisodeInputs.length > 0 ? { episodeInputs: seedEpisodeInputs } : {}),
         variables: act.variables,
         ...(act.soundBed ? { soundBed: act.soundBed } : {}),
       });
       nextFiles[targetFlowPath] = json(doc);
     } else {
-      const inlineNodes = Object.fromEntries(act.nodes.map((n) => [n.id, n]));
+      const inlineNodes = Object.fromEntries(seedNodes.map((n) => [n.id, n]));
       const doc = flowDocumentSchema.parse({
         kind: 'flow',
         version: 1,
@@ -642,6 +909,9 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
         name: act.name ?? act.flowId,
         spine: inferredSpine,
         overlays: inferredOverlays,
+        ...(seedEdges.length > 0 ? { edges: seedEdges } : {}),
+        ...(seedGroups.length > 0 ? { groups: seedGroups } : {}),
+        ...(seedEpisodeInputs.length > 0 ? { episodeInputs: seedEpisodeInputs } : {}),
         variables: act.variables,
         ...(act.soundBed ? { soundBed: act.soundBed } : {}),
         nodes: inlineNodes,
@@ -685,24 +955,30 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
     });
 
     if (act.op === 'upsertNode') {
-      const res = writeNodeToBundleFiles(nextFiles, targetFlowPath, act.node, beforeBundle.split);
+      const parsedUpsertNode = flowNodeSchema.parse(act.node);
+      const res = writeNodeToBundleFiles(nextFiles, targetFlowPath, parsedUpsertNode, beforeBundle.split);
       nextFiles = res.files;
 
-      const defaultRole = act.node.type === 'broll-overlay' ? 'overlay' : 'spine';
-      const existingRole = beforeBundle.entries.get(act.node.id)?.role;
+      const defaultRole =
+        beforeBundle.isGraph || isPipelineOnlyNodeType(parsedUpsertNode.type)
+          ? 'graph'
+          : parsedUpsertNode.type === 'broll-overlay'
+            ? 'overlay'
+            : 'spine';
+      const existingRole = beforeBundle.entries.get(parsedUpsertNode.id)?.role;
       const desiredRole = act.role ?? existingRole ?? defaultRole;
 
-      let nextSpine = beforeBundle.document.spine.filter((id) => id !== act.node.id);
-      let nextOverlays = beforeBundle.document.overlays.filter((id) => id !== act.node.id);
+      let nextSpine = beforeBundle.document.spine.filter((id) => id !== parsedUpsertNode.id);
+      let nextOverlays = beforeBundle.document.overlays.filter((id) => id !== parsedUpsertNode.id);
 
       if (desiredRole === 'spine') {
-        if (act.node.type === 'broll-overlay') {
+        if (parsedUpsertNode.type === 'broll-overlay' || isPipelineOnlyNodeType(parsedUpsertNode.type)) {
           throw new VmotionError(
             'FLOW_ROLE_MISMATCH',
-            `Node "${act.node.id}" of type "broll-overlay" must use role="overlay" or "draft"`,
+            `Node "${parsedUpsertNode.id}" of type "${parsedUpsertNode.type}" uses freeform graph ports rather than legacy spine[]`,
           );
         }
-        if (beforeBundle.document.spine.includes(act.node.id) && act.index === undefined && !act.afterNodeId) {
+        if (beforeBundle.document.spine.includes(parsedUpsertNode.id) && act.index === undefined && !act.afterNodeId) {
           nextSpine = [...beforeBundle.document.spine];
         } else if (act.afterNodeId) {
           const idx = nextSpine.indexOf(act.afterNodeId);
@@ -712,25 +988,25 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
               `afterNodeId "${act.afterNodeId}" is not in spine`,
             );
           }
-          nextSpine.splice(idx + 1, 0, act.node.id);
+          nextSpine.splice(idx + 1, 0, parsedUpsertNode.id);
         } else if (act.index !== undefined) {
-          nextSpine.splice(Math.min(nextSpine.length, act.index), 0, act.node.id);
+          nextSpine.splice(Math.min(nextSpine.length, act.index), 0, parsedUpsertNode.id);
         } else {
-          nextSpine.push(act.node.id);
+          nextSpine.push(parsedUpsertNode.id);
         }
       } else if (desiredRole === 'overlay') {
-        if (act.node.type !== 'broll-overlay') {
+        if (parsedUpsertNode.type !== 'broll-overlay') {
           throw new VmotionError(
             'FLOW_ROLE_MISMATCH',
-            `Node "${act.node.id}" of type "${act.node.type}" cannot be placed in overlays[]`,
+            `Node "${parsedUpsertNode.id}" of type "${parsedUpsertNode.type}" cannot be placed in overlays[]`,
           );
         }
-        if (beforeBundle.document.overlays.includes(act.node.id) && act.index === undefined) {
+        if (beforeBundle.document.overlays.includes(parsedUpsertNode.id) && act.index === undefined) {
           nextOverlays = [...beforeBundle.document.overlays];
         } else if (act.index !== undefined) {
-          nextOverlays.splice(Math.min(nextOverlays.length, act.index), 0, act.node.id);
+          nextOverlays.splice(Math.min(nextOverlays.length, act.index), 0, parsedUpsertNode.id);
         } else {
-          nextOverlays.push(act.node.id);
+          nextOverlays.push(parsedUpsertNode.id);
         }
       }
 
@@ -776,6 +1052,12 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
       }
       const nextSpine = beforeBundle.document.spine.filter((id) => id !== act.nodeId);
       const nextOverlays = beforeBundle.document.overlays.filter((id) => id !== act.nodeId);
+      const nextEdges = beforeBundle.document.edges.filter(
+        (e) => e.fromNode !== act.nodeId && e.toNode !== act.nodeId,
+      );
+      const nextEpisodeInputs = beforeBundle.document.episodeInputs.filter(
+        (ep) => ep.nodeId !== act.nodeId,
+      );
       const nextInline = beforeBundle.document.nodes
         ? { ...beforeBundle.document.nodes }
         : undefined;
@@ -785,6 +1067,8 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
         ...beforeBundle.document,
         spine: nextSpine,
         overlays: nextOverlays,
+        edges: nextEdges,
+        episodeInputs: nextEpisodeInputs,
       };
       if (nextInline && Object.keys(nextInline).length > 0) docObj.nodes = nextInline;
       else delete docObj.nodes;
@@ -794,6 +1078,178 @@ export async function flowPlan(root: string, snapshot: Snapshot, raw: unknown) {
         delete nextFiles[existing.file];
       }
       summary = `Removed flow node "${act.nodeId}"${act.deleteFile ? '' : ' (kept as draft file)'}`;
+    } else if (act.op === 'connect') {
+      const srcEntry = beforeBundle.entries.get(act.fromNode);
+      const dstEntry = beforeBundle.entries.get(act.toNode);
+      if (!srcEntry) {
+        throw new VmotionError('FLOW_MISSING_NODE', `Source node "${act.fromNode}" does not exist`);
+      }
+      if (!dstEntry) {
+        throw new VmotionError('FLOW_MISSING_NODE', `Target node "${act.toNode}" does not exist`);
+      }
+      const srcSpec = getPipelineNodeDescriptor(
+        srcEntry.node as { type: string; segmentCount?: number },
+      );
+      const dstSpec = getPipelineNodeDescriptor(
+        dstEntry.node as { type: string; segmentCount?: number },
+      );
+      const outPort = srcSpec.outputs.find((p) => p.name === act.fromPort);
+      const inPort = dstSpec.inputs.find((p) => p.name === act.toPort);
+      if (!outPort) {
+        throw new VmotionError(
+          'FLOW_INVALID_PORT',
+          `Node "${act.fromNode}" (${srcEntry.node.type}) has no output port "${act.fromPort}"`,
+        );
+      }
+      if (!inPort) {
+        throw new VmotionError(
+          'FLOW_INVALID_PORT',
+          `Node "${act.toNode}" (${dstEntry.node.type}) has no input port "${act.toPort}"`,
+        );
+      }
+      if (!arePipelinePortsCompatible(outPort.type, inPort.type)) {
+        throw new VmotionError(
+          'FLOW_PORT_TYPE_MISMATCH',
+          `Cannot wire ${outPort.type} (${act.fromNode}.${act.fromPort}) into ${inPort.type} (${act.toNode}.${act.toPort})`,
+        );
+      }
+
+      const filtered = act.appendMulti
+        ? beforeBundle.document.edges.filter(
+            (e) =>
+              !(
+                e.fromNode === act.fromNode &&
+                e.fromPort === act.fromPort &&
+                e.toNode === act.toNode &&
+                e.toPort === act.toPort
+              ),
+          )
+        : beforeBundle.document.edges.filter(
+            (e) => !(e.toNode === act.toNode && e.toPort === act.toPort),
+          );
+
+      const cleanId =
+        act.edgeId ??
+        `e-${act.fromNode}-${act.fromPort}-${act.toNode}-${act.toPort}`.replace(
+          /[^a-zA-Z0-9_-]/g,
+          '-',
+        ).slice(0, 76);
+      const candidateEdges = [
+        ...filtered.filter((e) => e.id !== cleanId),
+        {
+          id: cleanId,
+          fromNode: act.fromNode,
+          fromPort: act.fromPort,
+          toNode: act.toNode,
+          toPort: act.toPort,
+        },
+      ];
+      const cyc = detectPipelineCycle(candidateEdges);
+      if (cyc) {
+        throw new VmotionError(
+          'FLOW_CYCLE',
+          `Connecting ${act.fromNode} -> ${act.toNode} would create a cycle: ${cyc.join(' -> ')}`,
+        );
+      }
+      nextFiles[targetFlowPath] = json(
+        flowDocumentSchema.parse({
+          ...beforeBundle.document,
+          edges: candidateEdges,
+        }),
+      );
+      summary = `Connected ${act.fromNode}.${act.fromPort} -> ${act.toNode}.${act.toPort}`;
+    } else if (act.op === 'disconnect') {
+      const nextEdges = beforeBundle.document.edges.filter((e) => {
+        if (act.edgeId && e.id === act.edgeId) return false;
+        if (
+          !act.edgeId &&
+          (!act.fromNode || e.fromNode === act.fromNode) &&
+          (!act.fromPort || e.fromPort === act.fromPort) &&
+          (!act.toNode || e.toNode === act.toNode) &&
+          (!act.toPort || e.toPort === act.toPort)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      nextFiles[targetFlowPath] = json(
+        flowDocumentSchema.parse({
+          ...beforeBundle.document,
+          edges: nextEdges,
+        }),
+      );
+      summary = `Disconnected ${beforeBundle.document.edges.length - nextEdges.length} wire(s)`;
+    } else if (act.op === 'layoutNodes') {
+      const computedPositions = act.autoLayout
+        ? autoLayoutPipelineNodes(
+            new Map([...beforeBundle.entries.entries()].map(([id, e]) => [id, e.rawNode])),
+            beforeBundle.document.edges,
+          )
+        : {};
+      const mergedPositions = { ...computedPositions, ...(act.positions ?? {}) };
+      for (const [nid, pos] of Object.entries(mergedPositions)) {
+        const entry = beforeBundle.entries.get(nid);
+        if (!entry) continue;
+        const updated = flowNodeSchema.parse({
+          ...entry.rawNode,
+          pos: [Math.round(pos[0]), Math.round(pos[1])],
+        });
+        nextFiles = writeNodeToBundleFiles(nextFiles, targetFlowPath, updated, beforeBundle.split).files;
+      }
+      if (act.groups !== undefined || act.viewport !== undefined) {
+        const currentManifest = flowDocumentSchema.parse(JSON.parse(nextFiles[targetFlowPath]));
+        nextFiles[targetFlowPath] = json(
+          flowDocumentSchema.parse({
+            ...currentManifest,
+            ...(act.groups !== undefined ? { groups: act.groups } : {}),
+            ...(act.viewport !== undefined ? { viewport: act.viewport } : {}),
+          }),
+        );
+      }
+      summary = act.autoLayout
+        ? `Auto-laid out ${Object.keys(mergedPositions).length} pipeline nodes`
+        : `Updated canvas layout in ${targetFlowPath}`;
+    } else if (act.op === 'setEpisodeInputs') {
+      nextFiles[targetFlowPath] = json(
+        flowDocumentSchema.parse({
+          ...beforeBundle.document,
+          episodeInputs: act.episodeInputs,
+        }),
+      );
+      summary = `Configured ${act.episodeInputs.length} episode input slot(s)`;
+    } else if (act.op === 'fillEpisode') {
+      let updatedCount = 0;
+      for (const ep of beforeBundle.document.episodeInputs) {
+        if (!Object.hasOwn(act.values, ep.key)) continue;
+        const val = act.values[ep.key];
+        const targetEntry = beforeBundle.entries.get(ep.nodeId);
+        if (!targetEntry) continue;
+        let nextNodeObj: Record<string, unknown> = { ...targetEntry.rawNode };
+        if (ep.kind === 'script-items' && targetEntry.rawNode.type === 'script-sheet') {
+          const parsedItems = z.array(scriptSheetItemSchema).max(500).parse(val);
+          nextNodeObj = { ...targetEntry.rawNode, items: parsedItems };
+        } else {
+          nextNodeObj[ep.field] = val;
+        }
+        const validated = flowNodeSchema.parse(nextNodeObj);
+        nextFiles = writeNodeToBundleFiles(nextFiles, targetFlowPath, validated, beforeBundle.split).files;
+        updatedCount++;
+      }
+      if (act.clearEpisodeBakes) {
+        for (const entry of beforeBundle.entries.values()) {
+          if (
+            (entry.rawNode.type === 'gen-image' ||
+              entry.rawNode.type === 'gen-video' ||
+              entry.rawNode.type === 'gen-tts') &&
+            !entry.rawNode.locked &&
+            Object.keys(entry.rawNode.bakedItems).length > 0
+          ) {
+            const cleared = flowNodeSchema.parse({ ...entry.rawNode, bakedItems: {} });
+            nextFiles = writeNodeToBundleFiles(nextFiles, targetFlowPath, cleared, beforeBundle.split).files;
+          }
+        }
+      }
+      summary = `Populated ${updatedCount} episode input slot(s) for new episode`;
     } else if (act.op === 'reorder') {
       const nextDoc = flowDocumentSchema.parse({
         ...beforeBundle.document,
@@ -1047,6 +1503,7 @@ export const flowPreviewNodeSchema = z
     flowPath: z.string().min(1).max(300).optional(),
     sequenceId: z.string().min(1).max(200).optional(),
     nodeId: flowNodeIdSchema,
+    itemId: flowNodeIdSchema.optional(),
     localSeconds: z.number().finite().nonnegative().optional(),
     progress: z.number().finite().min(0).max(1).default(0.5),
     width: z.number().int().min(64).max(1920).default(480),
@@ -1061,11 +1518,16 @@ export async function flowPreviewNode(host: RenderPreviewHost, raw: unknown) {
   const { flowPath } = resolveTargetFlowPath(snapshot, req.flowPath, req.sequenceId);
   const baseScenes = baseProjectScenes(snapshot);
   const bundle = resolveFlowBundle(snapshot.files, flowPath, snapshot.project, baseScenes);
-  const single = compileSingleFlowNode(bundle, req.nodeId, {
-    project: snapshot.project,
-    scenes: baseScenes,
-    files: snapshot.files,
-  });
+  const single = compileSingleFlowNode(
+    bundle,
+    req.nodeId,
+    {
+      project: snapshot.project,
+      scenes: baseScenes,
+      files: snapshot.files,
+    },
+    req.itemId,
+  );
 
   const fps = snapshot.project.fps;
   const targetFrame =

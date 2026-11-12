@@ -519,6 +519,38 @@ export async function validateSnapshot(root: string, snapshot: Snapshot): Promis
                   error('MISSING_SCENE', `Flow node "${n.id}": missing item scene ${item.refId}`, entry.file);
               }
             }
+            if (n.type === 'style-card') {
+              for (const aid of n.referenceAssetIds) {
+                if (!assetIdsSet.has(aid))
+                  error('MISSING_ASSET', `Flow style-card "${n.id}": missing reference asset ${aid}`, entry.file);
+              }
+            } else if (n.type === 'voice-profile') {
+              if (n.voiceRefAssetId && !assetIdsSet.has(n.voiceRefAssetId))
+                error('MISSING_ASSET', `Flow voice-profile "${n.id}": missing voiceRefAssetId ${n.voiceRefAssetId}`, entry.file);
+            } else if (n.type === 'brand-pack') {
+              for (const sid of [n.introSceneId, n.outroSceneId, n.watermarkSceneId]) {
+                if (sid && !baseSceneIds.has(sid))
+                  error('MISSING_SCENE', `Flow brand-pack "${n.id}": missing scene ${sid}`, entry.file);
+              }
+            } else if (n.type === 'sound-bed') {
+              if (!assetIdsSet.has(n.bed.assetId))
+                error('MISSING_ASSET', `Flow sound-bed "${n.id}": missing asset ${n.bed.assetId}`, entry.file);
+            } else if (n.type === 'media-source') {
+              for (const aid of n.assetIds) {
+                if (!assetIdsSet.has(aid))
+                  error('MISSING_ASSET', `Flow media-source "${n.id}": missing asset ${aid}`, entry.file);
+              }
+            } else if (n.type === 'scene-render') {
+              if (n.target.kind === 'scene' && !baseSceneIds.has(n.target.sceneId))
+                error('MISSING_SCENE', `Flow scene-render "${n.id}": missing scene ${n.target.sceneId}`, entry.file);
+              if (n.target.kind === 'component' && !Object.hasOwn(snapshot.files, n.target.source))
+                error('MISSING_COMPONENT', `Flow scene-render "${n.id}": missing component ${n.target.source}`, entry.file);
+            } else if (n.type === 'gen-image' || n.type === 'gen-video' || n.type === 'gen-tts') {
+              for (const [itemId, b] of Object.entries(n.bakedItems)) {
+                if (!assetIdsSet.has(b.assetId))
+                  error('MISSING_ASSET', `Flow ${n.type} "${n.id}" (${itemId}): missing baked asset ${b.assetId}`, entry.file);
+              }
+            }
           }
         }
       }

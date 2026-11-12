@@ -143,8 +143,16 @@ export function splitFlowToFiles(
     version: 1,
     id: bundle.document.id,
     name: bundle.document.name,
+    ...(bundle.document.description ? { description: bundle.document.description } : {}),
     spine: bundle.document.spine,
     overlays: bundle.document.overlays,
+    ...(bundle.document.edges.length > 0 ? { edges: bundle.document.edges } : {}),
+    ...(bundle.document.groups.length > 0 ? { groups: bundle.document.groups } : {}),
+    ...(bundle.document.viewport ? { viewport: bundle.document.viewport } : {}),
+    ...(bundle.document.episodeInputs.length > 0
+      ? { episodeInputs: bundle.document.episodeInputs }
+      : {}),
+    ...(bundle.document.templateOrigin ? { templateOrigin: bundle.document.templateOrigin } : {}),
     variables: bundle.document.variables,
     ...(bundle.document.soundBed ? { soundBed: bundle.document.soundBed } : {}),
   };
@@ -188,9 +196,11 @@ export function packFlowToSingleFile(
   const outPath = (targetPath ?? defaultFlowPath(bundle.document.id, false)).replace(/\\/g, '/');
 
   const orderedIds = [
-    ...bundle.document.spine,
-    ...bundle.document.overlays,
-    ...bundle.draftNodeIds,
+    ...new Set([
+      ...bundle.document.spine,
+      ...bundle.document.overlays,
+      ...[...bundle.entries.keys()],
+    ]),
   ];
   const inlineNodes: Record<string, FlowNode> = {};
   for (const id of orderedIds) {
@@ -203,8 +213,16 @@ export function packFlowToSingleFile(
     version: 1,
     id: bundle.document.id,
     name: bundle.document.name,
+    ...(bundle.document.description ? { description: bundle.document.description } : {}),
     spine: bundle.document.spine,
     overlays: bundle.document.overlays,
+    ...(bundle.document.edges.length > 0 ? { edges: bundle.document.edges } : {}),
+    ...(bundle.document.groups.length > 0 ? { groups: bundle.document.groups } : {}),
+    ...(bundle.document.viewport ? { viewport: bundle.document.viewport } : {}),
+    ...(bundle.document.episodeInputs.length > 0
+      ? { episodeInputs: bundle.document.episodeInputs }
+      : {}),
+    ...(bundle.document.templateOrigin ? { templateOrigin: bundle.document.templateOrigin } : {}),
     variables: bundle.document.variables,
     ...(bundle.document.soundBed ? { soundBed: bundle.document.soundBed } : {}),
     nodes: inlineNodes,

@@ -780,6 +780,45 @@ export class ProjectReferences {
                   meta,
                 );
             }
+          } else if (n.type === 'media-source') {
+            for (const [ai, aid] of (n.assetIds ?? []).entries()) {
+              edge('asset', refId(aid), [...p, 'assetIds', String(ai)], 'flow-media-source', true, meta);
+            }
+          } else if (n.type === 'style-card') {
+            for (const [ri, aid] of (n.referenceAssetIds ?? []).entries()) {
+              edge('asset', refId(aid), [...p, 'referenceAssetIds', String(ri)], 'flow-style-ref', true, meta);
+            }
+          } else if (n.type === 'voice-profile') {
+            if (n.voiceRefAssetId)
+              edge('asset', refId(n.voiceRefAssetId), [...p, 'voiceRefAssetId'], 'flow-voice-ref', true, meta);
+            if (n.workflow)
+              edge('file', refId(n.workflow), [...p, 'workflow'], 'flow-tts-workflow', false, meta);
+          } else if (n.type === 'brand-pack') {
+            if (n.introSceneId)
+              edge('scene', refId(n.introSceneId), [...p, 'introSceneId'], 'flow-brand-scene', true, meta);
+            if (n.outroSceneId)
+              edge('scene', refId(n.outroSceneId), [...p, 'outroSceneId'], 'flow-brand-scene', true, meta);
+            if (n.watermarkSceneId)
+              edge('scene', refId(n.watermarkSceneId), [...p, 'watermarkSceneId'], 'flow-brand-scene', true, meta);
+            if (n.themeId) {
+              const themeFile = `components/themes/${n.themeId}.json`;
+              if (Object.hasOwn(snapshot.files, themeFile))
+                edge('file', themeFile, [...p, 'themeId'], 'flow-brand-theme', false, meta);
+            }
+          } else if (n.type === 'sound-bed') {
+            edge('asset', refId(n.bed?.assetId), [...p, 'bed', 'assetId'], 'flow-sound-bed', true, meta);
+          } else if (n.type === 'gen-image' || n.type === 'gen-video' || n.type === 'gen-tts') {
+            if (n.engine?.workflow)
+              edge('file', refId(n.engine.workflow), [...p, 'engine', 'workflow'], 'flow-workflow', false, meta);
+            for (const [itemId, b] of Object.entries((n.bakedItems ?? {}) as Record<string, { assetId?: string }>)) {
+              if (b?.assetId)
+                edge('asset', refId(b.assetId), [...p, 'bakedItems', itemId, 'assetId'], 'flow-baked-asset', true, meta);
+            }
+          } else if (n.type === 'scene-render') {
+            if (n.target?.kind === 'scene')
+              edge('scene', refId(n.target.sceneId), [...p, 'target', 'sceneId'], 'flow-scene', true, meta);
+            else if (n.target?.kind === 'component')
+              edge('file', refId(n.target.source), [...p, 'target', 'source'], 'flow-component', true, meta);
           }
         };
         if (doc.kind === 'flow') {
@@ -794,6 +833,18 @@ export class ProjectReferences {
             const splitFile = `${nodesDir}/${nid}.json`;
             if (Object.hasOwn(snapshot.files, splitFile))
               edge('file', splitFile, ['overlays', String(i)], 'flow-node-capsule', false);
+          }
+          const edgeNodeRefs = new Set<string>();
+          for (const [i, pe] of (doc.edges ?? []).entries()) {
+            for (const key of ['fromNode', 'toNode'] as const) {
+              const nid = pe?.[key];
+              if (typeof nid === 'string' && !edgeNodeRefs.has(nid)) {
+                edgeNodeRefs.add(nid);
+                const splitFile = `${nodesDir}/${nid}.json`;
+                if (Object.hasOwn(snapshot.files, splitFile))
+                  edge('file', splitFile, ['edges', String(i), key], 'flow-node-capsule', false);
+              }
+            }
           }
           for (const [nid, n] of Object.entries(doc.nodes ?? {})) {
             scanFlowNode(n, ['nodes', nid]);

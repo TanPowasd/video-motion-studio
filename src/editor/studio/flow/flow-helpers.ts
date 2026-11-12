@@ -1,17 +1,56 @@
-import type { FlowNode } from '../../../core/flow-schema.js';
+import type {
+  FlowNode,
+  PipelineEdge,
+  PipelineEpisodeInput,
+  PipelineGroup,
+  PipelineNodeCategory,
+  PipelinePortDescriptor,
+  PipelineTemplateOrigin,
+  PipelineViewport,
+} from '../../../core/flow-schema.js';
 
 export interface FlowOutlineNodeItem {
   id: string;
-  role: 'spine' | 'overlay' | 'draft';
-  type: 'shot' | 'transcript-cut' | 'beat-cut' | 'broll-overlay';
+  role: 'spine' | 'overlay' | 'graph' | 'draft';
+  type: FlowNode['type'];
   name: string;
   enabled: boolean;
+  locked?: boolean;
+  pos?: [number, number];
   chapter?: string;
   file: string;
+  ports?: {
+    category: PipelineNodeCategory;
+    badge: string;
+    inputs: PipelinePortDescriptor[];
+    outputs: PipelinePortDescriptor[];
+  };
   startSeconds?: number;
   endSeconds?: number;
   startFrame?: number;
   durationFrames?: number;
+  itemSpans?: Array<{
+    itemId: string;
+    startFrame: number;
+    endFrame: number;
+    startSeconds: number;
+    endSeconds: number;
+  }>;
+  bakeSummary?: {
+    modality: 'image' | 'video' | 'tts';
+    backend: 'comfyui-recipe' | 'http-local' | 'agent-inbox';
+    workflow?: string;
+    totalItems: number;
+    bakedCount: number;
+    unbakedItemIds: string[];
+    items: Array<{
+      itemId: string;
+      label: string;
+      isBaked: boolean;
+      bakedAssetId?: string;
+      composedPrompt: string;
+    }>;
+  };
   contentHash: string;
   unbaked: { visual: boolean; voice: boolean };
   summary: string;
@@ -22,6 +61,7 @@ export interface FlowOutlineView {
   flowPath: string;
   flowId: string;
   name: string;
+  isGraph?: boolean;
   split: boolean;
   nodesDir: string;
   mountedSequences: string[];
@@ -31,10 +71,17 @@ export interface FlowOutlineView {
     total: number;
     spine: number;
     overlays: number;
+    graph?: number;
     drafts: number;
+    edges?: number;
     unbakedVisual: number;
     unbakedVoice: number;
   };
+  edges?: PipelineEdge[];
+  groups?: PipelineGroup[];
+  viewport?: PipelineViewport;
+  episodeInputs?: PipelineEpisodeInput[];
+  templateOrigin?: PipelineTemplateOrigin;
   soundBed?: {
     assetId: string;
     volume: number;
@@ -75,18 +122,13 @@ export function findActiveFlowNodeAtFrame(
   );
   const overlayHit = covering.find((it) => it.role === 'overlay');
   if (overlayHit) return overlayHit.id;
-  const spineHit = covering.find((it) => it.role === 'spine');
+  const spineHit = covering.find((it) => it.role === 'spine' || it.role === 'graph');
   return spineHit?.id;
 }
 
 /** Pure helper: formats a concise human-readable timing badge for a Flow capsule. */
 export function formatFlowTimingBadge(
-  node:
-    | Partial<Extract<FlowNode, { type: 'shot' }>>
-    | Partial<Extract<FlowNode, { type: 'transcript-cut' }>>
-    | Partial<Extract<FlowNode, { type: 'beat-cut' }>>
-    | Partial<Extract<FlowNode, { type: 'broll-overlay' }>>
-    | undefined,
+  node: Partial<FlowNode> | undefined,
 ): string {
   if (!node || !node.type) return '未知时长';
   if (node.type === 'transcript-cut') {

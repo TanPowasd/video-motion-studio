@@ -1,3 +1,5 @@
+import type { FlowNode } from './flow-schema.js';
+
 /**
  * Canvas request inbox (画布指令): the person selects something on the canvas, types what
  * they want, and Vmotion packages the intent plus context as a request for whatever external
@@ -87,8 +89,9 @@ export interface InboxFlowNodeLocator {
   flowPath: string;
   nodeId: string;
   nodeFile: string;
-  role: 'spine' | 'overlay';
-  nodeType: 'shot' | 'transcript-cut' | 'beat-cut' | 'broll-overlay';
+  role: 'spine' | 'overlay' | 'graph';
+  nodeType: FlowNode['type'];
+  itemId?: string;
   label?: string;
   localSeconds: number;
   startFrame: number;

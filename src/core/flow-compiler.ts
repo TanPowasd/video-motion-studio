@@ -24,6 +24,11 @@ import {
   type FlowNode,
   type FlowShotNode,
 } from './flow-schema.js';
+import {
+  evaluatePipelineGraph,
+  isPipelineGraphDocument,
+  type PipelineNodeBakeReport,
+} from './pipeline-compiler.js';
 import type { z } from 'zod';
 
 type FlowVisual = z.output<typeof flowVisualSchema>;
@@ -39,7 +44,7 @@ export interface ResolvedFlowNodeEntry {
   rawNode: FlowNode;
   /** Authoritative file where this node lives (`nodes/<id>.json` or `flow.json`). */
   file: string;
-  role: 'spine' | 'overlay' | 'draft';
+  role: 'spine' | 'overlay' | 'graph' | 'draft';
   contentHash: string;
   unbaked: { visual: boolean; voice: boolean };
 }
@@ -48,6 +53,7 @@ export interface ResolvedFlowBundle {
   flowPath: string;
   nodesDir: string;
   split: boolean;
+  isGraph: boolean;
   document: FlowDocument;
   entries: Map<string, ResolvedFlowNodeEntry>;
   draftNodeIds: string[];
@@ -56,6 +62,8 @@ export interface ResolvedFlowBundle {
 
 export interface CompiledNodePlacement {
   nodeId: string;
+  sourceNodeId?: string;
+  itemId?: string;
   file: string;
   role: 'spine' | 'overlay';
   startSeconds: number;
@@ -71,6 +79,7 @@ export interface CompiledNodePlacement {
 export interface CompiledFlowResult {
   flowId: string;
   flowPath: string;
+  isGraph?: boolean;
   durationFrames: number;
   durationSeconds: number;
   tracks: Track[];
@@ -79,6 +88,7 @@ export interface CompiledFlowResult {
   mix?: AudioMix;
   placements: CompiledNodePlacement[];
   draftNodeIds: string[];
+  bakeReports?: Record<string, PipelineNodeBakeReport>;
 }
 
 export interface FlowDiffSummary {
@@ -229,6 +239,16 @@ function computeNodeUnbaked(
     else if (node.voice.bakedHash && node.voice.bakedHash !== voiceExpectationHash(node))
       voice = true;
   }
+  if (node.type === 'gen-image' || node.type === 'gen-video') {
+    const entries = Object.values(node.bakedItems);
+    if (entries.length === 0 || entries.some((b) => !assetsById.has(b.assetId))) visual = true;
+  } else if (node.type === 'gen-tts') {
+    const entries = Object.values(node.bakedItems);
+    if (entries.length === 0 || entries.some((b) => !assetsById.has(b.assetId))) voice = true;
+  } else if (node.type === 'media-source') {
+    if (node.mediaKind === 'visual' && node.assetIds.some((id) => !assetsById.has(id))) visual = true;
+    if (node.mediaKind === 'audio' && node.assetIds.some((id) => !assetsById.has(id))) voice = true;
+  }
   return { visual, voice };
 }
 
@@ -253,10 +273,14 @@ function computeNodeContentHash(
         }
       : null;
   };
+  const recordScene = (sceneId?: string) => {
+    if (!sceneId) return;
+    const s = scenesById.get(sceneId);
+    deps[`scene:${sceneId}`] = s ? hash(JSON.stringify(s)) : null;
+  };
   const recordVisual = (vis: FlowVisual) => {
     if (vis.kind === 'scene') {
-      const s = scenesById.get(vis.sceneId);
-      deps[`scene:${vis.sceneId}`] = s ? hash(JSON.stringify(s)) : null;
+      recordScene(vis.sceneId);
     } else if (vis.kind === 'component') {
       deps[`comp:${vis.source}`] = files[vis.source] ? hash(files[vis.source]) : null;
     } else if (vis.kind === 'asset') {
@@ -276,10 +300,7 @@ function computeNodeContentHash(
     for (const ov of node.overlays) {
       recordAsset(ov.sfxAssetId);
       recordAsset(ov.assetId);
-      if (ov.sceneId) {
-        const s = scenesById.get(ov.sceneId);
-        deps[`scene:${ov.sceneId}`] = s ? hash(JSON.stringify(s)) : null;
-      }
+      recordScene(ov.sceneId);
     }
   } else if (node.type === 'transcript-cut') {
     recordAsset(node.assetId);
@@ -287,13 +308,35 @@ function computeNodeContentHash(
     recordAsset(node.soundAssetId);
     for (const item of node.items) {
       if (item.kind === 'asset') recordAsset(item.refId);
-      else {
-        const s = scenesById.get(item.refId);
-        deps[`scene:${item.refId}`] = s ? hash(JSON.stringify(s)) : null;
-      }
+      else recordScene(item.refId);
     }
   } else if (node.type === 'broll-overlay') {
     recordVisual(node.visual);
+  } else if (node.type === 'media-source') {
+    for (const aid of node.assetIds) recordAsset(aid);
+  } else if (node.type === 'style-card') {
+    for (const aid of node.referenceAssetIds) recordAsset(aid);
+  } else if (node.type === 'voice-profile') {
+    recordAsset(node.voiceRefAssetId);
+    if (node.workflow) deps[`wf:${node.workflow}`] = files[node.workflow] ? hash(files[node.workflow]) : null;
+  } else if (node.type === 'brand-pack') {
+    recordScene(node.introSceneId);
+    recordScene(node.outroSceneId);
+    recordScene(node.watermarkSceneId);
+    if (node.themeId) {
+      const themePath = `components/themes/${node.themeId}.json`;
+      deps[`theme:${node.themeId}`] = files[themePath] ? hash(files[themePath]) : null;
+    }
+  } else if (node.type === 'sound-bed') {
+    recordAsset(node.bed.assetId);
+  } else if (node.type === 'gen-image' || node.type === 'gen-video' || node.type === 'gen-tts') {
+    if (node.engine.workflow) {
+      deps[`wf:${node.engine.workflow}`] = files[node.engine.workflow] ? hash(files[node.engine.workflow]) : null;
+    }
+    for (const b of Object.values(node.bakedItems)) recordAsset(b.assetId);
+  } else if (node.type === 'scene-render') {
+    if (node.target.kind === 'scene') recordScene(node.target.sceneId);
+    else deps[`comp:${node.target.source}`] = files[node.target.source] ? hash(files[node.target.source]) : null;
   }
   return hash(JSON.stringify({ node, deps })).slice(0, 24);
 }
@@ -369,26 +412,73 @@ export function resolveFlowBundle(
       );
     }
   }
+  for (const edge of document.edges) {
+    if (!rawEntries.has(edge.fromNode)) {
+      throw new VmotionError(
+        'FLOW_MISSING_NODE',
+        `Pipeline edge "${edge.id}" references missing source node "${edge.fromNode}"`,
+        { file: normalizedPath, edgeId: edge.id, nodeId: edge.fromNode },
+      );
+    }
+    if (!rawEntries.has(edge.toNode)) {
+      throw new VmotionError(
+        'FLOW_MISSING_NODE',
+        `Pipeline edge "${edge.id}" references missing target node "${edge.toNode}"`,
+        { file: normalizedPath, edgeId: edge.id, nodeId: edge.toNode },
+      );
+    }
+  }
+
+  const isGraph = isPipelineGraphDocument(
+    document,
+    [...rawEntries.values()].map((r) => r.node),
+  );
 
   const assetsById = new Map((project?.assets ?? []).map((a) => [a.id, a]));
+  const resolvedPairs = new Map<string, { node: FlowNode; rawNode: FlowNode; file: string }>();
+  for (const [id, { node, file }] of rawEntries.entries()) {
+    resolvedPairs.set(id, {
+      node: interpolateVariables(node, document.variables),
+      rawNode: node,
+      file,
+    });
+  }
+
+  const graphBakeByNode = isGraph
+    ? evaluatePipelineGraph(
+        document,
+        new Map([...resolvedPairs.entries()].map(([id, r]) => [id, { node: r.node, file: r.file }])),
+        { files, project, scenes },
+      ).bakeReports
+    : undefined;
+
   const entries = new Map<string, ResolvedFlowNodeEntry>();
   const draftNodeIds: string[] = [];
 
-  for (const [id, { node, file }] of rawEntries.entries()) {
-    const resolvedNode = interpolateVariables(node, document.variables);
+  for (const [id, { node: resolvedNode, rawNode, file }] of resolvedPairs.entries()) {
     const role: ResolvedFlowNodeEntry['role'] = spineSet.has(id)
       ? 'spine'
       : overlaySet.has(id)
         ? 'overlay'
-        : 'draft';
+        : isGraph
+          ? 'graph'
+          : 'draft';
     if (role === 'draft') draftNodeIds.push(id);
+    let unbaked = computeNodeUnbaked(resolvedNode, files, assetsById);
+    const bakeRep = graphBakeByNode?.get(id);
+    if (bakeRep) {
+      unbaked = {
+        visual: bakeRep.modality !== 'tts' && bakeRep.unbakedItemIds.length > 0,
+        voice: bakeRep.modality === 'tts' && bakeRep.unbakedItemIds.length > 0,
+      };
+    }
     entries.set(id, {
       node: resolvedNode,
-      rawNode: node,
+      rawNode,
       file,
       role,
       contentHash: computeNodeContentHash(resolvedNode, files, project, scenes),
-      unbaked: computeNodeUnbaked(resolvedNode, files, assetsById),
+      unbaked,
     });
   }
 
@@ -396,11 +486,16 @@ export function resolveFlowBundle(
   const bundleHash = hash(
     JSON.stringify({
       flowPath: normalizedPath,
+      isGraph,
       doc: {
         id: document.id,
         name: document.name,
         spine: document.spine,
         overlays: document.overlays,
+        edges: document.edges,
+        groups: document.groups,
+        episodeInputs: document.episodeInputs,
+        templateOrigin: document.templateOrigin ?? null,
         variables: document.variables,
         soundBed: document.soundBed ?? null,
       },
@@ -412,6 +507,7 @@ export function resolveFlowBundle(
     flowPath: normalizedPath,
     nodesDir,
     split,
+    isGraph,
     document,
     entries,
     draftNodeIds,
@@ -614,6 +710,70 @@ export function compileFlow(
   const cached = compileCache.get(cacheKey);
   if (cached) return structuredClone(cached);
 
+  if (bundle.isGraph) {
+    const lowered = evaluatePipelineGraph(
+      bundle.document,
+      new Map([...bundle.entries.entries()].map(([id, e]) => [id, { node: e.node, file: e.file }])),
+      { files, project, scenes },
+    );
+    const loweredEntries = new Map<string, ResolvedFlowNodeEntry>();
+    const spineSet = new Set(lowered.spineIds);
+    for (const [lid, syn] of lowered.synthesizedNodes.entries()) {
+      loweredEntries.set(lid, {
+        node: syn.node,
+        rawNode: syn.node,
+        file: syn.file,
+        role: spineSet.has(lid) ? 'spine' : 'overlay',
+        contentHash: computeNodeContentHash(syn.node, files, project, scenes),
+        unbaked: syn.unbaked,
+      });
+    }
+    const loweredDoc: FlowDocument = {
+      ...bundle.document,
+      spine: lowered.spineIds,
+      overlays: lowered.overlayIds,
+      edges: [],
+      groups: [],
+      episodeInputs: [],
+      soundBed: lowered.soundBed,
+    };
+    const linearResult = compileFlow(
+      {
+        flowPath: bundle.flowPath,
+        nodesDir: bundle.nodesDir,
+        split: bundle.split,
+        isGraph: false,
+        document: loweredDoc,
+        entries: loweredEntries,
+        draftNodeIds: [],
+        bundleHash: `${bundle.bundleHash}:lowered`,
+      },
+      context,
+    );
+    const graphResult: CompiledFlowResult = {
+      ...linearResult,
+      isGraph: true,
+      draftNodeIds: bundle.draftNodeIds,
+      placements: linearResult.placements.map((p) => {
+        const meta = lowered.unitMeta.get(p.nodeId);
+        return meta
+          ? {
+              ...p,
+              sourceNodeId: meta.sourceNodeId,
+              ...(meta.itemId ? { itemId: meta.itemId } : {}),
+            }
+          : p;
+      }),
+      bakeReports: Object.fromEntries(lowered.bakeReports.entries()),
+    };
+    if (compileCache.size >= COMPILE_CACHE_LIMIT) {
+      const oldest = compileCache.keys().next().value;
+      if (oldest !== undefined) compileCache.delete(oldest);
+    }
+    compileCache.set(cacheKey, structuredClone(graphResult));
+    return graphResult;
+  }
+
   const flowId = bundle.document.id;
   const fps = project.fps;
   const scenesById = new Map(scenes.map((s) => [s.id, s]));
@@ -812,6 +972,9 @@ export function compileFlow(
         `Node "${node.id}" has type "broll-overlay" and belongs in overlays[], not spine[]`,
         { file, nodeId: node.id },
       );
+    }
+    if (node.type !== 'shot' && node.type !== 'transcript-cut' && node.type !== 'beat-cut') {
+      continue;
     }
 
     const transition = node.transitionIn;
@@ -1425,6 +1588,7 @@ export function compileSingleFlowNode(
   bundle: ResolvedFlowBundle,
   nodeId: string,
   context: FlowCompileContext,
+  itemId?: string,
 ): CompiledFlowResult {
   const entry = bundle.entries.get(nodeId);
   if (!entry) {
@@ -1433,6 +1597,138 @@ export function compileSingleFlowNode(
       nodeId,
     });
   }
+
+  if (bundle.isGraph) {
+    if (entry.node.type === 'sequence-out') {
+      return compileFlow(bundle, context);
+    }
+    const nodeMap = new Map(
+      [...bundle.entries.entries()].map(([id, e]) => [
+        id,
+        {
+          node: id === nodeId ? ({ ...e.node, enabled: true } as FlowNode) : e.node,
+          file: e.file,
+        },
+      ]),
+    );
+
+    if (entry.node.type === 'gen-image' || entry.node.type === 'gen-video' || entry.node.type === 'media-source') {
+      const tempOutId = 'preview_seq_out';
+      nodeMap.set(tempOutId, {
+        node: flowNodeSchema.parse({ id: tempOutId, type: 'sequence-out', segmentCount: 1 }),
+        file: entry.file,
+      });
+      const subDoc: FlowDocument = {
+        ...bundle.document,
+        edges: [
+          ...bundle.document.edges.filter((e) => e.toNode !== tempOutId),
+          { id: 'preview_edge', fromNode: nodeId, fromPort: 'visual', toNode: tempOutId, toPort: 'seg_1' },
+        ],
+        soundBed: undefined,
+      };
+      const lowered = evaluatePipelineGraph(subDoc, nodeMap, context);
+      const targetSpines = itemId
+        ? lowered.spineIds.filter((lid) => lowered.unitMeta.get(lid)?.itemId === itemId || lid === nodeId)
+        : lowered.spineIds;
+      const pickedSpines = targetSpines.length > 0 ? [targetSpines[0]] : lowered.spineIds.slice(0, 1);
+      const loweredEntries = new Map<string, ResolvedFlowNodeEntry>();
+      for (const lid of pickedSpines) {
+        const syn = lowered.synthesizedNodes.get(lid);
+        if (syn) {
+          loweredEntries.set(lid, {
+            node: syn.node,
+            rawNode: syn.node,
+            file: syn.file,
+            role: 'spine',
+            contentHash: computeNodeContentHash(syn.node, context.files, context.project, context.scenes),
+            unbaked: syn.unbaked,
+          });
+        }
+      }
+      return compileFlow(
+        {
+          ...bundle,
+          isGraph: false,
+          document: { ...bundle.document, spine: pickedSpines, overlays: [], edges: [], soundBed: undefined },
+          entries: loweredEntries,
+          bundleHash: `${bundle.bundleHash}:single:${nodeId}:${itemId ?? 'first'}`,
+        },
+        context,
+      );
+    }
+
+    const lowered = evaluatePipelineGraph({ ...bundle.document, soundBed: undefined }, nodeMap, context);
+    const matching = lowered.spineIds.filter((lid) => {
+      const m = lowered.unitMeta.get(lid);
+      if (m?.sourceNodeId !== nodeId) return false;
+      return itemId ? m.itemId === itemId : true;
+    });
+    if (matching.length > 0) {
+      const picked = itemId ? matching.slice(0, 1) : matching;
+      const loweredEntries = new Map<string, ResolvedFlowNodeEntry>();
+      for (const lid of picked) {
+        const syn = lowered.synthesizedNodes.get(lid)!;
+        loweredEntries.set(lid, {
+          node: { ...syn.node, transitionIn: undefined } as FlowNode,
+          rawNode: syn.node,
+          file: syn.file,
+          role: 'spine',
+          contentHash: computeNodeContentHash(syn.node, context.files, context.project, context.scenes),
+          unbaked: syn.unbaked,
+        });
+      }
+      return compileFlow(
+        {
+          ...bundle,
+          isGraph: false,
+          document: { ...bundle.document, spine: picked, overlays: [], edges: [], soundBed: undefined },
+          entries: loweredEntries,
+          bundleHash: `${bundle.bundleHash}:single:${nodeId}:${itemId ?? 'all'}`,
+        },
+        context,
+      );
+    }
+
+    // Config/input node preview card (style-card, script-sheet, voice-profile, brand-pack, sound-bed, gen-tts)
+    const cardShot = flowNodeSchema.parse({
+      id: `${nodeId}__card`,
+      type: 'shot',
+      name: entry.node.name ?? nodeId,
+      intent: `节点配置预览 · ${entry.node.type}`,
+      timing: { mode: 'fixed', seconds: 2 },
+      visual: {
+        kind: 'workflow',
+        workflow: `node:${entry.node.type}`,
+        modality: 'image',
+        params: { type: entry.node.type },
+        fallbackColor: '#192236',
+      },
+    });
+    const cardEntries = new Map<string, ResolvedFlowNodeEntry>([
+      [
+        cardShot.id,
+        {
+          node: cardShot,
+          rawNode: cardShot,
+          file: entry.file,
+          role: 'spine',
+          contentHash: entry.contentHash,
+          unbaked: entry.unbaked,
+        },
+      ],
+    ]);
+    return compileFlow(
+      {
+        ...bundle,
+        isGraph: false,
+        document: { ...bundle.document, spine: [cardShot.id], overlays: [], edges: [], soundBed: undefined },
+        entries: cardEntries,
+        bundleHash: `${bundle.bundleHash}:card:${nodeId}`,
+      },
+      context,
+    );
+  }
+
   if (entry.node.type === 'broll-overlay') {
     const anchorId = entry.node.anchor.nodeId;
     const subDoc: FlowDocument = {

@@ -373,7 +373,8 @@ function resolveActiveFlowNode(
     }
     if (!chosen) return undefined;
 
-    const entry = bundle.entries.get(chosen.nodeId);
+    const resolvedNodeId = chosen.sourceNodeId ?? chosen.nodeId;
+    const entry = bundle.entries.get(resolvedNodeId);
     const fpsNum = snapshot.project.fps?.num ?? 30;
     const fpsDen = snapshot.project.fps?.den ?? 1;
     const localSeconds = Math.max(
@@ -384,10 +385,11 @@ function resolveActiveFlowNode(
     return {
       flowId: compiled.flowId,
       flowPath: compiled.flowPath,
-      nodeId: chosen.nodeId,
-      nodeFile: chosen.file,
-      role: chosen.role,
+      nodeId: resolvedNodeId,
+      nodeFile: entry?.file ?? chosen.file,
+      role: entry?.role === 'graph' ? 'graph' : chosen.role,
       nodeType: entry?.node.type ?? 'shot',
+      ...(chosen.itemId ? { itemId: chosen.itemId } : {}),
       ...(entry?.node.name ? { label: entry.node.name } : {}),
       localSeconds,
       startFrame: chosen.startFrame,

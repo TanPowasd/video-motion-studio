@@ -1,69 +1,54 @@
 import { z } from 'zod';
+import {
+  collapseZodType,
+  estimateSpeechSeconds,
+  finite,
+  flowCueSchema,
+  flowIdSchema,
+  flowNodeCommonFields,
+  flowNodeIdSchema,
+  flowSoundBedSchema,
+  flowSubtitleSchema,
+  flowTimingSchema,
+  flowTransitionSchema,
+  flowVariableValueSchema,
+  nonnegative,
+  positive,
+} from './flow-primitives.js';
+import {
+  detectPipelineCycle,
+  pipelineBrandPackNodeSchema,
+  pipelineEdgeSchema,
+  pipelineEpisodeInputSchema,
+  pipelineGenImageNodeSchema,
+  pipelineGenTtsNodeSchema,
+  pipelineGenVideoNodeSchema,
+  pipelineGroupSchema,
+  pipelineMediaSourceNodeSchema,
+  pipelineSceneRenderNodeSchema,
+  pipelineScriptSheetBaseSchema,
+  pipelineSequenceOutNodeSchema,
+  pipelineShotComposeNodeSchema,
+  pipelineSoundBedNodeSchema,
+  pipelineStyleCardNodeSchema,
+  pipelineTemplateOriginSchema,
+  pipelineViewportSchema,
+  pipelineVoiceProfileNodeSchema,
+  refineScriptSheet,
+} from './pipeline-schema.js';
 
-const finite = z.number().finite();
-const nonnegative = finite.nonnegative();
-const positive = finite.positive();
-function collapseZodType<S extends z.ZodTypeAny>(
-  schema: S,
-): z.ZodType<z.output<S>, z.ZodTypeDef, z.input<S>> {
-  return schema;
-}
-
-/** Safe identifier usable both as a stable graph ID and as `<id>.json` filename under `nodes/`. */
-export const flowNodeIdSchema = z
-  .string()
-  .min(1)
-  .max(80)
-  .regex(
-    /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/,
-    'Flow node IDs must use ASCII letters, digits, underscores or hyphens',
-  );
-
-export const flowIdSchema = flowNodeIdSchema;
-
-export const flowCueSchema = z
-  .object({
-    start: nonnegative,
-    end: positive,
-    text: z.string().min(1).max(1000),
-  })
-  .strict()
-  .refine((c) => c.end > c.start, 'Cue end must exceed start');
-
-export const flowTimingSchema = z
-  .object({
-    mode: z.enum(['fixed', 'follow-voice', 'follow-visual', 'bars']).default('fixed'),
-    seconds: positive.max(3600).optional(),
-    frames: z.number().int().positive().max(216000).optional(),
-    bars: positive.max(512).optional(),
-    bpm: positive.min(20).max(400).optional(),
-    beatsPerBar: z.number().int().min(1).max(16).default(4),
-    padStart: nonnegative.max(60).default(0),
-    padEnd: nonnegative.max(60).default(0),
-    minSeconds: positive.max(3600).optional(),
-    maxSeconds: positive.max(3600).optional(),
-  })
-  .strict()
-  .superRefine((t, ctx) => {
-    if (
-      t.minSeconds !== undefined &&
-      t.maxSeconds !== undefined &&
-      t.maxSeconds < t.minSeconds
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'maxSeconds must be greater than or equal to minSeconds',
-        path: ['maxSeconds'],
-      });
-    }
-  });
-
-export const flowTransitionSchema = z
-  .object({
-    type: z.enum(['cut', 'dissolve', 'fade']).default('cut'),
-    seconds: nonnegative.max(10).default(0),
-  })
-  .strict();
+export {
+  estimateSpeechSeconds,
+  flowCueSchema,
+  flowIdSchema,
+  flowNodeIdSchema,
+  flowSoundBedSchema,
+  flowSubtitleSchema,
+  flowTimingSchema,
+  flowTransitionSchema,
+  flowVariableValueSchema,
+};
+export * from './pipeline-schema.js';
 
 export const flowVisualSchema = z.discriminatedUnion('kind', [
   z
@@ -139,18 +124,6 @@ export const flowVoiceSchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 
-export const flowSubtitleSchema = z
-  .object({
-    mode: z.enum(['none', 'from-voice', 'custom']).default('none'),
-    text: z.string().max(4000).optional(),
-    cues: z.array(flowCueSchema).max(500).optional(),
-    fontSize: positive.min(12).max(240).default(44),
-    color: z.string().min(1).max(64).default('#f5f7fb'),
-    background: z.string().min(1).max(64).default('rgba(10, 14, 24, 0.72)'),
-    yRatio: finite.min(0.05).max(0.95).default(0.86),
-  })
-  .strict();
-
 export const flowAttachmentSchema = z
   .object({
     id: flowNodeIdSchema,
@@ -173,20 +146,9 @@ export const flowAttachmentSchema = z
     }
   });
 
-const nodeCommon = {
-  kind: z.literal('flow-node').default('flow-node'),
-  version: z.literal(1).default(1),
-  id: flowNodeIdSchema,
-  name: z.string().min(1).max(240).optional(),
-  intent: z.string().max(500).optional(),
-  chapter: z.string().min(1).max(240).optional(),
-  enabled: z.boolean().default(true),
-  pos: z.tuple([finite, finite]).optional(),
-};
-
 export const flowShotNodeSchema = z
   .object({
-    ...nodeCommon,
+    ...flowNodeCommonFields,
     type: z.literal('shot'),
     timing: flowTimingSchema.default({}),
     transitionIn: flowTransitionSchema.optional(),
@@ -210,7 +172,7 @@ export const flowTranscriptSegmentSchema = z
 
 const flowTranscriptCutBaseSchema = z
   .object({
-    ...nodeCommon,
+    ...flowNodeCommonFields,
     type: z.literal('transcript-cut'),
     assetId: z.string().min(1).max(200),
     segments: z.array(flowTranscriptSegmentSchema).min(1).max(1000),
@@ -251,9 +213,8 @@ function refineTranscriptCut(
   }
 }
 
-export const flowTranscriptCutNodeSchema = flowTranscriptCutBaseSchema.superRefine(
-  refineTranscriptCut,
-);
+export const flowTranscriptCutNodeSchema =
+  flowTranscriptCutBaseSchema.superRefine(refineTranscriptCut);
 
 export const flowBeatCutItemSchema = z
   .object({
@@ -268,7 +229,7 @@ export const flowBeatCutItemSchema = z
 
 const flowBeatCutBaseSchema = z
   .object({
-    ...nodeCommon,
+    ...flowNodeCommonFields,
     type: z.literal('beat-cut'),
     bpm: positive.min(20).max(400).optional(),
     soundAssetId: z.string().min(1).max(200).optional(),
@@ -293,7 +254,7 @@ export const flowBeatCutNodeSchema = flowBeatCutBaseSchema.superRefine(refineBea
 
 export const flowBRollOverlayNodeSchema = z
   .object({
-    ...nodeCommon,
+    ...flowNodeCommonFields,
     type: z.literal('broll-overlay'),
     anchor: z
       .object({
@@ -314,39 +275,25 @@ export const flowNodeSchema = collapseZodType(
       flowTranscriptCutBaseSchema,
       flowBeatCutBaseSchema,
       flowBRollOverlayNodeSchema,
+      pipelineScriptSheetBaseSchema,
+      pipelineMediaSourceNodeSchema,
+      pipelineStyleCardNodeSchema,
+      pipelineVoiceProfileNodeSchema,
+      pipelineBrandPackNodeSchema,
+      pipelineSoundBedNodeSchema,
+      pipelineGenImageNodeSchema,
+      pipelineGenVideoNodeSchema,
+      pipelineGenTtsNodeSchema,
+      pipelineSceneRenderNodeSchema,
+      pipelineShotComposeNodeSchema,
+      pipelineSequenceOutNodeSchema,
     ])
     .superRefine((node, ctx) => {
       if (node.type === 'transcript-cut') refineTranscriptCut(node, ctx);
       else if (node.type === 'beat-cut') refineBeatCut(node, ctx);
+      else if (node.type === 'script-sheet') refineScriptSheet(node, ctx);
     }),
 );
-
-export const flowSoundBedSchema = z
-  .object({
-    assetId: z.string().min(1).max(200),
-    volume: finite.min(0).max(4).default(0.45),
-    sourceIn: nonnegative.default(0),
-    fadeInSeconds: nonnegative.max(30).default(0.3),
-    fadeOutSeconds: nonnegative.max(30).default(1.0),
-    ducking: z
-      .object({
-        enabled: z.boolean().default(true),
-        reductionDb: finite.min(-40).max(0).default(-10),
-        thresholdDb: finite.min(-60).max(0).default(-28),
-        attackMs: finite.min(1).max(500).default(25),
-        releaseMs: finite.min(10).max(3000).default(280),
-      })
-      .strict()
-      .default({}),
-  })
-  .strict();
-
-export const flowVariableValueSchema = z.union([
-  z.string(),
-  finite,
-  z.boolean(),
-  z.record(z.union([z.string(), finite, z.boolean()])),
-]);
 
 export const flowDocumentSchema = collapseZodType(
   z
@@ -355,8 +302,14 @@ export const flowDocumentSchema = collapseZodType(
       version: z.literal(1),
       id: flowIdSchema,
       name: z.string().min(1).max(240),
+      description: z.string().max(2000).optional(),
       spine: z.array(flowNodeIdSchema).max(500).default([]),
       overlays: z.array(flowNodeIdSchema).max(200).default([]),
+      edges: z.array(pipelineEdgeSchema).max(2000).default([]),
+      groups: z.array(pipelineGroupSchema).max(64).default([]),
+      viewport: pipelineViewportSchema.optional(),
+      episodeInputs: z.array(pipelineEpisodeInputSchema).max(64).default([]),
+      templateOrigin: pipelineTemplateOriginSchema.optional(),
       variables: z.record(flowVariableValueSchema).default({}),
       soundBed: flowSoundBedSchema.optional(),
       /** Optional inline node definitions (packed single-file mode); split mode uses sibling `nodes/<id>.json`. */
@@ -386,6 +339,34 @@ export const flowDocumentSchema = collapseZodType(
           path: ['overlays'],
         });
       }
+      if (doc.edges.length > 0) {
+        const edgeIds = doc.edges.map((e) => e.id);
+        if (new Set(edgeIds).size !== edgeIds.length) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Pipeline edge IDs must be unique',
+            path: ['edges'],
+          });
+        }
+        const cycle = detectPipelineCycle(doc.edges);
+        if (cycle) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Pipeline graph contains a cycle: ${cycle.join(' -> ')}`,
+            path: ['edges'],
+          });
+        }
+      }
+      if (doc.episodeInputs.length > 0) {
+        const epKeys = doc.episodeInputs.map((it) => it.key);
+        if (new Set(epKeys).size !== epKeys.length) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Episode input keys must be unique',
+            path: ['episodeInputs'],
+          });
+        }
+      }
       if (doc.nodes) {
         for (const [key, node] of Object.entries(doc.nodes)) {
           if (key !== node.id) {
@@ -401,6 +382,9 @@ export const flowDocumentSchema = collapseZodType(
 );
 
 export type FlowCue = z.output<typeof flowCueSchema>;
+export type FlowTiming = z.output<typeof flowTimingSchema>;
+export type FlowTransition = z.output<typeof flowTransitionSchema>;
+export type FlowSubtitle = z.output<typeof flowSubtitleSchema>;
 export type FlowNode = z.output<typeof flowNodeSchema>;
 export type FlowNodeInput = z.input<typeof flowNodeSchema>;
 export type FlowShotNode = z.output<typeof flowShotNodeSchema>;
@@ -410,21 +394,3 @@ export type FlowBRollOverlayNode = z.output<typeof flowBRollOverlayNodeSchema>;
 export type FlowDocument = z.output<typeof flowDocumentSchema>;
 export type FlowDocumentInput = z.input<typeof flowDocumentSchema>;
 export type FlowSoundBed = NonNullable<FlowDocument['soundBed']>;
-
-/**
- * Deterministic pre-bake speech duration estimate from text so `follow-voice` TTS shots
- * already lay out realistic timeline durations before audio generation runs.
- */
-export function estimateSpeechSeconds(text: string, speed = 1): number {
-  const cleaned = text.trim();
-  if (!cleaned) return 1;
-  const cjk = (cleaned.match(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/g) ?? [])
-    .length;
-  const latinWords = cleaned
-    .replace(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean).length;
-  const pauses = (cleaned.match(/[，,。！？!?；;：:—…]/g) ?? []).length;
-  const rawSeconds = cjk / 4.2 + latinWords / 2.6 + pauses * 0.18;
-  return Math.max(0.6, Number((rawSeconds / Math.max(0.25, speed)).toFixed(3)));
-}

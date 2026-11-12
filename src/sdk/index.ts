@@ -340,6 +340,12 @@ export {
   flowSubtitleSchema,
   flowSoundBedSchema,
   estimateSpeechSeconds,
+  pipelineEdgeSchema,
+  pipelineGroupSchema,
+  pipelineEpisodeInputSchema,
+  getPipelineNodeDescriptor,
+  listPipelineCatalogDescriptors,
+  arePipelinePortsCompatible,
 } from '../core/flow-schema.js';
 export type {
   FlowDocument,
@@ -350,6 +356,11 @@ export type {
   FlowTranscriptCutNode,
   FlowBeatCutNode,
   FlowBRollOverlayNode,
+  PipelineEdge,
+  PipelineGroup,
+  PipelineEpisodeInput,
+  PipelinePortType,
+  PipelineNodeDescriptor,
 } from '../core/flow-schema.js';
 export {
   resolveFlowBundle,
