@@ -1,7 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
+import type { FlowNode } from '../../../core/flow-schema.js';
 import { Icon } from '../../Icons.js';
 import { PanelIntro, SelectControl } from '../Controls.js';
-import { createStarterNode, type FlowOutlineView } from './flow-helpers.js';
+import {
+  PIPELINE_NODE_CATALOG,
+  pipelineCategoryColorVar,
+  type FlowOutlineView,
+} from './flow-helpers.js';
 
 export type FlowActionRunner = (
   label: string,
@@ -11,7 +16,6 @@ export type FlowActionRunner = (
 
 export function FlowEmptyState({
   projectName,
-  firstSceneId,
   activeSeqId,
   activeSeqName,
   busyMsg,
@@ -19,6 +23,7 @@ export function FlowEmptyState({
   onRunAction,
   onFlowCreated,
   onOpenComfyCanvas,
+  onOpenTemplateModal,
 }: {
   projectName: string;
   firstSceneId: string;
@@ -29,11 +34,12 @@ export function FlowEmptyState({
   onRunAction: FlowActionRunner;
   onFlowCreated: (flowPath: string | undefined, starterNodeId?: string) => void;
   onOpenComfyCanvas: () => void;
+  onOpenTemplateModal: (initialTab: 'library' | 'import' | 'export') => void;
 }) {
   return (
     <div className="flow-panel">
-      <PanelIntro title="场景流编排 (Scene-Flow)">
-        不用生成式 AI 也能高效使用：将工程拆分为零帧号耦合的独立镜头胶囊（nodes/*.json），实时编译并挂载到传统时间轴。人类照常拖拽时间轴，AI 对点只改单个 ~25 行胶囊文件。
+      <PanelIntro title="全片级自由创作流水线画布 (Scene-Flow Pipeline)">
+        在 2D 无限自由画布上将分镜脚本、风格/音色/包装锁、生图/生视频/TTS 生成节点与可编程 JSX 场景自由连线，实时编译挂载到传统时间轴，并支持导出 .vmpack 跨工程复用固定风格。
       </PanelIntro>
       {errorMsg && (
         <p className="studio-error" role="alert">
@@ -42,69 +48,126 @@ export function FlowEmptyState({
       )}
       <div className="flow-empty-cards">
         <div className="flow-empty-card">
-          <Icon name="film" size={22} />
-          <strong>将当前时间轴拆分为场景流</strong>
+          <Icon name="sparkles" size={22} />
+          <strong>新建固定风格系列流水线母版</strong>
           <p>
-            一键把序列「{activeSeqName ?? '主序列'}」的镜头、配音与背景音乐无损拆分为独立胶囊目录，并开启双向实时挂载。
+            一键生成「① 本期可变分镜输入区 + ② 画风/音色/花字/BGM 锁死区 + ③ 生图/TTS/镜头合成与序列输出」自由节点管线并实时挂载。
           </p>
           <button
+            type="button"
             className="primary"
-            disabled={Boolean(busyMsg) || !activeSeqId}
+            disabled={Boolean(busyMsg)}
             onClick={() =>
               onRunAction(
-                '正在拆分当前时间轴…',
-                { action: { op: 'fromSequence', sequenceId: activeSeqId, split: true, mount: true } },
-                (plan) => onFlowCreated(plan?.flowPath),
-              )
-            }
-          >
-            {busyMsg || '从当前时间轴拆分'}
-          </button>
-        </div>
-        <div className="flow-empty-card">
-          <Icon name="repeat" size={22} />
-          <strong>新建空白拆分场景流</strong>
-          <p>
-            创建 components/flows/main/flow.json 与首个独立镜头胶囊，可随时接入语音跟随、口播粗剪与 ComfyUI 节点子图。
-          </p>
-          <button
-            className="secondary"
-            disabled={Boolean(busyMsg)}
-            onClick={() => {
-              const starter = createStarterNode('shot', 0, firstSceneId, '', 'shot-01');
-              onRunAction(
-                '正在创建场景流…',
+                '正在创建全片创作流水线…',
                 {
                   action: {
                     op: 'init',
                     flowId: activeSeqId || 'main',
-                    name: `${projectName} 场景流`,
+                    name: `${projectName} 创作流水线`,
+                    preset: 'series-pipeline',
                     split: true,
                     mountSequenceId: activeSeqId,
-                    nodes: [starter],
                   },
                 },
-                (plan) => onFlowCreated(plan?.flowPath, String(starter.id)),
-              );
-            }}
+                (plan) => onFlowCreated(plan?.flowPath, 'ep-script'),
+              )
+            }
           >
-            {busyMsg || '新建空白场景流'}
+            {busyMsg || '新建固定风格系列流水线'}
           </button>
         </div>
+
         <div className="flow-empty-card">
-          <Icon name="sliders" size={22} />
-          <strong>打开 ComfyUI 动态节点画布</strong>
+          <Icon name="cube" size={22} />
+          <strong>从系列母版库 / .vmpack 导入分集</strong>
           <p>
-            无需预先创建场景流也可直接导入 ComfyUI PNG/JSON、搜索自定义节点、生成生图 / 生视频 / 本地 TTS 资产。
+            直接选用已保存的栏目母版或导入便携 .vmpack 包，保留全部锁死画风垫图、克隆干声与包装，只需填入新一期台词表。
           </p>
-          <button className="secondary" disabled={Boolean(busyMsg)} onClick={onOpenComfyCanvas}>
-            打开 ComfyUI 节点画布
+          <button
+            type="button"
+            className="secondary"
+            disabled={Boolean(busyMsg)}
+            onClick={() => onOpenTemplateModal('library')}
+          >
+            浏览母版库 / 导入 .vmpack
           </button>
+        </div>
+
+        <div className="flow-empty-card">
+          <Icon name="repeat" size={22} />
+          <strong>新建自由空白节点画布</strong>
+          <p>
+            创建仅含「成片序列输出」节点的 2D 空白自由画布，按你的工作流自由拖线拼装任意输入、生成模型与可编程场景分支。
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={Boolean(busyMsg)}
+            onClick={() =>
+              onRunAction(
+                '正在创建空白节点画布…',
+                {
+                  action: {
+                    op: 'init',
+                    flowId: activeSeqId || 'main',
+                    name: `${projectName} 自由画布`,
+                    preset: 'blank-canvas',
+                    split: true,
+                    mountSequenceId: activeSeqId,
+                  },
+                },
+                (plan) => onFlowCreated(plan?.flowPath, 'seq-out'),
+              )
+            }
+          >
+            新建自由空白画布
+          </button>
+        </div>
+
+        <div className="flow-empty-card">
+          <Icon name="film" size={22} />
+          <strong>从时间轴拆分 / 管理生成配方</strong>
+          <p>
+            把当前序列「{activeSeqName ?? '主序列'}」无损拆分为独立胶囊，或直接进入 ComfyUI / 本地 TTS 配方与槽位映射器。
+          </p>
+          <div className="flow-toolbar-actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={Boolean(busyMsg) || !activeSeqId}
+              onClick={() =>
+                onRunAction(
+                  '正在拆分当前时间轴…',
+                  { action: { op: 'fromSequence', sequenceId: activeSeqId, split: true, mount: true } },
+                  (plan) => onFlowCreated(plan?.flowPath),
+                )
+              }
+            >
+              从时间轴拆分
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={Boolean(busyMsg)}
+              onClick={onOpenComfyCanvas}
+            >
+              配方与槽位管理
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
+
+const CATEGORY_TITLES: Record<string, string> = {
+  'episode-input': '① 输入源节点',
+  'style-lock': '② 风格、音色与包装锁',
+  generative: '③ 生成模型节点',
+  programmable: '④ 可编程场景与镜头合成',
+  output: '⑤ 序列汇聚输出',
+};
 
 export function FlowToolbar({
   selectedFlowPath,
@@ -116,7 +179,10 @@ export function FlowToolbar({
   isMountedOnActive,
   busyMsg,
   onRunAction,
+  onAddNode,
   onOpenComfyCanvas,
+  onOpenTemplateModal,
+  onOpenEpisodeFill,
 }: {
   selectedFlowPath: string;
   flowFiles: string[];
@@ -127,54 +193,166 @@ export function FlowToolbar({
   isMountedOnActive: boolean;
   busyMsg: string;
   onRunAction: FlowActionRunner;
+  onAddNode: (kind: FlowNode['type']) => void;
   onOpenComfyCanvas: () => void;
+  onOpenTemplateModal: (initialTab: 'library' | 'import' | 'export') => void;
+  onOpenEpisodeFill: () => void;
 }) {
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+
+  const groupedCatalog = [
+    'episode-input',
+    'style-lock',
+    'generative',
+    'programmable',
+    'output',
+  ].map((cat) => ({
+    cat,
+    title: CATEGORY_TITLES[cat] ?? cat,
+    entries: PIPELINE_NODE_CATALOG.filter((e) => e.category === cat),
+  }));
+
   return (
     <div className="flow-toolbar">
-      <SelectControl
-        label="当前场景流"
-        value={selectedFlowPath}
-        options={flowFiles.map((f) => [f, f] as [string, string])}
-        onChange={onSelectFlowPath}
-      />
+      <div className="flow-toolbar-actions">
+        <SelectControl
+          label="当前流水线"
+          value={selectedFlowPath}
+          options={flowFiles.map((f) => [f, f] as [string, string])}
+          onChange={onSelectFlowPath}
+        />
+        <div className="flow-add-popover-anchor">
+          <button
+            type="button"
+            className="primary"
+            disabled={Boolean(busyMsg)}
+            onClick={() => setAddMenuOpen((v) => !v)}
+          >
+            + 添加节点 ▾
+          </button>
+          {addMenuOpen && (
+            <div className="flow-add-popover" role="menu">
+              {groupedCatalog.map((grp) => (
+                <div key={grp.cat} className="flow-add-group">
+                  <div
+                    className="flow-add-group-title"
+                    style={{ color: pipelineCategoryColorVar(grp.cat as any) }}
+                  >
+                    {grp.title}
+                  </div>
+                  {grp.entries.map((entry) => (
+                    <button
+                      key={entry.type}
+                      type="button"
+                      className="flow-add-item"
+                      onClick={() => {
+                        setAddMenuOpen(false);
+                        onAddNode(entry.type);
+                      }}
+                    >
+                      <strong>{entry.label}</strong>
+                      <small>{entry.shortHint}</small>
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {!outline.isGraph && (
+                <div className="flow-add-group">
+                  <div className="flow-add-group-title">传统胶囊节点</div>
+                  {(
+                    [
+                      ['shot', '单镜胶囊 (Shot)'],
+                      ['transcript-cut', '口播粗剪 (Transcript)'],
+                      ['beat-cut', '节拍快剪 (Beat-Cut)'],
+                      ['broll-overlay', '空镜覆叠 (B-Roll)'],
+                    ] as Array<[FlowNode['type'], string]>
+                  ).map(([t, lbl]) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className="flow-add-item"
+                      onClick={() => {
+                        setAddMenuOpen(false);
+                        onAddNode(t);
+                      }}
+                    >
+                      <strong>{lbl}</strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="flow-status-chips">
+        {outline.templateOrigin && (
+          <span className="flow-chip template-origin" title={`Content Hash: ${outline.templateOrigin.contentHash}`}>
+            母版: {outline.templateOrigin.name} v{outline.templateOrigin.version}
+          </span>
+        )}
         <span className="flow-chip">
-          {outline.split ? '已拆分胶囊 (nodes/*.json)' : '单文件模式 (.flow.json)'}
-        </span>
-        <span className="flow-chip">
-          {outline.counts.spine} 主干 · {outline.counts.overlays} 覆叠 · 总长{' '}
-          {outline.durationSeconds.toFixed(1)}s ({outline.durationFrames} 帧)
+          {outline.isGraph
+            ? `${outline.counts.total} 节点 · ${outline.counts.edges ?? 0} 连线`
+            : `${outline.counts.spine} 主干 · ${outline.counts.overlays} 覆叠`}
+          {' · '}总长 {outline.durationSeconds.toFixed(1)}s ({outline.durationFrames} 帧)
         </span>
         {(outline.counts.unbakedVisual > 0 || outline.counts.unbakedVoice > 0) && (
           <span className="flow-chip unbaked">
-            待烘焙：{outline.counts.unbakedVisual} 画面 / {outline.counts.unbakedVoice} 语音
+            待生成：{outline.counts.unbakedVisual} 画面 / {outline.counts.unbakedVoice} 语音
           </span>
         )}
         <span className={isMountedOnActive ? 'flow-chip mounted' : 'flow-chip'}>
-          {isMountedOnActive ? `已实时挂载 → ${activeSeqName ?? activeSeqId}` : '未挂载到当前序列'}
+          {isMountedOnActive ? `实时挂载 → ${activeSeqName ?? activeSeqId}` : '未挂载到序列'}
         </span>
       </div>
+
       <div className="flow-toolbar-actions">
-        <button className="secondary" disabled={Boolean(busyMsg)} onClick={onOpenComfyCanvas}>
-          ComfyUI 节点画布
-        </button>
+        {(outline.episodeInputs?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={Boolean(busyMsg)}
+            onClick={onOpenEpisodeFill}
+          >
+            本期快速填词
+          </button>
+        )}
         <button
+          type="button"
           className="secondary"
           disabled={Boolean(busyMsg)}
-          onClick={() =>
-            onRunAction(
-              outline.split ? '正在打包为单文件…' : '正在拆分为独立胶囊…',
-              { flowPath: outline.flowPath, action: outline.split ? { op: 'pack' } : { op: 'split' } },
-              (plan) => {
-                if (plan?.flowPath) onSelectFlowPath(plan.flowPath);
-              },
-            )
-          }
+          onClick={() => onOpenTemplateModal('library')}
         >
-          {outline.split ? '打包单文件' : '拆分为胶囊'}
+          系列模板库 / .vmpack
+        </button>
+        {outline.isGraph && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={Boolean(busyMsg)}
+            onClick={() =>
+              onRunAction('正在自动规整节点布局…', {
+                flowPath: outline.flowPath,
+                action: { op: 'autoLayout' },
+              })
+            }
+          >
+            自动排版
+          </button>
+        )}
+        <button
+          type="button"
+          className="secondary"
+          disabled={Boolean(busyMsg)}
+          onClick={onOpenComfyCanvas}
+        >
+          配方与引擎
         </button>
         {activeSeqId && (
           <button
+            type="button"
             className="secondary"
             disabled={Boolean(busyMsg)}
             onClick={() =>
@@ -187,21 +365,22 @@ export function FlowToolbar({
               )
             }
           >
-            {isMountedOnActive ? '解除挂载' : '挂载到时间轴'}
+            {isMountedOnActive ? '解除挂载' : '挂载时间轴'}
           </button>
         )}
         {activeSeqId && isMountedOnActive && (
           <button
+            type="button"
             className="secondary"
             disabled={Boolean(busyMsg)}
             onClick={() =>
-              onRunAction('正在烘焙为静态时间轴…', {
+              onRunAction('正在烘焙为普通轨道…', {
                 flowPath: outline.flowPath,
                 action: { op: 'bakeSequence', sequenceId: activeSeqId, keepFlowFiles: true },
               })
             }
           >
-            固化为普通轨道
+            固化为轨道
           </button>
         )}
       </div>

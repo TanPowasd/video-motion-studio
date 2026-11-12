@@ -1,6 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Asset, Scene } from '../../../core/model.js';
-import type { FlowNode, FlowSoundBed } from '../../../core/flow-schema.js';
+import {
+  isPipelineOnlyNodeType,
+  type FlowNode,
+  type FlowSoundBed,
+  type ScriptSheetItem,
+} from '../../../core/flow-schema.js';
 import type { GenerativeWorkflow } from '../../../core/workflow-schema.js';
 import type { StudioContext } from '../types.js';
 import { CandidateActions, NumberControl, SelectControl, Toggle } from '../Controls.js';
@@ -9,14 +14,17 @@ import {
   type FlowOutlineNodeItem,
   type FlowOutlineView,
 } from './flow-helpers.js';
+import { FlowPipelineFields } from './FlowPipelineFields.js';
 import { FlowShotFields } from './FlowShotFields.js';
+
+export type FlowInspectorTab = 'capsule' | 'episode' | 'variables' | 'soundbed';
 
 export interface FlowCapsuleInspectorProps {
   context: StudioContext;
   outline: FlowOutlineView;
   spineItems: FlowOutlineNodeItem[];
-  inspectorTab: 'capsule' | 'variables' | 'soundbed';
-  setInspectorTab: React.Dispatch<React.SetStateAction<'capsule' | 'variables' | 'soundbed'>>;
+  inspectorTab: FlowInspectorTab;
+  setInspectorTab: React.Dispatch<React.SetStateAction<FlowInspectorTab>>;
   draftNode: FlowNode | null;
   setDraftNode: React.Dispatch<React.SetStateAction<FlowNode | null>>;
   draftNodeFile: string;
@@ -43,9 +51,15 @@ export interface FlowCapsuleInspectorProps {
   boundVisualWorkflow: GenerativeWorkflow | null;
   workflowDrawerOpen: boolean;
   setWorkflowDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  onOpenWorkflowModal: (workflowPath: string | undefined, slot: 'visual' | 'voice') => void;
+  onOpenWorkflowModal: (
+    workflowPath: string | undefined,
+    slot: 'visual' | 'voice',
+    itemId?: string,
+  ) => void;
+  onExecuteGenJob: (nodeId: string, options: { itemId?: string; allUnbaked?: boolean }) => void;
   onReloadOutline: () => void;
   onMoveCapsuleToDraftShelf: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void;
 }
 
 export function FlowCapsuleInspector({
@@ -81,45 +95,87 @@ export function FlowCapsuleInspector({
   workflowDrawerOpen,
   setWorkflowDrawerOpen,
   onOpenWorkflowModal,
+  onExecuteGenJob,
   onReloadOutline,
   onMoveCapsuleToDraftShelf,
+  onDeleteNode,
 }: FlowCapsuleInspectorProps) {
+  const [episodeRowsDraft, setEpisodeRowsDraft] = useState<ScriptSheetItem[]>([]);
+  const [bulkLinesText, setBulkLinesText] = useState<string>('');
+
+  const primaryScriptInput = (outline.episodeInputs ?? []).find(
+    (inp) => inp.kind === 'script-items',
+  );
+
+  // Hydrate quick episode fill rows from the target script-sheet node file when switching flows
+  useEffect(() => {
+    if (!primaryScriptInput) {
+      setEpisodeRowsDraft([]);
+      return;
+    }
+    const targetItem = outline.items.find((it) => it.id === primaryScriptInput.nodeId);
+    const raw = targetItem ? context.snapshot.files[targetItem.file] : undefined;
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.items)) {
+        setEpisodeRowsDraft(parsed.items);
+      }
+    } catch {}
+  }, [outline.flowPath, outline.revision, primaryScriptInput?.nodeId, context.snapshot.files]);
+
+  const outlineItem = draftNode
+    ? outline.items.find((it) => it.id === draftNode.id)
+    : undefined;
+
   return (
-    <aside className="flow-inspector-pane" aria-label="对点胶囊检查器">
+    <aside className="flow-inspector-pane" aria-label="对点节点检查器">
       <div className="studio-tools">
         <button
+          type="button"
           className={inspectorTab === 'capsule' ? 'pressed' : ''}
           onClick={() => setInspectorTab('capsule')}
         >
-          胶囊对点编辑
+          节点属性
         </button>
+        {(outline.episodeInputs?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            className={inspectorTab === 'episode' ? 'pressed' : ''}
+            onClick={() => setInspectorTab('episode')}
+          >
+            本期填词
+          </button>
+        )}
         <button
+          type="button"
           className={inspectorTab === 'variables' ? 'pressed' : ''}
           onClick={() => setInspectorTab('variables')}
         >
           全局变量 ($var)
         </button>
         <button
+          type="button"
           className={inspectorTab === 'soundbed' ? 'pressed' : ''}
           onClick={() => setInspectorTab('soundbed')}
         >
-          BGM 与闪避
+          全局 BGM
         </button>
       </div>
 
       {inspectorTab === 'capsule' && draftNode && (
         <div className="flow-capsule-editor">
           <div className="flow-file-banner">
-            <span>对点目标胶囊（仅写入此文件）：</span>
+            <span>独立节点文件：</span>
             <code>{draftNodeFile || `${outline.nodesDir}/${draftNode.id}.json`}</code>
             <span className="flow-timing-pill">{formatFlowTimingBadge(draftNode)}</span>
           </div>
 
           <div className="studio-grid">
             <label className="studio-field">
-              <span>胶囊标题</span>
+              <span>节点标题</span>
               <input
-                aria-label="胶囊标题"
+                aria-label="节点标题"
                 value={draftNode.name ?? ''}
                 onChange={(e) =>
                   setDraftNode((n) => (n ? { ...n, name: e.target.value || undefined } : n))
@@ -127,9 +183,9 @@ export function FlowCapsuleInspector({
               />
             </label>
             <label className="studio-field">
-              <span>分镜意图 (Intent / AI 提示上下文)</span>
+              <span>创作意图备注 (Intent)</span>
               <input
-                aria-label="分镜意图"
+                aria-label="创作意图备注"
                 placeholder="例如：特写展示核心卖点，节奏紧凑"
                 value={draftNode.intent ?? ''}
                 onChange={(e) =>
@@ -139,10 +195,33 @@ export function FlowCapsuleInspector({
             </label>
           </div>
           <Toggle
-            label="启用此胶囊（关闭后不占时间轴时长，但保留胶囊数据）"
+            label="启用此节点（关闭后暂时旁路跳过，保留全部配置数据）"
             value={draftNode.enabled !== false}
             onChange={(enabled) => setDraftNode((n) => (n ? { ...n, enabled } : n))}
           />
+
+          {isPipelineOnlyNodeType(draftNode.type) && (
+            <FlowPipelineFields
+              draftNode={draftNode}
+              setDraftNode={setDraftNode}
+              outlineItem={outlineItem}
+              fallbackSceneId={context.sceneId}
+              baseScenes={baseScenes}
+              componentFiles={componentFiles}
+              workflowFiles={workflowFiles}
+              visualAssets={visualAssets}
+              audioAssets={audioAssets}
+              busyMsg={busyMsg}
+              onOpenRecipeMapper={(wfPath, itemId) =>
+                onOpenWorkflowModal(
+                  wfPath,
+                  draftNode.type === 'gen-tts' ? 'voice' : 'visual',
+                  itemId,
+                )
+              }
+              onExecuteGenJob={(opts) => onExecuteGenJob(draftNode.id, opts)}
+            />
+          )}
 
           {draftNode.type === 'shot' && (
             <FlowShotFields
@@ -158,7 +237,7 @@ export function FlowCapsuleInspector({
               boundVisualWorkflow={boundVisualWorkflow}
               workflowDrawerOpen={workflowDrawerOpen}
               setWorkflowDrawerOpen={setWorkflowDrawerOpen}
-              onOpenWorkflowModal={onOpenWorkflowModal}
+              onOpenWorkflowModal={(wf, slot) => onOpenWorkflowModal(wf, slot)}
             />
           )}
 
@@ -262,7 +341,7 @@ export function FlowCapsuleInspector({
 
           {draftNode.type === 'broll-overlay' && (
             <>
-              <h4>语义锚点 (跟随目标主干镜头自动移动，绝不因前序增删错位)</h4>
+              <h4>语义锚点 (跟随目标主干镜头自动移动)</h4>
               <div className="studio-grid">
                 <SelectControl
                   label="锚定主干镜头"
@@ -311,7 +390,7 @@ export function FlowCapsuleInspector({
           <div className="flow-preview-box">
             <div className="flow-preview-controls">
               <NumberControl
-                label="胶囊内预览时刻 (s)"
+                label="节点内预览时刻 (s)"
                 value={previewLocalSec}
                 min={0}
                 max={120}
@@ -323,7 +402,7 @@ export function FlowCapsuleInspector({
                 className="secondary"
                 disabled={Boolean(busyMsg)}
                 onClick={async () => {
-                  setBusyMsg('正在单镜头隔离渲染…');
+                  setBusyMsg('正在单节点隔离渲染…');
                   setErrorMsg('');
                   try {
                     const res = await context.run('flowPreviewNode', {
@@ -341,21 +420,31 @@ export function FlowCapsuleInspector({
                   }
                 }}
               >
-                单镜头隔离预览
+                隔离预览画面
               </button>
+              {!outline.isGraph && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={Boolean(busyMsg)}
+                  onClick={() => onMoveCapsuleToDraftShelf(draftNode.id)}
+                >
+                  移至草稿架
+                </button>
+              )}
               <button
                 type="button"
                 className="secondary"
                 disabled={Boolean(busyMsg)}
-                onClick={() => onMoveCapsuleToDraftShelf(draftNode.id)}
+                onClick={() => onDeleteNode(draftNode.id)}
               >
-                移至草稿架
+                删除节点
               </button>
             </div>
             {previewPng && (
               <img
                 className="flow-preview-img"
-                alt={`${draftNode.name ?? draftNode.id} 单镜头预览`}
+                alt={`${draftNode.name ?? draftNode.id} 隔离预览`}
                 src={`data:image/png;base64,${previewPng}`}
               />
             )}
@@ -380,11 +469,154 @@ export function FlowCapsuleInspector({
         </div>
       )}
 
+      {inspectorTab === 'episode' && primaryScriptInput && (
+        <div className="flow-capsule-editor">
+          <div className="flow-file-banner">
+            <span>本期可变输入槽：</span>
+            <strong>{primaryScriptInput.label}</strong>
+            <code>({primaryScriptInput.key} → {primaryScriptInput.nodeId})</code>
+          </div>
+          <p className="flow-hint">
+            只替换本期分镜画面词与配音台词，所有已上锁的画风前后缀、垫图、克隆音色、花字样式、片头片尾与 BGM 均保持 100% 不变。
+          </p>
+
+          <label className="studio-field">
+            <span>批量速填（每行一镜，格式：`画面主体词 | 配音台词`）</span>
+            <textarea
+              rows={4}
+              placeholder={
+                'neon cyberpunk alleyway under rain | 欢迎来到新一期栏目，今天我们看固定画风工作流。\nminimalist workstation with warm desk lamp | 只需填入新文案，整期视频即可自动组装。'
+              }
+              value={bulkLinesText}
+              onChange={(e) => setBulkLinesText(e.target.value)}
+            />
+          </label>
+          <div className="flow-inline-actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={!bulkLinesText.trim()}
+              onClick={() => {
+                const parsed: ScriptSheetItem[] = bulkLinesText
+                  .split(/\r?\n/)
+                  .map((l) => l.trim())
+                  .filter(Boolean)
+                  .map((line, i) => {
+                    const [pPart, ...vParts] = line.split('|');
+                    const suffix = String(i + 1).padStart(2, '0');
+                    return {
+                      id: `ep_${suffix}`,
+                      label: `镜头 ${suffix}`,
+                      prompt: (pPart ?? '').trim(),
+                      voiceText: vParts.join('|').trim() || (pPart ?? '').trim(),
+                    };
+                  });
+                if (parsed.length > 0) {
+                  setEpisodeRowsDraft(parsed);
+                  setBulkLinesText('');
+                }
+              }}
+            >
+              解析批量行至下方列表
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                setEpisodeRowsDraft((prev) => [
+                  ...prev,
+                  {
+                    id: `ep_${String(prev.length + 1).padStart(2, '0')}`,
+                    label: `镜头 ${String(prev.length + 1).padStart(2, '0')}`,
+                    prompt: '',
+                    voiceText: '',
+                  },
+                ])
+              }
+            >
+              + 新增一镜
+            </button>
+          </div>
+
+          <div className="flow-script-table">
+            {episodeRowsDraft.map((row, idx) => (
+              <div key={row.id} className="flow-script-row">
+                <div className="flow-row-between">
+                  <code>
+                    #{idx + 1} · {row.label ?? row.id}
+                  </code>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={episodeRowsDraft.length <= 1}
+                    onClick={() =>
+                      setEpisodeRowsDraft((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                  >
+                    删除
+                  </button>
+                </div>
+                <input
+                  placeholder="画面主体描述 (Prompt)"
+                  value={row.prompt}
+                  onChange={(e) => {
+                    const prompt = e.target.value;
+                    setEpisodeRowsDraft((prev) =>
+                      prev.map((r, i) => (i === idx ? { ...r, prompt } : r)),
+                    );
+                  }}
+                />
+                <input
+                  placeholder="配音与字幕台词 (Voice Text)"
+                  value={row.voiceText}
+                  onChange={(e) => {
+                    const voiceText = e.target.value;
+                    setEpisodeRowsDraft((prev) =>
+                      prev.map((r, i) => (i === idx ? { ...r, voiceText } : r)),
+                    );
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="primary"
+            disabled={Boolean(busyMsg) || episodeRowsDraft.length === 0}
+            onClick={async () => {
+              setBusyMsg('正在写入本期分镜文案并重算流水线…');
+              setErrorMsg('');
+              try {
+                const plan = await context.run('flowTemplatePlan', {
+                  action: {
+                    op: 'fillEpisode',
+                    flowPath: outline.flowPath,
+                    episodeValues: {
+                      [primaryScriptInput.key]: episodeRowsDraft,
+                    },
+                  },
+                  inline: true,
+                });
+                await context.run('projectApply', plan.apply);
+                onReloadOutline();
+              } catch (e) {
+                setErrorMsg((e as Error).message);
+              } finally {
+                setBusyMsg('');
+              }
+            }}
+          >
+            ✓ 一键应用本期内容（保留全部锁死风格与包装）
+          </button>
+        </div>
+      )}
+
       {inspectorTab === 'variables' && (
         <div className="flow-capsule-editor">
           <p className="flow-hint">
             在任意胶囊字段中写入 <code>$var.变量名</code> 或 <code>{'${var.变量名}'}</code>{' '}
-            即可实现全片主题色、讲者名、BPM 等统一联动更新，无需逐个修改镜头文件。
+            即可实现全片主题色、讲者名、BPM 等统一联动更新。
           </p>
           <div className="flow-var-list">
             {Object.entries(varsDraft).map(([k, v]) => (
@@ -479,8 +711,7 @@ export function FlowCapsuleInspector({
       {inspectorTab === 'soundbed' && (
         <div className="flow-capsule-editor">
           <p className="flow-hint">
-            全局背景音乐床会自动铺满整条场景流时长，并在有人声/TTS 的镜头区间自动启用侧链压限闪避
-            (Sidechain Ducking)。
+            全局背景音乐床会自动铺满整条场景流时长，并在有人声/TTS 的镜头区间自动启用侧链压限闪避。
           </p>
           <Toggle
             label="启用全局背景音乐床 (SoundBed)"

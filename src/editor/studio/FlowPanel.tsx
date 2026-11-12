@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { StudioContext } from './types.js';
 import { PanelIntro } from './Controls.js';
-import type { FlowNode, FlowSoundBed } from '../../core/flow-schema.js';
-import type { GenerativeWorkflow } from '../../core/workflow-schema.js';
+import { isPipelineOnlyNodeType, type FlowNode } from '../../core/flow-schema.js';
 import { ComfyGraphCanvas } from './ComfyGraphCanvas.js';
 import {
   createStarterNode,
@@ -12,9 +11,11 @@ import {
   type FlowOutlineNodeItem,
   type FlowOutlineView,
 } from './flow/flow-helpers.js';
-import { FlowCanvasLanes } from './flow/FlowCanvasLanes.js';
+import { FlowFreeformCanvas } from './flow/FlowFreeformCanvas.js';
 import { FlowCapsuleInspector } from './flow/FlowCapsuleInspector.js';
+import { FlowTemplateModal } from './flow/FlowTemplateModal.js';
 import { FlowEmptyState, FlowToolbar } from './flow/FlowToolbar.js';
+import { useFlowPanelState } from './flow/use-flow-panel-state.js';
 
 export {
   discoverFlowFiles,
@@ -25,179 +26,8 @@ export {
 };
 
 export default function FlowPanel({ context }: { context: StudioContext }) {
-  const activeSeq = useMemo(
-    () =>
-      context.snapshot.sequences.find((s) => s.id === context.snapshot.project.activeSequence) ??
-      context.snapshot.sequences[0],
-    [context.snapshot],
-  );
-
-  const flowFiles = useMemo(
-    () => discoverFlowFiles(context.snapshot.files),
-    [context.snapshot.files],
-  );
-
-  const [selectedFlowPath, setSelectedFlowPath] = useState<string>(
-    () => activeSeq?.flowSource ?? flowFiles[0] ?? '',
-  );
-  const [outline, setOutline] = useState<FlowOutlineView | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string>('');
-  const [draftNode, setDraftNode] = useState<FlowNode | null>(null);
-  const [draftNodeFile, setDraftNodeFile] = useState<string>('');
-  const [inspectorTab, setInspectorTab] = useState<'capsule' | 'variables' | 'soundbed'>('capsule');
-  const [varsDraft, setVarsDraft] = useState<Record<string, string | number | boolean>>({});
-  const [newVarKey, setNewVarKey] = useState('');
-  const [newVarVal, setNewVarVal] = useState('');
-  const [soundBedDraft, setSoundBedDraft] = useState<FlowSoundBed | null>(null);
-  const [previewPng, setPreviewPng] = useState<string>('');
-  const [previewLocalSec, setPreviewLocalSec] = useState<number>(0);
-  const [busyMsg, setBusyMsg] = useState<string>('');
-  const [errorMsg, setErrorMsg] = useState<string>('');
-  const [workflowDrawerOpen, setWorkflowDrawerOpen] = useState<boolean>(false);
-  const [activeWorkflowModal, setActiveWorkflowModal] = useState<{
-    workflowPath?: string;
-    slot: 'visual' | 'voice';
-  } | null>(null);
-
-  const baseScenes = useMemo(
-    () =>
-      context.snapshot.scenes.filter(
-        (_, i) => !context.snapshot.project.scenes[i]?.startsWith('__virtual/flow/'),
-      ),
-    [context.snapshot],
-  );
-  const componentFiles = useMemo(
-    () =>
-      Object.keys(context.snapshot.files)
-        .filter((f) => f.startsWith('components/') && f.endsWith('.tsx'))
-        .sort(),
-    [context.snapshot.files],
-  );
-  const workflowFiles = useMemo(
-    () =>
-      Object.keys(context.snapshot.files)
-        .filter((f) => f.endsWith('.workflow.json'))
-        .sort(),
-    [context.snapshot.files],
-  );
-  const visualAssets = useMemo(
-    () => context.snapshot.project.assets.filter((a) => a.type === 'video' || a.type === 'image'),
-    [context.snapshot.project.assets],
-  );
-  const audioAssets = useMemo(
-    () => context.snapshot.project.assets.filter((a) => a.type === 'audio'),
-    [context.snapshot.project.assets],
-  );
-
-  useEffect(() => {
-    if (selectedFlowPath && context.snapshot.files[selectedFlowPath] !== undefined) return;
-    const next = activeSeq?.flowSource ?? flowFiles[0] ?? '';
-    if (next !== selectedFlowPath) setSelectedFlowPath(next);
-  }, [activeSeq?.flowSource, context.snapshot.files, flowFiles, selectedFlowPath]);
-
-  const loadOutline = useCallback(
-    async (flowPath: string) => {
-      if (!flowPath) {
-        setOutline(null);
-        return;
-      }
-      try {
-        const res = (await context.run('flowOutline', {
-          flowPath,
-          limit: 200,
-          includeVariables: true,
-        })) as FlowOutlineView;
-        setOutline(res);
-        const scalarVars: Record<string, string | number | boolean> = {};
-        for (const [k, v] of Object.entries(res.variables ?? {})) {
-          if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-            scalarVars[k] = v;
-          }
-        }
-        setVarsDraft(scalarVars);
-        const rawText = context.snapshot.files[res.flowPath];
-        if (rawText) {
-          const parsed = JSON.parse(rawText);
-          setSoundBedDraft(parsed?.soundBed ?? null);
-        }
-        setSelectedNodeId((prev) => {
-          if (prev && res.items.some((it) => it.id === prev)) return prev;
-          return findActiveFlowNodeAtFrame(res.items, context.frame) ?? res.items[0]?.id ?? '';
-        });
-      } catch (e) {
-        setErrorMsg((e as Error).message);
-      }
-    },
-    [context],
-  );
-
-  useEffect(() => {
-    void loadOutline(selectedFlowPath);
-  }, [selectedFlowPath, context.snapshot.revision, loadOutline]);
-
-  useEffect(() => {
-    if (!selectedFlowPath || !selectedNodeId) {
-      setDraftNode(null);
-      setDraftNodeFile('');
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await context.run('flowFocus', {
-          flowPath: selectedFlowPath,
-          nodeId: selectedNodeId,
-          neighbors: 1,
-        });
-        if (cancelled) return;
-        setDraftNode(structuredClone(res.node));
-        setDraftNodeFile(res.nodeFile ?? '');
-        setPreviewPng('');
-      } catch {
-        // Ignore transient focus lookup errors during rapid switching
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedFlowPath, selectedNodeId, context.snapshot.revision, context]);
-
-  const playheadNodeId = useMemo(
-    () => (outline ? findActiveFlowNodeAtFrame(outline.items, context.frame) : undefined),
-    [outline, context.frame],
-  );
-
-  const boundVisualWorkflow = useMemo<GenerativeWorkflow | null>(() => {
-    if (!draftNode || draftNode.type !== 'shot' || draftNode.visual.kind !== 'workflow') {
-      return null;
-    }
-    const raw = context.snapshot.files[draftNode.visual.workflow];
-    if (!raw) return null;
-    try {
-      const parsed = JSON.parse(raw) as GenerativeWorkflow;
-      return parsed?.kind === 'generative-workflow' ? parsed : null;
-    } catch {
-      return null;
-    }
-  }, [draftNode, context.snapshot.files]);
-
-  const runDirectPlanAndApply = async (
-    label: string,
-    params: Record<string, unknown>,
-    afterFlowPath?: (plan: any) => void,
-  ) => {
-    setBusyMsg(label);
-    setErrorMsg('');
-    try {
-      const plan = await context.run('flowPlan', params);
-      await context.run('projectApply', plan.apply);
-      if (afterFlowPath) afterFlowPath(plan);
-    } catch (e) {
-      setErrorMsg((e as Error).message);
-    } finally {
-      setBusyMsg('');
-    }
-  };
+  const s = useFlowPanelState(context);
+  const { outline } = s;
 
   const spineItems = useMemo(
     () => (outline?.items ?? []).filter((it) => it.role === 'spine'),
@@ -207,168 +37,307 @@ export default function FlowPanel({ context }: { context: StudioContext }) {
     () => (outline?.items ?? []).filter((it) => it.role === 'overlay'),
     [outline],
   );
-  const draftItems = useMemo(
-    () => (outline?.items ?? []).filter((it) => it.role === 'draft'),
-    [outline],
-  );
 
-  const moveSpine = (nodeId: string, delta: -1 | 1) => {
-    if (!outline) return;
-    const ids = spineItems.map((it) => it.id);
-    const idx = ids.indexOf(nodeId);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= ids.length) return;
-    const next = [...ids];
-    const [moved] = next.splice(idx, 1);
-    next.splice(target, 0, moved);
-    void runDirectPlanAndApply('正在重排主干镜头…', {
-      flowPath: outline.flowPath,
-      action: { op: 'reorder', spine: next },
-    });
+  const runDirectPlanAndApply = async (
+    label: string,
+    params: Record<string, unknown>,
+    afterFlowPath?: (plan: any) => void,
+  ) => {
+    s.setBusyMsg(label);
+    s.setErrorMsg('');
+    try {
+      const plan = await context.run('flowPlan', params);
+      await context.run('projectApply', plan.apply);
+      if (afterFlowPath) afterFlowPath(plan);
+    } catch (e) {
+      s.setErrorMsg((e as Error).message);
+    } finally {
+      s.setBusyMsg('');
+    }
   };
 
-  const handleAddNode = (kind: FlowNode['type']) => {
+  const handleAddNode = (kind: FlowNode['type'], customPos?: [number, number]) => {
     if (!outline) return;
-    const defaultScene = baseScenes[0]?.id ?? context.sceneId;
-    const defaultAudio = audioAssets[0]?.id ?? visualAssets[0]?.id ?? '';
-    const anchorId =
-      (selectedNodeId && spineItems.some((s) => s.id === selectedNodeId)
-        ? selectedNodeId
-        : spineItems[0]?.id) ?? 'shot-01';
     const node = createStarterNode(
       kind,
       outline.counts.total,
-      defaultScene,
-      defaultAudio,
-      anchorId,
+      s.baseScenes[0]?.id ?? context.sceneId,
+      s.audioAssets[0]?.id ?? '',
+      spineItems[0]?.id ?? 'shot-01',
+      customPos,
+      s.visualAssets[0]?.id ?? '',
     );
-    const role = kind === 'broll-overlay' ? 'overlay' : 'spine';
+    const role =
+      outline.isGraph || isPipelineOnlyNodeType(kind)
+        ? 'graph'
+        : kind === 'broll-overlay'
+          ? 'overlay'
+          : 'spine';
     void runDirectPlanAndApply(
-      '正在新增胶囊节点…',
-      {
-        flowPath: outline.flowPath,
-        action: {
-          op: 'upsertNode',
-          node,
-          role,
-          ...(role === 'spine' && selectedNodeId && spineItems.some((s) => s.id === selectedNodeId)
-            ? { afterNodeId: selectedNodeId }
-            : {}),
-        },
+      '正在新增流水线节点…',
+      { flowPath: outline.flowPath, action: { op: 'upsertNode', node, role } },
+      () => {
+        s.setSelectedNodeId(String(node.id));
+        s.setInspectorTab('capsule');
       },
-      () => setSelectedNodeId(String(node.id)),
     );
   };
 
-  if (activeWorkflowModal) {
+  const handleExecuteGenJob = async (
+    nodeId: string,
+    options: { itemId?: string; allUnbaked?: boolean },
+  ) => {
+    if (!outline) return;
+    s.setBusyMsg(options.allUnbaked ? '正在批量执行未烘焙镜头…' : '正在提交生成任务…');
+    s.setErrorMsg('');
+    try {
+      const targetItem = outline.items.find((it) => it.id === nodeId);
+      const wfPath = targetItem?.bakeSummary?.workflow;
+      const res = await context.run('workflowExecute', {
+        flowPath: outline.flowPath,
+        nodeId,
+        ...(wfPath ? { workflowPath: wfPath } : {}),
+        ...(options.itemId ? { itemId: options.itemId } : {}),
+        ...(options.allUnbaked ? { allUnbaked: true } : {}),
+      });
+      if (res?.takes?.[0]?.takeId) {
+        s.setActiveWorkflowModal({
+          nodeId,
+          workflowPath: wfPath,
+          itemId: options.itemId,
+          slot: targetItem?.type === 'gen-tts' ? 'voice' : 'visual',
+        });
+      }
+      await s.loadOutline(outline.flowPath);
+    } catch (e) {
+      s.setErrorMsg((e as Error).message);
+    } finally {
+      s.setBusyMsg('');
+    }
+  };
+
+  if (s.activeWorkflowModal) {
     return (
       <div className="flow-panel">
-        <PanelIntro title="ComfyUI 动态工作流与三模态烘焙画布">
-          直接读取本地 ComfyUI /object_info 节点生态，支持拖入 PNG/JSON、暴露参数到胶囊、多候选抽卡并在确认后原子一键回填。
+        <PanelIntro title="生成配方导入与语义槽位映射器 (Recipe & Slot Mapper)">
+          导入你在 ComfyUI 调好的 API/Web JSON 或带工作流 PNG，仅绑定正向词、参考图、种子等高层语义槽位，无需在 Vmotion 内手工拉连底层采样器算子。
         </PanelIntro>
         <ComfyGraphCanvas
           context={context}
-          initialWorkflowPath={activeWorkflowModal.workflowPath}
+          initialWorkflowPath={s.activeWorkflowModal.workflowPath}
           flowPath={outline?.flowPath}
-          flowNodeId={selectedNodeId || undefined}
-          slot={activeWorkflowModal.slot}
-          onBack={() => setActiveWorkflowModal(null)}
+          flowNodeId={s.activeWorkflowModal.nodeId ?? (s.selectedNodeId || undefined)}
+          flowItemId={s.activeWorkflowModal.itemId}
+          slot={s.activeWorkflowModal.slot}
+          onBack={() => s.setActiveWorkflowModal(null)}
           onAccepted={() => {
-            setActiveWorkflowModal(null);
-            if (outline?.flowPath) void loadOutline(outline.flowPath);
+            s.setActiveWorkflowModal(null);
+            if (outline?.flowPath) void s.loadOutline(outline.flowPath);
           }}
         />
       </div>
     );
   }
 
-  if (!selectedFlowPath || !outline) {
+  if (!s.selectedFlowPath || !outline) {
     return (
-      <FlowEmptyState
-        projectName={context.snapshot.project.name}
-        firstSceneId={baseScenes[0]?.id ?? context.sceneId}
-        activeSeqId={activeSeq?.id}
-        activeSeqName={activeSeq?.name}
-        busyMsg={busyMsg}
-        errorMsg={errorMsg}
-        onRunAction={(label, params, after) => void runDirectPlanAndApply(label, params, after)}
-        onFlowCreated={(flowPath, starterNodeId) => {
-          if (flowPath) setSelectedFlowPath(flowPath);
-          if (starterNodeId) setSelectedNodeId(starterNodeId);
-        }}
-        onOpenComfyCanvas={() =>
-          setActiveWorkflowModal({ workflowPath: workflowFiles[0], slot: 'visual' })
-        }
-      />
+      <>
+        <FlowEmptyState
+          projectName={context.snapshot.project.name}
+          firstSceneId={s.baseScenes[0]?.id ?? context.sceneId}
+          activeSeqId={s.activeSeq?.id}
+          activeSeqName={s.activeSeq?.name}
+          busyMsg={s.busyMsg}
+          errorMsg={s.errorMsg}
+          onRunAction={(label, params, after) => void runDirectPlanAndApply(label, params, after)}
+          onFlowCreated={(flowPath, starterNodeId) => {
+            if (flowPath) s.setSelectedFlowPath(flowPath);
+            if (starterNodeId) s.setSelectedNodeId(starterNodeId);
+          }}
+          onOpenComfyCanvas={() =>
+            s.setActiveWorkflowModal({ workflowPath: s.workflowFiles[0], slot: 'visual' })
+          }
+          onOpenTemplateModal={(tab) => s.setTemplateModalTab(tab)}
+        />
+        {s.templateModalTab && (
+          <FlowTemplateModal
+            context={context}
+            initialTab={s.templateModalTab}
+            activeSeqId={s.activeSeq?.id}
+            onClose={() => s.setTemplateModalTab(null)}
+            onImported={(fp) => {
+              s.setTemplateModalTab(null);
+              s.setSelectedFlowPath(fp);
+            }}
+          />
+        )}
+      </>
     );
   }
 
   const isMountedOnActive = Boolean(
-    activeSeq && outline.mountedSequences.includes(activeSeq.id),
+    s.activeSeq && outline.mountedSequences.includes(s.activeSeq.id),
   );
 
   return (
     <div className="flow-panel">
-      <PanelIntro title="场景流编排 (Scene-Flow)">
-        每个镜头独立存放在专属胶囊文件中，不写绝对帧号。修改台词、节拍或 ComfyUI 工作流时自动波纹重算整条传统时间轴。
+      <PanelIntro title="全片级自由创作流水线画布 (Scene-Flow Pipeline)">
+        分镜脚本表、风格/音色/包装锁、生成模型与可编程 JSX 场景在同一张 2D 自由画布上连接，修改任意节点后自动实时重算下方时间轴。
       </PanelIntro>
 
       <FlowToolbar
-        selectedFlowPath={selectedFlowPath}
-        flowFiles={flowFiles}
-        onSelectFlowPath={setSelectedFlowPath}
+        selectedFlowPath={s.selectedFlowPath}
+        flowFiles={s.flowFiles}
+        onSelectFlowPath={s.setSelectedFlowPath}
         outline={outline}
-        activeSeqId={activeSeq?.id}
-        activeSeqName={activeSeq?.name}
+        activeSeqId={s.activeSeq?.id}
+        activeSeqName={s.activeSeq?.name}
         isMountedOnActive={isMountedOnActive}
-        busyMsg={busyMsg}
+        busyMsg={s.busyMsg}
         onRunAction={(label, params, after) => void runDirectPlanAndApply(label, params, after)}
+        onAddNode={(kind) => handleAddNode(kind)}
         onOpenComfyCanvas={() =>
-          setActiveWorkflowModal({
+          s.setActiveWorkflowModal({
+            nodeId: s.selectedNodeId || undefined,
             workflowPath:
-              draftNode?.type === 'shot' && draftNode.visual.kind === 'workflow'
-                ? draftNode.visual.workflow
-                : workflowFiles[0],
-            slot: 'visual',
+              s.draftNode &&
+              (s.draftNode.type === 'gen-image' ||
+                s.draftNode.type === 'gen-video' ||
+                s.draftNode.type === 'gen-tts')
+                ? s.draftNode.engine.workflow
+                : s.workflowFiles[0],
+            slot: s.draftNode?.type === 'gen-tts' ? 'voice' : 'visual',
           })
         }
+        onOpenTemplateModal={(tab) => s.setTemplateModalTab(tab)}
+        onOpenEpisodeFill={() => s.setInspectorTab('episode')}
       />
 
-      {errorMsg && (
+      {s.errorMsg && (
         <p className="studio-error" role="alert">
-          {errorMsg}
+          {s.errorMsg}
         </p>
       )}
 
       <div className="flow-workspace-grid">
-        <FlowCanvasLanes
-          flowPath={outline.flowPath}
-          spineItems={spineItems}
-          overlayItems={overlayItems}
-          draftItems={draftItems}
-          selectedNodeId={selectedNodeId}
-          playheadNodeId={playheadNodeId}
-          busyMsg={busyMsg}
-          onSelectCapsule={(id) => {
-            setSelectedNodeId(id);
-            setInspectorTab('capsule');
+        <FlowFreeformCanvas
+          outline={outline}
+          selectedNodeId={s.selectedNodeId}
+          activeItemByNode={s.activeItemByNode}
+          onChangeActiveItem={(nid, iid) =>
+            s.setActiveItemByNode((prev) => ({ ...prev, [nid]: iid }))
+          }
+          playheadNodeId={s.playheadNodeId}
+          busyMsg={s.busyMsg}
+          onSelectNode={(id) => {
+            s.setSelectedNodeId(id);
+            s.setInspectorTab('capsule');
           }}
-          onAddNode={handleAddNode}
-          onMoveSpine={moveSpine}
-          onRestoreDraft={(item) => {
+          onToggleLock={(nodeId, nextLocked) =>
+            void runDirectPlanAndApply('正在切换节点锁定状态…', {
+              flowPath: outline.flowPath,
+              action: { op: 'patchNode', nodeId, patch: { locked: nextLocked } },
+            })
+          }
+          onLayoutNodes={(positions) =>
+            void runDirectPlanAndApply('正在保存画布坐标…', {
+              flowPath: outline.flowPath,
+              action: { op: 'layoutNodes', positions },
+            })
+          }
+          onConnectPorts={(fromNode, fromPort, toNode, toPort) =>
+            void runDirectPlanAndApply('正在建立语义连线…', {
+              flowPath: outline.flowPath,
+              action: { op: 'connect', fromNode, fromPort, toNode, toPort },
+            })
+          }
+          onDisconnectEdge={(edge) =>
+            void runDirectPlanAndApply('正在断开连线…', {
+              flowPath: outline.flowPath,
+              action: { op: 'disconnect', edgeId: edge.id },
+            })
+          }
+          onQuickCreateConnectedNode={async (args) => {
+            const node = createStarterNode(
+              args.kind,
+              outline.counts.total,
+              s.baseScenes[0]?.id ?? context.sceneId,
+              s.audioAssets[0]?.id ?? '',
+              'shot-01',
+              args.pos,
+              s.visualAssets[0]?.id ?? '',
+            );
+            const newNodeId = String(node.id);
+            s.setBusyMsg('正在创建节点并自动连线…');
+            s.setErrorMsg('');
+            try {
+              const p1 = await context.run('flowPlan', {
+                flowPath: outline.flowPath,
+                action: { op: 'upsertNode', node, role: 'graph' },
+              });
+              await context.run('projectApply', p1.apply);
+              const connAction =
+                args.direction === 'from-output'
+                  ? {
+                      op: 'connect',
+                      fromNode: args.existingNodeId,
+                      fromPort: args.existingPort,
+                      toNode: newNodeId,
+                      toPort: args.newNodePort,
+                    }
+                  : {
+                      op: 'connect',
+                      fromNode: newNodeId,
+                      fromPort: args.newNodePort,
+                      toNode: args.existingNodeId,
+                      toPort: args.existingPort,
+                    };
+              const p2 = await context.run('flowPlan', {
+                flowPath: outline.flowPath,
+                action: connAction,
+              });
+              await context.run('projectApply', p2.apply);
+              s.setSelectedNodeId(newNodeId);
+              s.setInspectorTab('capsule');
+            } catch (e) {
+              s.setErrorMsg((e as Error).message);
+            } finally {
+              s.setBusyMsg('');
+            }
+          }}
+          onOpenRecipeMapper={(nodeId, wfPath, itemId) =>
+            s.setActiveWorkflowModal({
+              nodeId,
+              workflowPath: wfPath,
+              itemId,
+              slot:
+                outline.items.find((it) => it.id === nodeId)?.type === 'gen-tts'
+                  ? 'voice'
+                  : 'visual',
+            })
+          }
+          onRunSingleItem={(nodeId, itemId) => void handleExecuteGenJob(nodeId, { itemId })}
+          onMoveLegacySpine={(nodeId, delta) => {
+            const ids = spineItems.map((it) => it.id);
+            const idx = ids.indexOf(nodeId);
+            const target = idx + delta;
+            if (idx < 0 || target < 0 || target >= ids.length) return;
+            const next = [...ids];
+            const [moved] = next.splice(idx, 1);
+            next.splice(target, 0, moved);
+            void runDirectPlanAndApply('正在重排镜头…', {
+              flowPath: outline.flowPath,
+              action: { op: 'reorder', spine: next },
+            });
+          }}
+          onRestoreLegacyDraft={(item) => {
             const nextRole = item.type === 'broll-overlay' ? 'overlay' : 'spine';
             void runDirectPlanAndApply('正在接入胶囊…', {
               flowPath: outline.flowPath,
               action:
                 nextRole === 'spine'
-                  ? {
-                      op: 'reorder',
-                      spine: [...spineItems.map((s) => s.id), item.id],
-                    }
-                  : {
-                      op: 'reorder',
-                      overlays: [...overlayItems.map((o) => o.id), item.id],
-                    },
+                  ? { op: 'reorder', spine: [...spineItems.map((sItem) => sItem.id), item.id] }
+                  : { op: 'reorder', overlays: [...overlayItems.map((o) => o.id), item.id] },
             });
           }}
         />
@@ -377,54 +346,76 @@ export default function FlowPanel({ context }: { context: StudioContext }) {
           context={context}
           outline={outline}
           spineItems={spineItems}
-          inspectorTab={inspectorTab}
-          setInspectorTab={setInspectorTab}
-          draftNode={draftNode}
-          setDraftNode={setDraftNode}
-          draftNodeFile={draftNodeFile}
-          varsDraft={varsDraft}
-          setVarsDraft={setVarsDraft}
-          newVarKey={newVarKey}
-          setNewVarKey={setNewVarKey}
-          newVarVal={newVarVal}
-          setNewVarVal={setNewVarVal}
-          soundBedDraft={soundBedDraft}
-          setSoundBedDraft={setSoundBedDraft}
-          previewPng={previewPng}
-          setPreviewPng={setPreviewPng}
-          previewLocalSec={previewLocalSec}
-          setPreviewLocalSec={setPreviewLocalSec}
-          busyMsg={busyMsg}
-          setBusyMsg={setBusyMsg}
-          setErrorMsg={setErrorMsg}
-          baseScenes={baseScenes}
-          componentFiles={componentFiles}
-          workflowFiles={workflowFiles}
-          visualAssets={visualAssets}
-          audioAssets={audioAssets}
-          boundVisualWorkflow={boundVisualWorkflow}
-          workflowDrawerOpen={workflowDrawerOpen}
-          setWorkflowDrawerOpen={setWorkflowDrawerOpen}
-          onOpenWorkflowModal={(workflowPath, slot) =>
-            setActiveWorkflowModal({ workflowPath, slot })
+          inspectorTab={s.inspectorTab}
+          setInspectorTab={s.setInspectorTab}
+          draftNode={s.draftNode}
+          setDraftNode={s.setDraftNode}
+          draftNodeFile={s.draftNodeFile}
+          varsDraft={s.varsDraft}
+          setVarsDraft={s.setVarsDraft}
+          newVarKey={s.newVarKey}
+          setNewVarKey={s.setNewVarKey}
+          newVarVal={s.newVarVal}
+          setNewVarVal={s.setNewVarVal}
+          soundBedDraft={s.soundBedDraft}
+          setSoundBedDraft={s.setSoundBedDraft}
+          previewPng={s.previewPng}
+          setPreviewPng={s.setPreviewPng}
+          previewLocalSec={s.previewLocalSec}
+          setPreviewLocalSec={s.setPreviewLocalSec}
+          busyMsg={s.busyMsg}
+          setBusyMsg={s.setBusyMsg}
+          setErrorMsg={s.setErrorMsg}
+          baseScenes={s.baseScenes}
+          componentFiles={s.componentFiles}
+          workflowFiles={s.workflowFiles}
+          visualAssets={s.visualAssets}
+          audioAssets={s.audioAssets}
+          boundVisualWorkflow={s.boundVisualWorkflow}
+          workflowDrawerOpen={s.workflowDrawerOpen}
+          setWorkflowDrawerOpen={s.setWorkflowDrawerOpen}
+          onOpenWorkflowModal={(workflowPath, slot, itemId) =>
+            s.setActiveWorkflowModal({
+              nodeId: s.selectedNodeId || undefined,
+              workflowPath,
+              slot,
+              itemId,
+            })
           }
-          onReloadOutline={() => void loadOutline(outline.flowPath)}
+          onExecuteGenJob={(nodeId, opts) => void handleExecuteGenJob(nodeId, opts)}
+          onReloadOutline={() => void s.loadOutline(outline.flowPath)}
           onMoveCapsuleToDraftShelf={(nodeId) =>
             void runDirectPlanAndApply(
               '正在移出胶囊…',
-              {
-                flowPath: outline.flowPath,
-                action: {
-                  op: 'removeNode',
-                  nodeId,
-                  deleteFile: false,
-                },
-              },
-              () => setSelectedNodeId(spineItems[0]?.id ?? ''),
+              { flowPath: outline.flowPath, action: { op: 'removeNode', nodeId, deleteFile: false } },
+              () => s.setSelectedNodeId(outline.items[0]?.id ?? ''),
+            )
+          }
+          onDeleteNode={(nodeId) =>
+            void runDirectPlanAndApply(
+              '正在删除节点…',
+              { flowPath: outline.flowPath, action: { op: 'removeNode', nodeId, deleteFile: true } },
+              () => s.setSelectedNodeId(outline.items.find((it) => it.id !== nodeId)?.id ?? ''),
             )
           }
         />
       </div>
+
+      {s.templateModalTab && (
+        <FlowTemplateModal
+          context={context}
+          initialTab={s.templateModalTab}
+          activeFlowPath={outline.flowPath}
+          activeFlowId={outline.flowId}
+          activeFlowName={outline.name}
+          activeSeqId={s.activeSeq?.id}
+          onClose={() => s.setTemplateModalTab(null)}
+          onImported={(fp) => {
+            s.setTemplateModalTab(null);
+            s.setSelectedFlowPath(fp);
+          }}
+        />
+      )}
     </div>
   );
 }

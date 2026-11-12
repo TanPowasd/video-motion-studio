@@ -1771,3 +1771,469 @@
   font-size: 10.5px;
   color: var(--vm-text-3);
 }
+
+/* ── 2D Freeform Whole-Film Pipeline Canvas & Series Templates (P4) ──── */
+.flow-row-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.flow-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.flow-chip.template-origin {
+  background: var(--vm-purple-bg);
+  color: var(--vm-purple);
+  border-color: var(--vm-purple);
+}
+.flow-add-popover-anchor {
+  position: relative;
+}
+.flow-add-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 340px;
+  max-height: 440px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: var(--vm-bg-2);
+  border: 1px solid var(--vm-line-3);
+  border-radius: 8px;
+  box-shadow: var(--vm-shadow-2);
+}
+.flow-add-group {
+  display: grid;
+  gap: 4px;
+}
+.flow-add-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vm-text-2);
+  padding: 2px 4px;
+}
+.flow-add-item {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 6px 8px;
+  background: var(--vm-bg-3);
+  border: 1px solid var(--vm-line-2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.flow-add-item:hover {
+  background: var(--vm-bg-4);
+  border-color: var(--vm-coral);
+}
+.flow-add-item strong {
+  font-size: 12px;
+  color: var(--vm-text-1);
+}
+.flow-add-item small {
+  font-size: 10.5px;
+  color: var(--vm-text-3);
+}
+
+.flow-ff-pane {
+  padding: 10px;
+}
+.flow-ff-hud-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.flow-ff-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.flow-ff-zoom-controls button {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+.flow-ff-viewport {
+  position: relative;
+  overflow: hidden;
+  height: 580px;
+  min-height: 420px;
+  background-color: var(--vm-graph-bg);
+  background-image:
+    linear-gradient(to right, var(--vm-graph-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--vm-graph-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1px solid var(--vm-line-2);
+  border-radius: 8px;
+  cursor: grab;
+  user-select: none;
+}
+.flow-ff-viewport:active {
+  cursor: grabbing;
+}
+.flow-ff-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4000px;
+  height: 3000px;
+  transform-origin: 0 0;
+}
+.flow-ff-group {
+  position: absolute;
+  border: 1px dashed var(--vm-line-3);
+  border-radius: 10px;
+  background: var(--vm-bg-1);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.flow-ff-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.flow-ff-wires-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.flow-ff-wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.flow-ff-wire-path {
+  fill: none;
+  stroke-width: 2.2px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.flow-ff-wire-path.highlighted {
+  stroke-width: 3px;
+  opacity: 1;
+}
+.flow-ff-wire-legacy {
+  fill: none;
+  stroke: var(--vm-line-3);
+  stroke-width: 2px;
+  stroke-dasharray: 5 4;
+}
+.flow-ff-wire-draft {
+  fill: none;
+  stroke-width: 2.4px;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+.flow-ff-wire-cut {
+  pointer-events: all;
+  cursor: pointer;
+}
+.flow-ff-wire-cut circle {
+  fill: var(--vm-danger-bg);
+  stroke: var(--vm-danger);
+  stroke-width: 1px;
+}
+.flow-ff-wire-cut text {
+  fill: var(--vm-danger);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.flow-ff-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--vm-bg-2);
+  border: 1px solid var(--vm-line-3);
+  border-radius: 8px;
+  box-shadow: var(--vm-shadow-2);
+  cursor: default;
+}
+.flow-ff-node.selected {
+  border-color: var(--vm-coral);
+  box-shadow: 0 0 0 1px var(--vm-coral), var(--vm-shadow-2);
+}
+.flow-ff-node.at-playhead {
+  background: var(--vm-bg-3);
+  border-color: var(--vm-ai);
+}
+.flow-ff-node.disabled {
+  opacity: 0.55;
+}
+.flow-ff-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
+  background: var(--vm-bg-3);
+  border-top: 3px solid var(--vm-line-3);
+  border-bottom: 1px solid var(--vm-line-1);
+  border-radius: 7px 7px 0 0;
+  cursor: grab;
+}
+.flow-ff-header:active {
+  cursor: grabbing;
+}
+.flow-ff-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--vm-bg-1);
+  flex-shrink: 0;
+}
+.flow-ff-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--vm-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-ff-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--vm-text-4);
+  cursor: pointer;
+}
+.flow-ff-lock-btn.is-locked {
+  color: var(--vm-purple);
+  background: var(--vm-purple-bg);
+  border-color: var(--vm-purple);
+}
+.flow-ff-ports-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding-top: 8px;
+  padding-bottom: 4px;
+}
+.flow-ff-ports-col {
+  display: flex;
+  flex-direction: column;
+}
+.flow-ff-socket-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  background: transparent;
+  border: none;
+  color: var(--vm-text-2);
+  font-size: 11px;
+  cursor: crosshair;
+}
+.flow-ff-socket-row.out {
+  justify-content: flex-end;
+}
+.flow-ff-socket-row.connected {
+  color: var(--vm-text-1);
+  font-weight: 500;
+}
+.flow-ff-socket-row:hover {
+  color: var(--vm-coral-text);
+}
+.flow-ff-socket-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1.5px var(--vm-bg-0);
+}
+.flow-ff-socket-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-ff-body {
+  display: grid;
+  gap: 6px;
+  padding: 6px 9px 9px;
+  border-top: 1px solid var(--vm-line-1);
+}
+.flow-ff-summary {
+  font-size: 11px;
+  color: var(--vm-text-2);
+  line-height: 1.4;
+  word-break: break-word;
+}
+.flow-ff-batch-box {
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  background: var(--vm-bg-1);
+  border: 1px solid var(--vm-line-2);
+  border-radius: 6px;
+}
+.flow-ff-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+}
+.flow-ff-backend-tag {
+  color: var(--vm-text-3);
+}
+.flow-ff-bake-count.done {
+  color: var(--vm-success);
+}
+.flow-ff-bake-count.pending {
+  color: var(--vm-ai-text);
+}
+.flow-ff-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--vm-text-1);
+}
+.flow-ff-pager button {
+  padding: 1px 7px;
+  font-size: 12px;
+}
+.flow-ff-prompt-preview {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--vm-text-3);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.flow-ff-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.flow-ff-card-actions button {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.flow-ff-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--vm-text-3);
+}
+
+.flow-ff-quick-menu {
+  position: absolute;
+  z-index: 35;
+  width: 256px;
+  max-height: 280px;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--vm-bg-2);
+  border: 1px solid var(--vm-coral);
+  border-radius: 8px;
+  box-shadow: var(--vm-shadow-2);
+}
+.flow-ff-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--vm-text-1);
+}
+.flow-ff-quick-list {
+  display: grid;
+  gap: 4px;
+}
+
+.flow-pipeline-fields,
+.flow-script-table,
+.flow-asset-checklist,
+.flow-bake-ledger,
+.flow-bake-item-list,
+.recipe-mapper-body {
+  display: grid;
+  gap: 8px;
+}
+.flow-script-row,
+.flow-bake-item-row {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--vm-bg-1);
+  border: 1px solid var(--vm-line-2);
+  border-radius: 6px;
+}
+.flow-bake-item-row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.flow-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--vm-text-2);
+}
+
+/* ── Series Template Library & .vmpack Modal ─────────────────────────── */
+.flow-tpl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--vm-scrim);
+}
+.flow-tpl-modal {
+  width: min(760px, 96vw);
+  max-height: 86vh;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--vm-bg-2);
+  border: 1px solid var(--vm-line-3);
+  border-radius: 10px;
+  box-shadow: var(--vm-shadow-2);
+}
+.flow-tpl-section,
+.flow-tpl-list {
+  display: grid;
+  gap: 10px;
+}
+.flow-tpl-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--vm-bg-3);
+  border: 1px solid var(--vm-line-2);
+  border-radius: 7px;
+}

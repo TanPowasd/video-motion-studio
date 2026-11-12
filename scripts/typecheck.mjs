@@ -87,11 +87,17 @@ const editorLeafFiles = editorAll.filter(
     !rel.startsWith('src/editor/panels/'),
 );
 const studioFlowTopoOrder = [
+  'src/editor/studio/types.ts',
+  'src/editor/studio/Controls.tsx',
+  'src/editor/studio/ComfyGraphCanvas.tsx',
   'src/editor/studio/flow/flow-helpers.ts',
   'src/editor/studio/flow/FlowToolbar.tsx',
-  'src/editor/studio/flow/FlowCanvasLanes.tsx',
+  'src/editor/studio/flow/FlowFreeformCanvas.tsx',
   'src/editor/studio/flow/FlowShotFields.tsx',
+  'src/editor/studio/flow/FlowPipelineFields.tsx',
   'src/editor/studio/flow/FlowCapsuleInspector.tsx',
+  'src/editor/studio/flow/FlowTemplateModal.tsx',
+  'src/editor/studio/flow/use-flow-panel-state.ts',
   'src/editor/studio/FlowPanel.tsx',
 ];
 const studioFlowTopoSet = new Set(studioFlowTopoOrder);
@@ -100,7 +106,7 @@ const editorStudioFiles = [
   ...studioFlowTopoOrder.filter((rel) => rawEditorStudioFiles.includes(rel)),
   ...rawEditorStudioFiles.filter((rel) => !studioFlowTopoSet.has(rel)),
 ];
-const editorStudioHalf = Math.ceil(editorStudioFiles.length / 2);
+const editorStudioSliceSize = Math.ceil(editorStudioFiles.length / 3);
 const editorTopFiles = [
   ...editorAll.filter((rel) => rel.startsWith('src/editor/panels/') || editorTopSet.has(rel)),
   ...collectTsFiles('src/agent-editor'),
@@ -227,24 +233,21 @@ const layers = [
     include: editorLeafFiles,
     emitDtsFor: editorLeafFiles,
   },
-  {
-    name: 'editor-studio-1',
-    lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-    types: ['node', 'vite/client'],
-    jsx: 'react-jsx',
-    useCachedDts: true,
-    include: editorStudioFiles.slice(0, editorStudioHalf),
-    emitDtsFor: editorStudioFiles.slice(0, editorStudioHalf),
-  },
-  {
-    name: 'editor-studio-2',
-    lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-    types: ['node', 'vite/client'],
-    jsx: 'react-jsx',
-    useCachedDts: true,
-    include: editorStudioFiles.slice(editorStudioHalf),
-    emitDtsFor: editorStudioFiles.slice(editorStudioHalf),
-  },
+  ...Array.from({ length: 3 }, (_, idx) => {
+    const slice = editorStudioFiles.slice(
+      idx * editorStudioSliceSize,
+      (idx + 1) * editorStudioSliceSize,
+    );
+    return {
+      name: `editor-studio-${idx + 1}`,
+      lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+      types: ['node', 'vite/client'],
+      jsx: 'react-jsx',
+      useCachedDts: true,
+      include: slice,
+      emitDtsFor: slice,
+    };
+  }),
   {
     name: 'editor-top',
     lib: ['ES2022', 'DOM', 'DOM.Iterable'],
