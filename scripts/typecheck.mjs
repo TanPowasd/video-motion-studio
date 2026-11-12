@@ -36,9 +36,24 @@ function collectTsFiles(relDir) {
   return out.sort();
 }
 
-const serviceBaseFiles = collectTsFiles('src/service').filter(
+const workflowTopoOrder = [
+  'src/service/workflow/providers.ts',
+  'src/service/workflow/templates.ts',
+  'src/service/workflow/media-parsers.ts',
+  'src/service/workflow/bridges.ts',
+  'src/service/workflow/execute.ts',
+  'src/service/workflow/inspect-plan.ts',
+  'src/service/workflow/accept.ts',
+  'src/service/workflow-runner.ts',
+];
+const workflowTopoSet = new Set(workflowTopoOrder);
+const rawServiceBaseFiles = collectTsFiles('src/service').filter(
   (relPath) => !hostServiceFiles.has(relPath),
 );
+const serviceBaseFiles = [
+  ...rawServiceBaseFiles.filter((relPath) => !workflowTopoSet.has(relPath)),
+  ...workflowTopoOrder.filter((relPath) => rawServiceBaseFiles.includes(relPath)),
+];
 const serviceSlice = Math.ceil(serviceBaseFiles.length / 8);
 
 const pluginBarrelFiles = new Set(['src/plugins/index.ts', 'src/plugins/rpc-handlers.ts']);
@@ -69,7 +84,19 @@ const editorLeafFiles = editorAll.filter(
     !rel.startsWith('src/editor/studio/') &&
     !rel.startsWith('src/editor/panels/'),
 );
-const editorStudioFiles = editorAll.filter((rel) => rel.startsWith('src/editor/studio/'));
+const studioFlowTopoOrder = [
+  'src/editor/studio/flow/flow-helpers.ts',
+  'src/editor/studio/flow/FlowCanvasLanes.tsx',
+  'src/editor/studio/flow/FlowShotFields.tsx',
+  'src/editor/studio/flow/FlowCapsuleInspector.tsx',
+  'src/editor/studio/FlowPanel.tsx',
+];
+const studioFlowTopoSet = new Set(studioFlowTopoOrder);
+const rawEditorStudioFiles = editorAll.filter((rel) => rel.startsWith('src/editor/studio/'));
+const editorStudioFiles = [
+  ...studioFlowTopoOrder.filter((rel) => rawEditorStudioFiles.includes(rel)),
+  ...rawEditorStudioFiles.filter((rel) => !studioFlowTopoSet.has(rel)),
+];
 const editorStudioHalf = Math.ceil(editorStudioFiles.length / 2);
 const editorTopFiles = [
   ...editorAll.filter((rel) => rel.startsWith('src/editor/panels/') || editorTopSet.has(rel)),

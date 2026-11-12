@@ -32,9 +32,18 @@ const markdown = (files: Record<string, string>) =>
     .filter(([f]) => f.endsWith('.md'))
     .map(([f, text]) => [f, text.replace(/^---\n[\s\S]*?\n---\n/, '')] as const);
 
-/** Command names registered in src/cli/index.ts (top level and the image/glyphs/plugin groups). */
+/** Command names registered across src/cli TypeScript modules (top level and subcommand groups). */
 async function cliCommands() {
-  const src = await readFile(path.join(repo, 'src/cli/index.ts'), 'utf8');
+  const chunks: string[] = [];
+  const walkCli = async (dir: string) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) await walkCli(p);
+      else if (e.name.endsWith('.ts')) chunks.push(await readFile(p, 'utf8'));
+    }
+  };
+  await walkCli(path.join(repo, 'src/cli'));
+  const src = chunks.join('\n');
   const names = new Set<string>(['help']);
   for (const m of src.matchAll(/(?:\.command|projectCommand)\(\s*'([a-z][a-z0-9-]*)/g))
     names.add(m[1]);
