@@ -32,6 +32,6 @@ test:coverage 提供快速组的 V8 覆盖率与 JSON 摘要。首个基线语�
 
 源码遵循单向分层依赖：`platform -> core / sdk / media -> service -> plugins / mcp -> cli / desktop / editor`。
 
-- **跨层边界（R1）**：`projectFolder` 位于 `platform/project-files`；宿主与远程协作契约位于 `service/host-types`，避免 `plugins`、`editor` 与 `service` 子模块反向导入 `service/application` 或 `service/remote-host`；`builtinCandidate` 位于 `service/agent-plans`；`ToolCategory` 与 `ToolDefinition` 位于 `mcp/tool-definition`，避免内置插件反向依赖 `mcp/catalog`。
-- **低内存分层类型检查（R1）**：`Node`、`NodeInput`、`Scene`、`Sequence`、`Project`、`Clip`、`Track`、`Asset` 使用具名 `interface`，RPC 处理器通过 `SimplifyRpcInput` 收敛输入声明体积；`scripts/typecheck.mjs` 按拓扑层顺序生成并传递 `.d.ts`，保证受限内存容器内单进程峰值可控。
-- **超长文件拆分与工作台分包路线（R2–R3）**：交接进度、待补收尾门禁及 `workflow-runner.ts` / `cli/index.ts` / `FlowPanel.tsx` / Studio 懒加载分包方案见 [HANDOFF-REFACTORING.md](HANDOFF-REFACTORING.md)。
+- **跨层边界（R1）**：`VmotionError` 与 `projectFolder` 位于 `platform/{errors,project-files}`，`core/model` 保留重导出；`media/export` 的 `RenderManager` 通过注入回调执行工程快照校验，不反向依赖 `service/validate`；宿主与远程协作契约位于 `service/host-types`，避免 `plugins`、`editor` 与 `service` 子模块反向导入 `service/application` 或 `service/remote-host`；`builtinCandidate` 位于 `service/agent-plans`；`ToolCategory` 与 `ToolDefinition` 位于 `mcp/tool-definition`，避免内置插件反向依赖 `mcp/catalog`。
+- **低内存分层类型检查（R1）**：`Node`、`NodeInput`、`Scene`、`Sequence`、`Project`、`Clip`、`Track`、`Asset` 使用具名 `interface`，RPC 处理器通过 `SimplifyRpcInput` 收敛输入声明体积；`scripts/typecheck.mjs` 按 35 层拓扑顺序生成并传递 `.d.ts`，保证受限内存容器内单进程峰值可控。
+- **超长文件拆分与工作台按需分包（R2–R3）**：`service/workflow-runner.ts`、`cli/index.ts`、`editor/studio/FlowPanel.tsx` 分别拆入 `service/workflow/*`、`cli/commands/*`、`editor/studio/flow/*` 并在原路径保留兼容重导出；顶部栏通过轻量 `editor/remote-indicator.tsx`（保留 `remoteCollabReady` 就绪标记）与 `editor/project-actions.tsx` 解耦重型弹窗，首页与工作台路由及次级面板按需 `React.lazy` 分包，全部客户端 JS chunk 保持 `< 500 kB`，由 `tests/architecture.test.ts` 持续校验跨层 DAG、单文件行数预算与构建分包体积。实施明细见 [HANDOFF-REFACTORING.md](HANDOFF-REFACTORING.md)。

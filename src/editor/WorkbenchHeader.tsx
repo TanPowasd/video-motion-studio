@@ -1,6 +1,6 @@
 import React from 'react';
 import { Icon } from './Icons.js';
-import { ProjectActions } from './ProjectHome.js';
+import { ProjectActions } from './project-actions.js';
 export const WORKSPACES = [
   { id: 'animation', icon: 'layers', name: '动画', keys: 'Ctrl+1' },
   { id: 'editing', icon: 'film', name: '剪辑', keys: 'Ctrl+2' },

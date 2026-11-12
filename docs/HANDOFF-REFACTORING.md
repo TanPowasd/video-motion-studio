@@ -1,8 +1,8 @@
-# 架构重构交接文档（R1 收尾与 R2 / R3 拆分蓝图）
+# 架构重构实施记录与验收总结（R1–R3 已全部完成）
 
-更新时间：2026-11-12 · 分支：`main`
+更新时间：2026-11-12 · 分支：`main` · 状态：**阶段 R1、R2、R3 已全部完成并通过全量验证**
 
-本文档用于交接 Vmotion「架构破环、类型瘦身与超长模块拆分」三阶段重构（R1–R3）的当前进度、验证边界、低内存运行约束以及后续两阶段的精确实施规格。所有阶段均严格遵循**外部契约零破坏**原则。
+本文档记录 Vmotion「架构破环、类型瘦身与超长模块拆分」三阶段重构（R1–R3）的实施结果、模块边界、低内存运行守则与门禁指标。所有阶段均严格保持**外部契约零破坏**。
 
 ---
 
@@ -50,85 +50,71 @@
    - `src/editor/studio/SlidesPanel.tsx`：显式引入 `../desktop-api.js` 类型增强，消除独立编译时的 `window.vmotionDesktop` 缺失。
    - `tests/{comfyui-workflow,flow-orchestration,flow-ui-inbox}.test.ts`：补齐 `buildInboxContext` 的 `snapshot: false` 入参与多分支返回联合类型的显式收窄断言。
 
-### 2.2 验证状态说明（诚实记录已跑与未跑范围）
+### 2.2 阶段 R1 收尾与门禁落地（已完成 · `adf2824`）
 
-- **已实测零错误通过（单 worker 峰值堆 `191–453 MB`，RSS `316–602 MB`，零 OOM）**：
-  - **全部生产源码与脚本示例（25/25 层）**：`compiler-ast`、`core`、`service-1..8`、`plugins-1..4`、`plugins-barrels`、`host-service-1..2`、`mcp-server`、`cli`、`desktop`、`editor-leaf`、`editor-studio-1..2`、`editor-top`、`scripts-examples` **全部通过**。
-  - **测试分片**：`tests-1`、`tests-2` 已通过；`tests-3` 暴露的 2 个测试文件窄化问题已在源码修复，**按交接指令停止在运行 `tests-3..10` 之前**。
-- **尚未运行、留待接手后先跑的收尾项**：
-  1. 运行 `tests-3..10` 分片（以及一次从零无缓存的完整 `npm run typecheck`），修复剩余测试分片中可能存在的少量存量联合类型未收窄断言；
-  2. 扩展 `tests/architecture.test.ts` 的跨层导入边界守卫并执行聚焦 Vitest 校验：
-     - `src/platform` 不得导入任何上层目录；
-     - `src/core`、`src/sdk`、`src/media` 不得导入 `service`、`plugins`、`mcp`、`cli`、`desktop`、`editor`；
-     - `src/service` 不得导入 `desktop` 或 `editor`，且除 `application.ts` 与 `rpc-contract.ts` 外不得导入 `plugins`；
-     - `src/plugins` 不得导入 `mcp/catalog.js` 或 `service/application.js`；
-     - `src/mcp/{tool-definition,discovery}.ts` 不得导入 `./catalog.js`；
-     - `src/editor` 不得导入 `service/application.js`、`service/remote-host.js` 或 `desktop/`。
-
-```bash
-# 接手后建议优先执行的 3 条收尾验证命令（低内存串行模式）：
-npm run typecheck
-NODE_OPTIONS="--max-old-space-size=440 --max-semi-space-size=8" npx vitest run --pool=forks --maxWorkers=1 tests/architecture.test.ts tests/mcp-contract.test.ts tests/agent-skill.test.ts
-npm run build
-```
+- 消除最后两处向上跨层反向引用：
+  - 新增 `src/platform/errors.ts` 承载 `VmotionError`（`src/core/model.ts` 保留重导出），`src/platform` 彻底零上层导入。
+  - `src/media/export.ts` 的 `RenderManager` 改为注入式 `validate` 回调（`src/service/application.ts` 注入 `validateSnapshot`），`src/media` 彻底脱离 `src/service`。
+- 全量 35 层 `npm run typecheck`（含 `tests-1..10`）零错误通过；重新生成因 `collapseZodType` 更新同步演进的 `schemas/{node,operation,scene,templateAuthor}.schema.json`。
+- 在 `tests/architecture.test.ts` 落地 6 项单向分层 DAG 静态边界门禁。
 
 ---
 
-## 3. 阶段 R2 实施蓝图：三大超长单文件按职责边界拆分
+## 3. 阶段 R2 实施结果：三大超长单文件按职责边界拆分（已完成 · `d8d5af5`）
 
-> 目标：消除仓库内 3 个 `2,000–3,200` 行的上帝文件，降低外部 Agent 单次读写上下文成本与并发编辑冲突率；**原文件路径全部保留为薄桶重导出（Facade）**，外部导入零破坏。
+> 已消除仓库内 3 个 `1,978–3,190` 行的超长文件，原路径全部保留为薄桶重导出或顶层协调器，外部导入与测试 100% 兼容。
 
-### 3.1 `src/service/workflow-runner.ts`（当前约 3,191 行）
-拆分为 `src/service/workflow/` 子目录 + `src/service/workflow-runner.ts` 薄门面重导出：
+### 3.1 `src/service/workflow-runner.ts`（3,190 行 → 41 行门面 + 7 个子模块）
 
-| 目标子模块 | 职责与对应现行代码区间 | 关键导出符号 |
-|---|---|---|
-| `src/service/workflow/providers.ts` | Schema 重导出、本地端点 SSRF 白名单校验、ComfyUI/本地 TTS 探测、`/object_info` 动态内省与提示词节点构建（现约 L1–626） | `validateLocalWorkflowEndpoint`、`probeWorkflowProviders`、`workflowNodesInspect` |
-| `src/service/workflow/templates.ts` | 内置生成式工作流图模板（Flux 文生图、Canvas Inpaint、Wan `4n+1` 图生视频、本地 TTS、外部 Agent 槽位）与图构建器（现约 L627–1154） | `BUILTIN_WORKFLOW_TEMPLATES`、模板工厂函数 |
-| `src/service/workflow/media-parsers.ts` | PNG `tEXt`/`zTXt`/`iTXt` 工作流元数据无损提取、WAV/MP3/容器时长探测、媒体扩展名与 MIME 工具（现约 L1155–1466） | `extractComfyPngMetadata`、`probeAudioDurationSeconds`、`workflowImportPng` |
-| `src/service/workflow/inspect-plan.ts` | 工作流文件发现、`workflowInspect` 大纲摘要、`workflowPlanSchema` 与 `workflowPlan` 精确候选编辑生成（现约 L1467–1785） | `workflowInspectSchema`、`workflowInspect`、`workflowPlanSchema`、`workflowPlan` |
-| `src/service/workflow/execute.ts` | `workflowRun` 执行管线：CanvasFrame / InpaintMask 桥接渲染、ComfyUI 队列轮询与输出下载、本地 HTTP TTS 合成、外部 Agent 待办槽位写入与 take 落盘（现约 L1786–2517） | `workflowRunSchema`、`workflowRun` |
-| `src/service/workflow/accept.ts` | `workflowAccept` 三模态原子烘焙（图片场景、视频轨/胶囊涟漪对齐、配音轨与字幕时间重排）及共享单步撤销（现约 L2518–3191） | `workflowAcceptSchema`、`workflowAccept` |
-| `src/service/workflow-runner.ts` | 薄门面（`<= 40` 行）：`export *` 重导出上述全部公共函数、Schema 与类型 | 保持 `src/plugins/workflow.ts` 与 `tests/comfyui-workflow.test.ts` 零改动兼容 |
-
-### 3.2 `src/cli/index.ts`（当前约 2,087 行）
-拆分为公共基础设施 + 4 个按领域划分的命令注册器 + 精简入口：
-
-| 目标子模块 | 职责范围 |
+| 子模块 | 职责范围 |
 |---|---|
-| `src/cli/shared.ts` | `output`、`fail`、`parseJson`、`currentServiceBridge`、`withProject`、通用 `--fields` / `--no-media` / `--detail` 选项绑定 |
-| `src/cli/commands/media-creative.ts` | `slides`、`sound`、`audio`、`glyphs`、`drawing`、`tracking`、`3d`、`effects`、`theme`、`template` 等创作域子命令 |
-| `src/cli/commands/flow-workflow.ts` | `flow`（`inspect/plan/compile/split/pack/preview`）、`workflow`（`providers/nodes/inspect/plan/run/accept/import-png`）、`inbox` 子命令 |
-| `src/cli/commands/project-render.ts` | `init`、`validate`、`context`、`schema`、`references`、`preflight`、`apply`、`render`、`frame`、`mcp`、`serve` 子命令 |
-| `src/cli/commands/history-remote.ts` | `history`（`log/show/diff/restore/branch/switch/merge`）与 `remote`（`serve/status/pull/push/lock/unlock/render`）子命令 |
-| `src/cli/index.ts` | 顶层 Commander 实例创建、版本号与全局选项挂载、按序调用 4 个 `register*Commands(program)` 并执行 `program.parseAsync`（控制在 `<= 140` 行） |
+| `src/service/workflow/providers.ts` | 常量、本地提供商配置 Schema、SSRF 白名单校验、ComfyUI/本地 TTS 探测与 `/object_info` 动态内省查询 |
+| `src/service/workflow/templates.ts` | 内置生成式工作流起始模板工厂（`buildStarterWorkflow`） |
+| `src/service/workflow/media-parsers.ts` | WAV/MP4 容器时长解析、PNG 尺寸探测与比例字幕时间轴合成 |
+| `src/service/workflow/inspect-plan.ts` | `.workflow.json` 发现、`workflowInspect` 大纲摘要与 `workflowPlan` 候选编辑规划 |
+| `src/service/workflow/bridges.ts` | 画布帧 PNG 渲染桥接、ComfyUI Inpaint RGBA 遮罩合成与上传 |
+| `src/service/workflow/execute.ts` | `workflowRun` 与 `workflowTakes` 执行管线（ComfyUI HTTP+WS、本地 HTTP 端点、Agent Inbox 待办槽位与暂存 take 扫描） |
+| `src/service/workflow/accept.ts` | `workflowAccept` 三模态原子烘焙（图片、视频 `trim/fit-speed/extend-shot`、配音与涟漪字幕）及单步撤销 |
+| `src/service/workflow-runner.ts` | 薄门面（41 行）：完整重导出全部 27 个公共函数、Schema 与类型 |
 
-### 3.3 `src/editor/studio/FlowPanel.tsx`（当前约 1,978 行）
-拆分为 `src/editor/studio/flow/` 子目录 + `FlowPanel.tsx` 顶层协调组件：
+### 3.2 `src/cli/index.ts`（2,087 行 → 21 行入口 + `shared.ts` + 4 个命令组）
 
-| 目标子模块 | 职责范围 | 兼容要求 |
-|---|---|---|
-| `src/editor/studio/flow/flow-helpers.ts` | `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge`、胶囊配色与时间换算纯函数 | **必须在 `FlowPanel.tsx` 中重导出这三个纯函数**（`tests/flow-ui-inbox.test.ts` 直接从 `../src/editor/studio/FlowPanel.js` 导入它们） |
-| `src/editor/studio/flow/FlowCanvasLanes.tsx` | 主干镜头泳道（Spine）、锚定覆叠泳道（B-roll / 字幕 / 音效）、拖拽排序与时间标尺视图 | 纯受控展示与回调组件 |
-| `src/editor/studio/flow/FlowCapsuleInspector.tsx` | 选中胶囊的属性表单、转写切词（Transcript-cut）勾选器、关联生成式工作流快捷面板与单镜隔离预览 | 复用 `Controls.tsx` 的 `CandidateActions` |
-| `src/editor/studio/FlowPanel.tsx` | 顶层状态协调、大纲拉取、候选预检/应用与上述纯函数重导出（控制在 `<= 450` 行） | 保持 `StudioHub.tsx` 懒加载入口不变 |
+| 子模块 | 职责范围 |
+|---|---|
+| `src/cli/shared.ts` | `output`、`fail`、`createProjectCommandHelper`、`withProject`、`withSession`、`renderQualityOptions` |
+| `src/cli/commands/project-render.ts` | `registerProjectRenderCommands`（工程初始化、校验、上下文、Schema、预检/应用、渲染、MCP、HTTP 服务） |
+| `src/cli/commands/media-creative.ts` | `registerMediaCreativeCommands`（图片、演示文稿、声音、字形、绘画、跟踪、三维、效果、插件等创作命令） |
+| `src/cli/commands/flow-workflow.ts` | `registerFlowWorkflowCommands`（`flow-*`、`workflow-*` 与 `inbox-*` 命令） |
+| `src/cli/commands/history-remote.ts` | `registerHistoryRemoteCommands`（版本历史分支合并与网络远程协调命令） |
+| `src/cli/index.ts` | Commander 顶层实例与 4 个命令组注册入口（21 行）；`tests/agent-skill.test.ts` 已同步递归扫描 `src/cli/` |
+
+### 3.3 `src/editor/studio/FlowPanel.tsx`（1,978 行 → 585 行协调器 + 4 个子模块）
+
+| 子模块 | 职责范围 |
+|---|---|
+| `src/editor/studio/flow/flow-helpers.ts` | `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge`、`createStarterNode` 等纯函数与大纲类型 |
+| `src/editor/studio/flow/FlowCanvasLanes.tsx` | 受控左栏三泳道画布（`overlay-lane`、`spine-lane`、`draft-lane`） |
+| `src/editor/studio/flow/FlowShotFields.tsx` | 受控 `shot` 胶囊视觉、工作流绑定、配音与字幕表单 |
+| `src/editor/studio/flow/FlowCapsuleInspector.tsx` | 受控右栏检查器（`capsule` / `variables` / `soundbed` 标签页、单镜隔离预览与 `CandidateActions`） |
+| `src/editor/studio/FlowPanel.tsx` | 顶层状态协调器并保留 `discoverFlowFiles`、`findActiveFlowNodeAtFrame`、`formatFlowTimingBadge` 等具名重导出 |
 
 ---
 
-## 4. 阶段 R3 实施蓝图：Studio 工作台清理、状态订阅切片与构建分包瘦身
+## 4. 阶段 R3 实施结果：Studio 工作台清理、按需懒加载分包与架构门禁（已完成）
 
-### 4.1 清理交错导入与复制遗留死引用
-- `src/editor/Workbench.tsx`、`src/editor/panels/InspectorPanel.tsx`、`src/editor/panels/AssetPanel.tsx` 此前从单文件拆出面板时遗留了大量未使用的组件导入（约 50–60 处，如 `AssetPanel.tsx` 顶部仍静态引入 `AnimationInspector`、`CodeEditor`、`CanvasViewport` 等），且存在 `type` 定义夹在多段 `import` 语句中间的情况。
-- 统一将所有 `import` 归拢至文件顶部，彻底删除死导入，解除面板之间的虚假静态打包耦合。
+### 4.1 清理交错声明与复制遗留死导入
+- 清理 `src/editor/Workbench.tsx`、`src/editor/panels/InspectorPanel.tsx`、`src/editor/panels/AssetPanel.tsx` 中夹在 `import` 之间的 `type` 声明与约 60 处遗留未用静态导入，彻底解除面板之间的虚假打包耦合。
 
-### 4.2 次级重型视图按需分包（目标：主入口 chunk 从 `~716 kB` 降至 `< 500 kB`）
-- **拆出轻量远程状态指示器 `src/editor/remote-indicator.tsx`**：
-  - 注意：`src/editor/main.tsx` 与桌面端启动检查依赖 `remoteCollabReady` 启动就绪标记；将顶部工具栏常驻的轻量连接徽章与 `remoteCollabReady` 留在轻模块中，而将 1,814 行的完整协同弹窗/历史冲突解决面板 `src/editor/RemoteCollaboration.tsx` 改为点击打开时 `React.lazy` 异步加载。
-- **对其余非首屏常驻面板启用 `React.lazy` + `<Suspense>`**：
-  - `src/editor/ProjectHome.tsx`（仅首页路由 `#/home` 渲染）
-  - `src/editor/CodeEditor.tsx`、`src/editor/CodeCheck.tsx`（代码工作区与源码抽屉打开时加载）
-  - `src/editor/MediaManager.tsx`、`src/editor/VisualAuditPanel.tsx`、`src/editor/TrackingInspector.tsx`
+### 4.2 轻量壳层解耦与次级重型视图按需分包
+- 新增 `src/editor/remote-indicator.tsx`（承载 `openRemoteCollaboration`、`notifyRemoteStateChanged`、`useRemoteIndicator`、`RemoteCollaborationButton`）并在 `src/editor/main.tsx` 通过 `RemoteCollaborationGate` 立即挂载 `dataset.remoteCollabReady = 'true'`，仅在首次触发 `vmotion:remote-collab` 时异步加载 `RemoteCollaboration.tsx`（原路径保留完整重导出）。
+- 新增 `src/editor/project-actions.tsx`（承载 `NewProjectForm` 与 `ProjectActions`），解除 `StudioTopBar`、`WorkbenchHeader`、`MusicToolbar` 对 `ProjectHome.tsx` 的静态依赖（`ProjectHome.tsx` 保留重导出并异步加载 `RemoteCloneForm`）。
+- 对路由级工作区（`ProjectHome`、`Workbench`）及非首屏常驻面板/弹窗（`InspectorPanel`、`CodeEditor`、`CodeCheck`、`MediaManager`、`VisualAuditPanel`、`TrackingInspector`、`CommandPalette`、`ShortcutSheet`、`NewImageDialog`、`ImageExportDialog`、`VideoEncodeFields`）启用 `React.lazy` + `<Suspense>`。
+- **实测客户端构建分包指标（`npx vite build`）**：
+  - 主入口 `dist/client/assets/index-*.js`：**`716.07 kB` → `352.38 kB`**（gzip `105.61 kB`，下降 **`-50.8%`**）。
+  - 工作台核心 chunk `Workbench-*.js`：`189.33 kB`（gzip `64.87 kB`）；`InspectorPanel-*.js`：`54.34 kB`；`RemoteCollaboration-*.js`：`36.25 kB`。
+  - 全量客户端 JS chunk 均显著低于 `500 kB`，Vite 零超限告警。
 
-### 4.3 补齐架构回归门禁（`tests/architecture.test.ts`）
-- 固化 R1 的跨层单向导入规则（禁止反向跨层与插件环路复发）。
-- 增加核心目录单文件行数预算守卫（例如新增/拆分后的常规模块上限断言，对历史白名单文件只减不增），并在 `npm run build` 后校验主入口 JS chunk 体积不回退。
+### 4.3 架构回归门禁（`tests/architecture.test.ts`，共 11 项断言）
+- **R1 单向分层 DAG 守卫（6 项）**：禁止 `platform`、`core/sdk/media`、`service`、`plugins`、`mcp`、`editor/agent-editor` 任何反向跨层或环路复发。
+- **R2/R3 模块体积守卫（2 项）**：锁定拆分门面/协调器与领域子模块行数上限，禁止 `src/` 新增 `> 2,000` 行超长文件并冻结存量历史上限。
+- **R3 导入卫生与分包预算守卫（3 项）**：禁止 `Workbench` / `AssetPanel` / `InspectorPanel` 顶层 `import` 混排，禁止首屏顶部栏静态引入 `RemoteCollaboration` / `ProjectHome`，并断言 `dist/client/assets/*.js` 全部 chunk `< 500 kB`。

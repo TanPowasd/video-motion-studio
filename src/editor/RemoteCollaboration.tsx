@@ -8,15 +8,20 @@ import type { RemoteBinding } from '../core/remote-model.js';
 import type { RemoteHostStatus, RemoteProbeResult } from '../service/host-types.js';
 import type { ApplicationState } from '../service/rpc-contract.js';
 
-export type RemoteCollabTab = 'host' | 'client';
-
-export function openRemoteCollaboration(tab?: RemoteCollabTab) {
-  window.dispatchEvent(new CustomEvent('vmotion:remote-collab', { detail: { tab } }));
-}
-
-function notifyRemoteStateChanged() {
-  window.dispatchEvent(new Event('vmotion:remote-state-changed'));
-}
+import {
+  notifyRemoteStateChanged,
+  openRemoteCollaboration,
+  RemoteCollaborationButton,
+  useRemoteIndicator,
+  type RemoteCollabTab,
+} from './remote-indicator.js';
+export {
+  notifyRemoteStateChanged,
+  openRemoteCollaboration,
+  RemoteCollaborationButton,
+  useRemoteIndicator,
+  type RemoteCollabTab,
+};
 
 function randomBrowserToken(): string {
   const bytes = new Uint8Array(24);
@@ -66,52 +71,6 @@ function relationshipMeta(rel: string | undefined): { label: string; tone: 'ok' 
     default:
       return { label: '未检测', tone: '' };
   }
-}
-
-export function useRemoteIndicator() {
-  const [info, setInfo] = useState<{ hosting: boolean; port?: number; boundUrl?: string }>({
-    hosting: false,
-  });
-  const refresh = useCallback(async () => {
-    try {
-      const [hostRes, localRes] = await Promise.all([
-        window.vmotionDesktop?.remoteHostStatus?.().catch(() => undefined),
-        rpcTyped('remoteStatus', { localOnly: true }).catch(() => undefined),
-      ]);
-      const hosting = Boolean(
-        hostRes?.running ||
-          (localRes && 'server' in localRes && localRes.server?.enabled),
-      );
-      const port =
-        hostRes?.port ??
-        (localRes && 'server' in localRes && localRes.server?.enabled
-          ? localRes.server.port
-          : undefined);
-      const boundUrl =
-        localRes && 'binding' in localRes && localRes.binding?.url
-          ? localRes.binding.url
-          : undefined;
-      setInfo({ hosting, port, boundUrl });
-    } catch {
-      /* ignore when no project open */
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    window.addEventListener('vmotion:remote-state-changed', refresh);
-    return () => window.removeEventListener('vmotion:remote-state-changed', refresh);
-  }, [refresh]);
-
-  return info;
-}
-
-export function RemoteCollaborationButton() {
-  return (
-    <button onClick={() => openRemoteCollaboration()} aria-label="远程协作">
-      远程协作
-    </button>
-  );
 }
 
 export function RemoteCloneForm({
@@ -404,10 +363,20 @@ type RemoteClientLiveStatus = Extract<
   { mode: 'client' }
 >;
 
-export function RemoteCollaboration() {
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<RemoteCollabTab>('host');
-  const [requestedTab, setRequestedTab] = useState<RemoteCollabTab | undefined>(undefined);
+export function RemoteCollaboration({
+  initialOpen = false,
+  launchSeq,
+  initialTab,
+  viaGate = false,
+}: {
+  initialOpen?: boolean;
+  launchSeq?: number;
+  initialTab?: RemoteCollabTab;
+  viaGate?: boolean;
+} = {}) {
+  const [open, setOpen] = useState(initialOpen);
+  const [tab, setTab] = useState<RemoteCollabTab>(initialTab ?? 'host');
+  const [requestedTab, setRequestedTab] = useState<RemoteCollabTab | undefined>(initialTab);
   const [cloningModal, setCloningModal] = useState(false);
 
   const [appState, setAppState] = useState<ApplicationState>();
@@ -468,6 +437,18 @@ export function RemoteCollaboration() {
     }
   };
 
+  const lastSeqRef = useRef(launchSeq);
+  useEffect(() => {
+    if (launchSeq === undefined || launchSeq === lastSeqRef.current) return;
+    lastSeqRef.current = launchSeq;
+    setError('');
+    setNotice('');
+    setCloningModal(false);
+    setRequestedTab(initialTab);
+    if (initialTab) setTab(initialTab);
+    setOpen(true);
+  }, [launchSeq, initialTab]);
+
   useEffect(() => {
     const show = (ev: Event) => {
       const detail = (ev as CustomEvent<{ tab?: RemoteCollabTab } | undefined>).detail;
@@ -479,12 +460,12 @@ export function RemoteCollaboration() {
       setOpen(true);
     };
     window.addEventListener('vmotion:remote-collab', show);
-    document.documentElement.dataset.remoteCollabReady = 'true';
+    if (!viaGate) document.documentElement.dataset.remoteCollabReady = 'true';
     return () => {
-      delete document.documentElement.dataset.remoteCollabReady;
+      if (!viaGate) delete document.documentElement.dataset.remoteCollabReady;
       window.removeEventListener('vmotion:remote-collab', show);
     };
-  }, []);
+  }, [viaGate]);
 
   const refreshAll = useCallback(
     async (options: { autoPickTab?: boolean; queryRemoteClient?: boolean } = {}) => {

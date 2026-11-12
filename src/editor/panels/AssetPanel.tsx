@@ -1,4 +1,8 @@
-import { Field, Section } from './WorkbenchFields.js';
+import React from 'react';
+import { AssetItem } from '../AssetItem.js';
+import { Icon } from '../Icons.js';
+import type { useWorkbenchController } from '../state/workbench-controller.js';
+
 type ControllerValues = ReturnType<typeof useWorkbenchController>;
 type PanelProps<K extends keyof ControllerValues> = Pick<ControllerValues, K> & {
   [P in Extract<K, 'project' | 'scene' | 'sequence' | 'state'>]: NonNullable<ControllerValues[P]>;
@@ -7,51 +11,7 @@ type PanelProps<K extends keyof ControllerValues> = Pick<ControllerValues, K> & 
     trackId: string;
   };
 };
-import React, { lazy, Suspense } from 'react';
-import type { Node } from '../../core/model.js';
-import { evaluateNode } from '../../core/time.js';
-import { AnimationInspector } from '../AnimationInspector.js';
-import { AssetItem } from '../AssetItem.js';
-import { CanvasInteraction } from '../CanvasInteraction.js';
-import { CanvasViewport } from '../CanvasViewport.js';
-import { CodeCheck } from '../CodeCheck.js';
-import { CodeEditor } from '../CodeEditor.js';
-import { DesignInspector } from '../DesignInspector.js';
-import { EffectInspector } from '../EffectInspector.js';
-import { FilmToolbar } from '../FilmToolbar.js';
-import { GraphicsInspector } from '../GraphicsInspector.js';
-import { Icon } from '../Icons.js';
-import { MatrixInspector } from '../MatrixInspector.js';
-import { MediaManager } from '../MediaManager.js';
-import { ParameterInspector } from '../ParameterInspector.js';
-import { SceneReferenceInspector } from '../SceneReferenceInspector.js';
-import { TimeInspector } from '../TimeInspector.js';
-import { Timeline } from '../Timeline.js';
-import { TrackingInspector } from '../TrackingInspector.js';
-import { VectorInspector } from '../VectorInspector.js';
-import { VisualAuditPanel } from '../VisualAuditPanel.js';
-import { WorkbenchHeader } from '../WorkbenchHeader.js';
-import { Splitter } from '../panelLayout.js';
-import { rpc } from '../state/rpc-client.js';
-import { useWorkbenchController } from '../state/workbench-controller.js';
-import { mergeApplicationState } from '../state/workbench-effects.js';
-import '../workbench.css';
-import '../studio-shell.css';
-const StudioWorkspace = lazy(() =>
-  import('../studio/StudioWorkspace.js').then((m) => ({ default: m.StudioWorkspace })),
-);
-const DriverInspector = lazy(() =>
-  import('../DriverInspector.js').then((m) => ({ default: m.DriverInspector })),
-);
-const DrawingWorkspace = lazy(() =>
-  import('../DrawingWorkspace.js').then((m) => ({ default: m.DrawingWorkspace })),
-);
-const SoundEditor = lazy(() =>
-  import('../SoundEditor.js').then((m) => ({ default: m.SoundEditor })),
-);
-const PluginManager = lazy(() =>
-  import('../PluginManager.js').then((m) => ({ default: m.PluginManager })),
-);
+
 const uid = () => crypto.randomUUID();
 
 export const AssetPanel = React.memo(function AssetPanel({

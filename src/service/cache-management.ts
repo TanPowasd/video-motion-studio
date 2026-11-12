@@ -186,7 +186,12 @@ export async function planCacheCleanup(root: string, raw: unknown, snapshot?: Sn
     total = scan.files.reduce((n, f) => n + f.bytes, 0),
     now = Date.now(),
     eligible = scan.files
-      .filter((f) => !f.leased && !f.referenced && now - f.mtimeMs >= request.minAgeSeconds * 1000)
+      .filter(
+        (f) =>
+          !f.leased &&
+          !f.referenced &&
+          (request.minAgeSeconds === 0 || now - f.mtimeMs >= request.minAgeSeconds * 1000),
+      )
       .sort((a, b) => a.mtimeMs - b.mtimeMs || a.file.localeCompare(b.file)),
     selected: CacheFile[] = [];
   let remaining = total;

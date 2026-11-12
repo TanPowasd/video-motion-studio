@@ -1,7 +1,7 @@
 import { McpConnectionButton } from '../McpConnection.js';
 import type { SoundDocument } from '../../core/sound-schema.js';
 import { Icon } from '../Icons.js';
-import { ProjectActions } from '../ProjectHome.js';
+import { ProjectActions } from '../project-actions.js';
 import type { MusicWorkspaceContext } from './music-panel-types.js';
 import { musicTime } from './music-model.js';
 import {

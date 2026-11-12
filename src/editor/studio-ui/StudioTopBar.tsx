@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icons.js';
-import { ProjectActions } from '../ProjectHome.js';
-import { openRemoteCollaboration, useRemoteIndicator } from '../RemoteCollaboration.js';
+import { ProjectActions } from '../project-actions.js';
+import { openRemoteCollaboration, useRemoteIndicator } from '../remote-indicator.js';
 import { ThemeSwitch } from '../ThemeSwitch.js';
 import { MODES, type StudioMode } from './model.js';
 import { formatAgo, prettyClient } from './change-feed.js';

@@ -1,42 +1,46 @@
-import { copyText } from './copy-text.js';
-import { AssetPanel } from './panels/AssetPanel.js';
-import { InspectorPanel } from './panels/InspectorPanel.js';
-import { Field, Section } from './panels/WorkbenchFields.js';
-type ControllerValues = ReturnType<typeof useWorkbenchController>;
-type PanelProps<K extends keyof ControllerValues> = Pick<ControllerValues, K> & {
-  [P in Extract<K, 'project' | 'scene' | 'sequence' | 'state'>]: NonNullable<ControllerValues[P]>;
-} & {
-  selectedClip?: NonNullable<ControllerValues['sequence']>['tracks'][number]['clips'][number] & {
-    trackId: string;
-  };
-};
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { InboxRequest } from '../core/inbox-model.js';
 import type { Node } from '../core/model.js';
-import { evaluateNode } from '../core/time.js';
-import { AnimationInspector } from './AnimationInspector.js';
-import { AssetItem } from './AssetItem.js';
+import { alignDrafts, layerBox, stillGuides, type AlignMode } from '../core/still.js';
+import type { VideoExportSettings } from '../core/video-export-schema.js';
 import { CanvasInteraction } from './CanvasInteraction.js';
 import { CanvasViewport } from './CanvasViewport.js';
-import { CodeCheck } from './CodeCheck.js';
-import { CodeEditor } from './CodeEditor.js';
-import { DesignInspector } from './DesignInspector.js';
-import { EffectInspector } from './EffectInspector.js';
+import type { PaletteCommand } from './CommandPalette.js';
+import { copyText } from './copy-text.js';
 import { FilmToolbar } from './FilmToolbar.js';
-import { GraphicsInspector } from './GraphicsInspector.js';
 import { Icon } from './Icons.js';
-import { MatrixInspector } from './MatrixInspector.js';
-import { MediaManager } from './MediaManager.js';
-import { ParameterInspector } from './ParameterInspector.js';
-import { SceneReferenceInspector } from './SceneReferenceInspector.js';
-import { TimeInspector } from './TimeInspector.js';
-import { Timeline } from './Timeline.js';
-import { TrackingInspector } from './TrackingInspector.js';
-import { VectorInspector } from './VectorInspector.js';
-import { VisualAuditPanel } from './VisualAuditPanel.js';
-import { StudioTopBar, type AgentStatus, type Crumb, type MoreAction } from './studio-ui/StudioTopBar.js';
-import { SceneStrip } from './studio-ui/SceneStrip.js';
+import { openMcpConnection } from './McpConnection.js';
+import { compositionUrl } from './navigation.js';
+import { Splitter } from './panelLayout.js';
+import { AssetPanel } from './panels/AssetPanel.js';
+import { Field } from './panels/WorkbenchFields.js';
+import { rpc } from './state/rpc-client.js';
+import { useWorkbenchController } from './state/workbench-controller.js';
+import { mergeApplicationState } from './state/workbench-effects.js';
+import {
+  ArtboardGuides,
+  ArtboardInspector,
+  ArtboardRulers,
+  ImageToolbar,
+  defaultArtboardView,
+  type AlignReference,
+  type ArtboardView,
+} from './still/ImageWorkspace.js';
+import type { NewImageSettings } from './still/NewImageDialog.js';
+import { studioTabs } from './studio/types.js';
+import {
+  clipHighlights,
+  isHead,
+  nodeHighlights,
+  revealTarget,
+  sceneBadges,
+  type ChangeEntry,
+  type ChangeTarget,
+  type FeedGroup,
+} from './studio-ui/change-feed.js';
 import { ChangeFeed, DiffDialog, type FeedFilter } from './studio-ui/ChangeFeed.js';
-import { StageOverlays } from './studio-ui/StageOverlays.js';
+import { InboxPanel, InboxPrompt } from './studio-ui/InboxPanel.js';
+import { inboxSelection, requestEntries, requestHighlights } from './studio-ui/inbox-ui.js';
 import {
   MODES,
   inferMode,
@@ -49,54 +53,44 @@ import {
   type StudioLayout,
   type StudioMode,
 } from './studio-ui/model.js';
-import {
-  clipHighlights,
-  isHead,
-  nodeHighlights,
-  revealTarget,
-  sceneBadges,
-  groupChanges,
-  undoStepsFor,
-  type ChangeEntry,
-  type ChangeTarget,
-  type FeedGroup,
-} from './studio-ui/change-feed.js';
-import { compositionUrl } from './navigation.js';
-import { InboxPanel, InboxPrompt } from './studio-ui/InboxPanel.js';
-import { inboxSelection, requestEntries, requestHighlights } from './studio-ui/inbox-ui.js';
-import type { InboxRequest } from '../core/inbox-model.js';
-import { layerBox } from '../core/still.js';
+import { SceneStrip } from './studio-ui/SceneStrip.js';
+import { StageOverlays } from './studio-ui/StageOverlays.js';
+import { StudioTopBar, type AgentStatus, type Crumb, type MoreAction } from './studio-ui/StudioTopBar.js';
 import './studio-ui/studio-ui.css';
-import { openMcpConnection } from './McpConnection.js';
-import { Splitter, panelDefaults, panelLimits } from './panelLayout.js';
-import { CommandPalette, ShortcutSheet, type PaletteCommand } from './CommandPalette.js';
-import { studioTabs } from './studio/types.js';
-import { rpc } from './state/rpc-client.js';
-import { useWorkbenchController } from './state/workbench-controller.js';
-import { mergeApplicationState } from './state/workbench-effects.js';
+import {
+  THEME_PREFERENCES,
+  THEME_TOGGLE_KEYS,
+  getTheme,
+  setThemePreference,
+  themeCommandLabel,
+  toggledTheme,
+  useTheme,
+} from './theme.js';
+import { ThemeSwitch } from './ThemeSwitch.js';
+import { Timeline } from './Timeline.js';
 import './workbench.css';
 import './studio-shell.css';
-import { ThemeSwitch } from './ThemeSwitch.js';
-import { THEME_PREFERENCES, THEME_TOGGLE_KEYS, getTheme, setThemePreference, themeCommandLabel, toggledTheme, useTheme } from './theme.js';
-import { NewImageDialog, type NewImageSettings } from './still/NewImageDialog.js';
-import { ImageExportDialog } from './still/ImageExportDialog.js';
-import { VideoEncodeFields } from './VideoEncodeFields.js';
-import type { VideoExportSettings } from '../core/video-export-schema.js';
-import {
-  ArtboardGuides,
-  ArtboardInspector,
-  ArtboardRulers,
-  ImageToolbar,
-  defaultArtboardView,
-  type AlignReference,
-  type ArtboardView,
-} from './still/ImageWorkspace.js';
-import { alignDrafts, stillGuides, type AlignMode } from '../core/still.js';
+
 const StudioWorkspace = lazy(() =>
   import('./studio/StudioWorkspace.js').then((m) => ({ default: m.StudioWorkspace })),
 );
-const DriverInspector = lazy(() =>
-  import('./DriverInspector.js').then((m) => ({ default: m.DriverInspector })),
+const InspectorPanel = lazy(() =>
+  import('./panels/InspectorPanel.js').then((m) => ({ default: m.InspectorPanel })),
+);
+const CommandPalette = lazy(() =>
+  import('./CommandPalette.js').then((m) => ({ default: m.CommandPalette })),
+);
+const ShortcutSheet = lazy(() =>
+  import('./CommandPalette.js').then((m) => ({ default: m.ShortcutSheet })),
+);
+const NewImageDialog = lazy(() =>
+  import('./still/NewImageDialog.js').then((m) => ({ default: m.NewImageDialog })),
+);
+const ImageExportDialog = lazy(() =>
+  import('./still/ImageExportDialog.js').then((m) => ({ default: m.ImageExportDialog })),
+);
+const VideoEncodeFields = lazy(() =>
+  import('./VideoEncodeFields.js').then((m) => ({ default: m.VideoEncodeFields })),
 );
 const DrawingWorkspace = lazy(() =>
   import('./DrawingWorkspace.js').then((m) => ({ default: m.DrawingWorkspace })),
@@ -110,6 +104,18 @@ const GlyphPanel = lazy(() =>
 );
 const PluginManager = lazy(() =>
   import('./PluginManager.js').then((m) => ({ default: m.PluginManager })),
+);
+const CodeEditor = lazy(() =>
+  import('./CodeEditor.js').then((m) => ({ default: m.CodeEditor })),
+);
+const CodeCheck = lazy(() =>
+  import('./CodeCheck.js').then((m) => ({ default: m.CodeCheck })),
+);
+const MediaManager = lazy(() =>
+  import('./MediaManager.js').then((m) => ({ default: m.MediaManager })),
+);
+const VisualAuditPanel = lazy(() =>
+  import('./VisualAuditPanel.js').then((m) => ({ default: m.VisualAuditPanel })),
 );
 const uid = () => crypto.randomUUID();
 export function Workbench() {
@@ -1739,7 +1745,7 @@ export function Workbench() {
             </div>
             )}
             {workspace === 'code' ? (
-              <>
+              <Suspense fallback={<div className="studio-loading">正在打开代码编辑器…</div>}>
                 <CodeEditor
                   key={codePath}
                   language={/\.tsx$/.test(codePath) ? 'tsx' : /\.(ts|mts|cts)$/.test(codePath) ? 'ts' : 'text'}
@@ -1768,7 +1774,7 @@ export function Workbench() {
                     }}
                   />
                 )}
-              </>
+              </Suspense>
             ) : (
               <>
                 <CanvasViewport
@@ -1978,24 +1984,26 @@ export function Workbench() {
                   visualCheck.sceneId === sceneId &&
                   JSON.stringify(visualCheck.path) === JSON.stringify(focusPath) &&
                   workspace === 'animation' && (
-                    <VisualAuditPanel
-                      report={visualCheck}
-                      revision={snapshot!.revision}
-                      onClose={() => setVisualCheck(undefined)}
-                      onFinding={(finding) => {
-                        setPlaying(false);
-                        const path = finding.path,
-                          contexts = finding.contextFrames ?? focusContextFrames,
-                          at = Math.round(finding.localFrame ?? finding.frame),
-                          key = `${sceneId}:${JSON.stringify(path)}${contexts.length ? `:${JSON.stringify(contexts)}` : ''}`;
-                        setFocusPath(path);
-                        setFocusContextFrames(contexts);
-                        setComposition(undefined);
-                        setSceneFrames((current) => ({ ...current, [key]: at }));
-                        if (finding.nodeId) select(finding.nodeId);
-                        setVisualCheck(undefined);
-                      }}
-                    />
+                    <Suspense fallback={<div className="studio-loading">正在打开画面检查报告…</div>}>
+                      <VisualAuditPanel
+                        report={visualCheck}
+                        revision={snapshot!.revision}
+                        onClose={() => setVisualCheck(undefined)}
+                        onFinding={(finding) => {
+                          setPlaying(false);
+                          const path = finding.path,
+                            contexts = finding.contextFrames ?? focusContextFrames,
+                            at = Math.round(finding.localFrame ?? finding.frame),
+                            key = `${sceneId}:${JSON.stringify(path)}${contexts.length ? `:${JSON.stringify(contexts)}` : ''}`;
+                          setFocusPath(path);
+                          setFocusContextFrames(contexts);
+                          setComposition(undefined);
+                          setSceneFrames((current) => ({ ...current, [key]: at }));
+                          if (finding.nodeId) select(finding.nodeId);
+                          setVisualCheck(undefined);
+                        }}
+                      />
+                    </Suspense>
                   )}
               </>
             )}
@@ -2129,66 +2137,68 @@ export function Workbench() {
                 {feed}
               </div>
               <div className="studio-right-body inspector-host" hidden={studio.rightTab !== 'inspector'}>
-        <InspectorPanel
-          inspectorTab={inspectorTab}
-          workspace={workspace}
-          setInspectorTab={setInspectorTab}
-          selectedClip={selectedClip}
-          transact={transact}
-          sequence={sequence}
-          editSequenceActions={editSequenceActions}
-          node={node}
-          update={update}
-          selectedIds={selectedIds}
-          enterGroup={enterGroup}
-          snapshot={snapshot}
-          sceneId={sceneId}
-          enterScene={enterScene}
-          run={run}
-          interactions={interactions}
-          focusPath={focusPath}
-          nodeFrame={nodeFrame}
-          nodeContextFrames={nodeContextFrames}
-          stateRef={stateRef}
-          componentParams={componentParams}
-          editParameters={editParameters}
-          setCodePath={setCodePath}
-          setCodeDirty={setCodeDirty}
-          setWorkspace={setWorkspace}
-          setPlaying={setPlaying}
-          editTime={editTime}
-          addKey={addKey}
-          bakeVector={bakeVector}
-          scene={scene}
-          setError={setError}
-          selectedLayer={selectedLayer}
-          activeDuration={activeDuration}
-          state={state}
-          focusContextFrames={focusContextFrames}
-          setFocusPath={setFocusPath}
-          setFocusContextFrames={setFocusContextFrames}
-          setComposition={setComposition}
-          setSceneFrames={setSceneFrames}
-          editAnimation={editAnimation}
-          jobs={jobs}
-          stillMode={stillMode}
-          artboard={
-            stillMode && rootScene && !focusPath.length ? (
-              <ArtboardInspector
-                scene={rootScene}
-                project={project}
-                busy={stillBusy}
-                onUpdate={(patch) => void stillCommit([{ action: 'update', sceneId, ...patch }])}
-                onVariants={(variants) => void stillCommit([{ action: 'variants', sceneId, variants }])}
-                onUnmark={() =>
-                  void stillCommit([
-                    { action: 'unmark', sceneId, duration: Math.round(fps * 5) },
-                  ])
-                }
-              />
-            ) : undefined
-          }
-        />
+                <Suspense fallback={<div className="studio-loading">正在打开属性面板…</div>}>
+                  <InspectorPanel
+                    inspectorTab={inspectorTab}
+                    workspace={workspace}
+                    setInspectorTab={setInspectorTab}
+                    selectedClip={selectedClip}
+                    transact={transact}
+                    sequence={sequence}
+                    editSequenceActions={editSequenceActions}
+                    node={node}
+                    update={update}
+                    selectedIds={selectedIds}
+                    enterGroup={enterGroup}
+                    snapshot={snapshot}
+                    sceneId={sceneId}
+                    enterScene={enterScene}
+                    run={run}
+                    interactions={interactions}
+                    focusPath={focusPath}
+                    nodeFrame={nodeFrame}
+                    nodeContextFrames={nodeContextFrames}
+                    stateRef={stateRef}
+                    componentParams={componentParams}
+                    editParameters={editParameters}
+                    setCodePath={setCodePath}
+                    setCodeDirty={setCodeDirty}
+                    setWorkspace={setWorkspace}
+                    setPlaying={setPlaying}
+                    editTime={editTime}
+                    addKey={addKey}
+                    bakeVector={bakeVector}
+                    scene={scene}
+                    setError={setError}
+                    selectedLayer={selectedLayer}
+                    activeDuration={activeDuration}
+                    state={state}
+                    focusContextFrames={focusContextFrames}
+                    setFocusPath={setFocusPath}
+                    setFocusContextFrames={setFocusContextFrames}
+                    setComposition={setComposition}
+                    setSceneFrames={setSceneFrames}
+                    editAnimation={editAnimation}
+                    jobs={jobs}
+                    stillMode={stillMode}
+                    artboard={
+                      stillMode && rootScene && !focusPath.length ? (
+                        <ArtboardInspector
+                          scene={rootScene}
+                          project={project}
+                          busy={stillBusy}
+                          onUpdate={(patch) => void stillCommit([{ action: 'update', sceneId, ...patch }])}
+                          onVariants={(variants) => void stillCommit([{ action: 'variants', sceneId, variants }])}
+                          onUnmark={() =>
+                            void stillCommit([
+                              { action: 'unmark', sceneId, duration: Math.round(fps * 5) },
+                            ])
+                          }
+                        />
+                      ) : undefined
+                    }
+                  />
+                </Suspense>
               </div>
             </aside>
           </>
@@ -2318,51 +2328,69 @@ export function Workbench() {
         </div>
       )}
       {overlay === 'palette' && (
-        <CommandPalette commands={commands} onClose={() => setOverlay(undefined)} />
+        <Suspense fallback={null}>
+          <CommandPalette commands={commands} onClose={() => setOverlay(undefined)} />
+        </Suspense>
       )}
-      {overlay === 'shortcuts' && <ShortcutSheet onClose={() => setOverlay(undefined)} />}
+      {overlay === 'shortcuts' && (
+        <Suspense fallback={null}>
+          <ShortcutSheet onClose={() => setOverlay(undefined)} />
+        </Suspense>
+      )}
       {imageDialog === 'new' && (
         <div className="project-modal" role="dialog" aria-modal="true" aria-label="新建图片">
-          <NewImageDialog
-            mode="scene"
-            onCancel={() => setImageDialog(undefined)}
-            onSubmit={createImage}
-          />
+          <Suspense fallback={null}>
+            <NewImageDialog
+              mode="scene"
+              onCancel={() => setImageDialog(undefined)}
+              onSubmit={createImage}
+            />
+          </Suspense>
         </div>
       )}
       {imageDialog === 'export' && stillScene && (
-        <ImageExportDialog
-          snapshot={snapshot!}
-          scene={stillScene}
-          root={state.root}
-          run={call}
-          onClose={() => setImageDialog(undefined)}
-        />
+        <Suspense fallback={null}>
+          <ImageExportDialog
+            snapshot={snapshot!}
+            scene={stillScene}
+            root={state.root}
+            run={call}
+            onClose={() => setImageDialog(undefined)}
+          />
+        </Suspense>
       )}
       {soundEditing && (
-        <SoundEditor
-          key={soundEditing}
-          assetId={soundEditing}
-          snapshot={snapshot!}
-          run={run}
-          onClose={() => setSoundEditing(undefined)}
-          onSaved={setSelectedAsset}
-        />
+        <Suspense fallback={null}>
+          <SoundEditor
+            key={soundEditing}
+            assetId={soundEditing}
+            snapshot={snapshot!}
+            run={run}
+            onClose={() => setSoundEditing(undefined)}
+            onSaved={setSelectedAsset}
+          />
+        </Suspense>
       )}
-      {mediaManaging && <MediaManager run={run} onClose={() => setMediaManaging(false)} />}
+      {mediaManaging && (
+        <Suspense fallback={null}>
+          <MediaManager run={run} onClose={() => setMediaManaging(false)} />
+        </Suspense>
+      )}
       {pluginManaging && (
-        <PluginManager
-          run={run}
-          revision={snapshot!.revision}
-          initialView={pluginView}
-          onClose={() => setPluginManaging(false)}
-          onOpenFile={(file) => {
-            setPluginManaging(false);
-            setStudioTab(undefined);
-            setWorkspace('code');
-            setCodePath(file);
-          }}
-        />
+        <Suspense fallback={null}>
+          <PluginManager
+            run={run}
+            revision={snapshot!.revision}
+            initialView={pluginView}
+            onClose={() => setPluginManaging(false)}
+            onOpenFile={(file) => {
+              setPluginManaging(false);
+              setStudioTab(undefined);
+              setWorkspace('code');
+              setCodePath(file);
+            }}
+          />
+        </Suspense>
       )}
       {modal && (
         <div className="modal-backdrop" onClick={() => setModal(undefined)}>
@@ -2412,13 +2440,15 @@ export function Workbench() {
                   </select>
                 </label>
                 {format === 'mp4' && (
-                  <VideoEncodeFields
-                    value={videoExport ?? project.videoExport ?? {}}
-                    saved={project.videoExport}
-                    onChange={setVideoExport}
-                    run={run}
-                    transact={transact}
-                  />
+                  <Suspense fallback={null}>
+                    <VideoEncodeFields
+                      value={videoExport ?? project.videoExport ?? {}}
+                      saved={project.videoExport}
+                      onChange={setVideoExport}
+                      run={run}
+                      transact={transact}
+                    />
+                  </Suspense>
                 )}
                 <div className="export-summary">
                   <span>

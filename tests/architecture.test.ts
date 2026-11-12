@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readdir, readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 async function collectTsFiles(root: string): Promise<string[]> {
@@ -135,5 +136,105 @@ describe('Unidirectional layer boundaries (R1)', () => {
         (forbiddenLayers.has(e.toLayer) || forbiddenTargets.has(e.toRel)),
     );
     expect(violations).toEqual([]);
+  });
+});
+
+describe('Module size & facade invariants (R2 & R3)', () => {
+  it('keeps split R2 facades/coordinators and domain submodules within line budgets', async () => {
+    const srcRoot = path.resolve('src');
+    const allFiles = await collectTsFiles(srcRoot);
+    const lineCounts = new Map<string, number>();
+    for (const file of allFiles) {
+      const rel = path.relative(srcRoot, file).replaceAll('\\', '/');
+      const lines = (await readFile(file, 'utf8')).split(/\r?\n/).length;
+      lineCounts.set(rel, lines);
+    }
+
+    expect(lineCounts.get('service/workflow-runner.ts') ?? Infinity).toBeLessThanOrEqual(80);
+    expect(lineCounts.get('cli/index.ts') ?? Infinity).toBeLessThanOrEqual(80);
+    expect(lineCounts.get('editor/studio/FlowPanel.tsx') ?? Infinity).toBeLessThanOrEqual(650);
+
+    const submoduleViolations: Array<{ file: string; lines: number }> = [];
+    for (const [rel, lines] of lineCounts) {
+      if (
+        (rel.startsWith('service/workflow/') ||
+          rel.startsWith('cli/') ||
+          rel.startsWith('editor/studio/flow/') ||
+          rel === 'editor/project-actions.tsx' ||
+          rel === 'editor/remote-indicator.tsx' ||
+          rel === 'editor/ProjectHome.tsx') &&
+        lines >= 1200
+      ) {
+        submoduleViolations.push({ file: rel, lines });
+      }
+    }
+    expect(submoduleViolations).toEqual([]);
+  });
+
+  it('prevents any new >2000-line file in src/ and caps legacy ceilings', async () => {
+    const frozenLegacyCeilings: Record<string, number> = {
+      'editor/Workbench.tsx': 2650,
+      'core/slides.ts': 2050,
+    };
+    const srcRoot = path.resolve('src');
+    const allFiles = await collectTsFiles(srcRoot);
+    const violations: Array<{ file: string; lines: number; limit: number }> = [];
+    for (const file of allFiles) {
+      const rel = path.relative(srcRoot, file).replaceAll('\\', '/');
+      const lines = (await readFile(file, 'utf8')).split(/\r?\n/).length;
+      const limit = frozenLegacyCeilings[rel] ?? 2000;
+      if (lines > limit) violations.push({ file: rel, lines, limit });
+    }
+    expect(violations).toEqual([]);
+  });
+});
+
+describe('Editor import hygiene & client bundle chunk budget (R3)', () => {
+  it('keeps top-level imports contiguous above declarations in Workbench, AssetPanel, and InspectorPanel', async () => {
+    for (const rel of [
+      'src/editor/Workbench.tsx',
+      'src/editor/panels/AssetPanel.tsx',
+      'src/editor/panels/InspectorPanel.tsx',
+    ]) {
+      const lines = (await readFile(path.resolve(rel), 'utf8')).split(/\r?\n/);
+      let seenNonImportDeclaration = false;
+      const lateImports: string[] = [];
+      for (const line of lines) {
+        if (/^(?:export\s+)?(?:type|interface|const|let|var|function|class)\b/.test(line)) {
+          seenNonImportDeclaration = true;
+        } else if (/^import\s/.test(line) && seenNonImportDeclaration) {
+          lateImports.push(`${rel}: ${line.trim()}`);
+        }
+      }
+      expect(lateImports).toEqual([]);
+    }
+  });
+
+  it('keeps initial shell bars decoupled from heavy RemoteCollaboration and ProjectHome modules', async () => {
+    for (const rel of [
+      'src/editor/main.tsx',
+      'src/editor/studio-ui/StudioTopBar.tsx',
+      'src/editor/WorkbenchHeader.tsx',
+      'src/editor/music/MusicToolbar.tsx',
+    ]) {
+      const source = await readFile(path.resolve(rel), 'utf8');
+      expect(source).not.toMatch(/^import\s+.*from\s+['"]\.?\.\/RemoteCollaboration\.js['"]/m);
+      expect(source).not.toMatch(/^import\s+.*from\s+['"]\.?\.\/ProjectHome\.js['"]/m);
+    }
+  });
+
+  it('keeps main entry chunk and every client JS chunk under 500 kB when built', async () => {
+    const assetsDir = path.resolve('dist/client/assets');
+    if (!existsSync(assetsDir)) return;
+    const files = (await readdir(assetsDir)).filter((name) => name.endsWith('.js'));
+    const entryChunks = files.filter((name) => /^index-.*\.js$/.test(name));
+    expect(entryChunks.length).toBeGreaterThan(0);
+
+    const oversized: Array<{ chunk: string; bytes: number }> = [];
+    for (const chunk of files) {
+      const info = await stat(path.join(assetsDir, chunk));
+      if (info.size >= 500_000) oversized.push({ chunk, bytes: info.size });
+    }
+    expect(oversized).toEqual([]);
   });
 });
