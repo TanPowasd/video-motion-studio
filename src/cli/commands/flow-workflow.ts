@@ -164,6 +164,7 @@ export function registerFlowWorkflowCommands(program: Command) {
     .option('-p, --project <directory>', 'Project directory', '.')
     .option('--flow <path>', 'Flow path')
     .requiredOption('--node <id>', 'Flow node ID')
+    .option('--item <id>', 'Batch item ID on a pipeline node (e.g. s01)')
     .option('--seconds <t>', 'Local node seconds')
     .option('--progress <r>', 'Normalized progress 0..1', '0.5')
     .option('--width <px>', 'Preview width', '480')
@@ -172,6 +173,7 @@ export function registerFlowWorkflowCommands(program: Command) {
       const res = (await withProject(o.project, 'flowPreviewNode', {
         ...(o.flow ? { flowPath: o.flow } : {}),
         nodeId: o.node,
+        ...(o.item ? { itemId: o.item } : {}),
         ...(o.seconds !== undefined ? { localSeconds: Number(o.seconds) } : {}),
         progress: Number(o.progress),
         width: Number(o.width),
@@ -297,7 +299,9 @@ export function registerFlowWorkflowCommands(program: Command) {
     .option('-p, --project <directory>', 'Project directory', '.')
     .option('--workflow <path>', 'Workflow file path')
     .option('--flow <path>', 'Flow path')
-    .option('--node <id>', 'Target flow capsule ID')
+    .option('--node <id>', 'Target flow capsule or pipeline gen-* node ID')
+    .option('--item <id>', 'Specific batch item ID on a pipeline gen-* node')
+    .option('--all-unbaked', 'Run all unbaked batch items on a pipeline gen-* node')
     .option('--scene <id>', 'Target scene ID')
     .option('--inbox <id>', 'Canvas Inbox request ID for InpaintMask')
     .option('--params <json>', 'JSON object of pinnedInput overrides', '{}')
@@ -309,6 +313,8 @@ export function registerFlowWorkflowCommands(program: Command) {
           ...(o.workflow ? { workflowPath: o.workflow } : {}),
           ...(o.flow ? { flowPath: o.flow } : {}),
           ...(o.node ? { nodeId: o.node } : {}),
+          ...(o.item ? { itemId: o.item } : {}),
+          ...(o.allUnbaked ? { allUnbaked: true } : {}),
           ...(o.scene ? { sceneId: o.scene } : {}),
           ...(o.inbox ? { inboxRequestId: o.inbox } : {}),
           params: JSON.parse(o.params),
@@ -344,7 +350,8 @@ export function registerFlowWorkflowCommands(program: Command) {
     .option('--take <id>', 'Staged takeId from workflow run')
     .option('--file <path>', 'Relative media file path (for external agent-inbox output)')
     .option('--flow <path>', 'Flow path')
-    .option('--node <id>', 'Target flow capsule ID')
+    .option('--node <id>', 'Target flow capsule or pipeline gen-* node ID')
+    .option('--item <id>', 'Target batch item ID on a pipeline gen-* node')
     .option('--slot <kind>', 'visual | voice')
     .option('--fit <policy>', 'trim | fit-speed | extend-shot | freeze-frame')
     .option('--scene <id>', 'Target scene ID')
@@ -358,6 +365,7 @@ export function registerFlowWorkflowCommands(program: Command) {
             ...(o.file ? { sourceFile: o.file } : {}),
             ...(o.flow ? { flowPath: o.flow } : {}),
             ...(o.node ? { nodeId: o.node } : {}),
+            ...(o.item ? { itemId: o.item } : {}),
             ...(o.slot ? { slot: o.slot } : {}),
             ...(o.fit ? { fitPolicy: o.fit } : {}),
             ...(o.scene ? { sceneId: o.scene } : {}),

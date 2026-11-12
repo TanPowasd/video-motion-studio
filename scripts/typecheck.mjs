@@ -41,6 +41,7 @@ const workflowTopoOrder = [
   'src/service/workflow/templates.ts',
   'src/service/workflow/media-parsers.ts',
   'src/service/workflow/bridges.ts',
+  'src/service/workflow/pipeline-gen.ts',
   'src/service/workflow/execute.ts',
   'src/service/workflow/inspect-plan.ts',
   'src/service/workflow/accept.ts',

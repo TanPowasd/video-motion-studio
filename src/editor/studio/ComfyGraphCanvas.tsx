@@ -1,16 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { StudioContext } from './types.js';
 import { CandidateActions, NumberControl, SelectControl } from './Controls.js';
+import type { FlowNode, PipelineSlotMap } from '../../core/flow-schema.js';
 import {
   isWorkflowLink,
   VMOTION_BRIDGE_SPECS,
   type GenerativeWorkflow,
   type WorkflowGraphNode,
-  type WorkflowInputValue,
   type WorkflowModality,
   type WorkflowNodeSignature,
   type WorkflowPortSpec,
 } from '../../core/workflow-schema.js';
+import {
+  inferRecipeSlotMap,
+  inspectRecipeDependencies,
+  remapRecipeModels,
+} from '../../core/recipe-slots.js';
 
 /** Maps ComfyUI / Vmotion port types exclusively to `--vm-*` design system colour variables. */
 export function socketColorVar(portType: string): string {
@@ -88,17 +93,6 @@ export function buildPortMapForNode(
   return { inputs: [...inputsByName.values()], outputs };
 }
 
-interface CatalogNodeItem {
-  classType: string;
-  displayName: string;
-  category: string;
-  outputNode: boolean;
-  inputTypes?: string[];
-  outputTypes?: string[];
-  inputs?: WorkflowPortSpec[];
-  outputs?: Array<{ name: string; type: string; isList: boolean }>;
-}
-
 interface StagedTakeSummary {
   takeId: string;
   scope: string;
@@ -106,6 +100,7 @@ interface StagedTakeSummary {
   provider: string;
   workflowPath?: string;
   nodeId?: string;
+  itemId?: string;
   seed?: number;
   file: string;
   ext: string;
@@ -133,20 +128,91 @@ export interface ComfyGraphCanvasProps {
   initialWorkflowPath?: string;
   flowPath?: string;
   flowNodeId?: string;
+  flowItemId?: string;
   slot?: 'visual' | 'voice';
   onBack?: () => void;
   onAccepted?: () => void;
 }
 
-const NODE_WIDTH = 236;
-const HEADER_HEIGHT = 30;
-const PORT_ROW_HEIGHT = 24;
+const SEMANTIC_SLOT_DEFS: Array<{
+  key: keyof PipelineSlotMap;
+  label: string;
+  hint: string;
+  preferredTypes: Array<'string' | 'number' | 'boolean' | 'image' | 'audio'>;
+}> = [
+  {
+    key: 'prompt',
+    label: '正向提示词 / 台词 (prompt)',
+    hint: '接收风格卡前后缀拼接后的提示词或配音文本',
+    preferredTypes: ['string'],
+  },
+  {
+    key: 'negativePrompt',
+    label: '反向提示词 (negativePrompt)',
+    hint: '接收风格卡全局禁止词',
+    preferredTypes: ['string'],
+  },
+  {
+    key: 'refImage',
+    label: '主参考画面 / 首帧 (refImage)',
+    hint: '生视频 I2V 接收上游生图节点或参考图文件名',
+    preferredTypes: ['image', 'string'],
+  },
+  {
+    key: 'styleRefImage',
+    label: '风格参考图 (styleRefImage)',
+    hint: '接收锁定风格卡中的 IPAdapter/垫图参考资产',
+    preferredTypes: ['image', 'string'],
+  },
+  {
+    key: 'voiceRefAudio',
+    label: '音色参考音频 (voiceRefAudio)',
+    hint: '零样本克隆接收锁定音色卡的干声样本',
+    preferredTypes: ['audio', 'string'],
+  },
+  {
+    key: 'seed',
+    label: '随机种子 (seed)',
+    hint: '接收风格卡基准种子 + 镜号偏移',
+    preferredTypes: ['number'],
+  },
+  {
+    key: 'width',
+    label: '画幅宽度 (width)',
+    hint: '自动同步工程或风格卡画幅宽 (8px 对齐)',
+    preferredTypes: ['number'],
+  },
+  {
+    key: 'height',
+    label: '画幅高度 (height)',
+    hint: '自动同步工程或风格卡画幅高 (8px 对齐)',
+    preferredTypes: ['number'],
+  },
+  {
+    key: 'frames',
+    label: '视频帧数 4n+1 (frames)',
+    hint: '生视频按镜头秒数自动换算 4n+1 潜空间帧数',
+    preferredTypes: ['number'],
+  },
+];
+
+function encodeSlotTarget(target: { nodeId: string; inputName: string } | undefined): string {
+  return target ? `${target.nodeId}::${target.inputName}` : '';
+}
+
+function decodeSlotTarget(raw: string): { nodeId: string; inputName: string } | undefined {
+  if (!raw) return undefined;
+  const sep = raw.indexOf('::');
+  if (sep <= 0) return undefined;
+  return { nodeId: raw.slice(0, sep), inputName: raw.slice(sep + 2) };
+}
 
 export function ComfyGraphCanvas({
   context,
   initialWorkflowPath,
   flowPath,
   flowNodeId,
+  flowItemId,
   slot = 'visual',
   onBack,
   onAccepted,
@@ -160,194 +226,182 @@ export function ComfyGraphCanvas({
   );
 
   const [workflowPath, setWorkflowPath] = useState<string>(
-    () => initialWorkflowPath || workflowFiles[0] || '',
+    () => initialWorkflowPath ?? workflowFiles[0] ?? '',
   );
   const [draft, setDraft] = useState<GenerativeWorkflow | null>(null);
-  const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string>('');
-  const [pendingSource, setPendingSource] = useState<{
-    nodeId: string;
-    slot: number;
-    type: string;
-  } | null>(null);
+  const [slotMap, setSlotMap] = useState<PipelineSlotMap>({});
+  const [pasteDrawerOpen, setPasteDrawerOpen] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
+  const [providerDrawerOpen, setProviderDrawerOpen] = useState(false);
+  const [comfyBaseUrl, setComfyBaseUrl] = useState('http://127.0.0.1:8188');
+  const [ttsEndpoint, setTtsEndpoint] = useState('http://127.0.0.1:9880/tts');
+  const [probeSummary, setProbeSummary] = useState('');
 
-  // Node palette search state
-  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
-  const [paletteSearch, setPaletteSearch] = useState<string>('');
-  const [paletteInputFilter, setPaletteInputFilter] = useState<string>('');
-  const [catalogItems, setCatalogItems] = useState<CatalogNodeItem[]>([]);
-  const [catalogSource, setCatalogSource] = useState<string>('builtin-only');
-
-  // Local provider settings state
-  const [providerDrawerOpen, setProviderDrawerOpen] = useState<boolean>(false);
-  const [comfyBaseUrl, setComfyBaseUrl] = useState<string>('http://127.0.0.1:8188');
-  const [ttsEndpoint, setTtsEndpoint] = useState<string>('http://127.0.0.1:9880/tts');
-  const [probeSummary, setProbeSummary] = useState<string>('');
-
-  // Run & Takes state
-  const [takesCount, setTakesCount] = useState<number>(1);
-  const [seedOverride, setSeedOverride] = useState<string>('');
+  const [takesCount, setTakesCount] = useState(1);
+  const [seedOverride, setSeedOverride] = useState('');
   const [fitPolicy, setFitPolicy] = useState<'trim' | 'fit-speed' | 'extend-shot'>('trim');
   const [stagedTakes, setStagedTakes] = useState<StagedTakeSummary[]>([]);
   const [activeRuns, setActiveRuns] = useState<ActiveRunSummary[]>([]);
-  const [runningNow, setRunningNow] = useState<boolean>(false);
-  const [busyMsg, setBusyMsg] = useState<string>('');
-  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [runningNow, setRunningNow] = useState(false);
+  const [busyMsg, setBusyMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const dragRef = useRef<{
-    nodeId: string;
-    startClientX: number;
-    startClientY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
-
-  // Sync draft when workflowPath or snapshot changes
+  // Load workflow JSON and any existing slotMap on the target flow node
   useEffect(() => {
     if (!workflowPath) {
       setDraft(null);
+      setSlotMap({});
       return;
     }
-    const raw = context.snapshot.files[workflowPath];
-    if (!raw) {
+    const text = context.snapshot.files[workflowPath];
+    if (!text) {
       setDraft(null);
       return;
     }
     try {
-      const parsed = JSON.parse(raw) as GenerativeWorkflow;
+      const parsed = JSON.parse(text) as GenerativeWorkflow;
       if (parsed?.kind === 'generative-workflow') {
-        setDraft(structuredClone(parsed));
-        setSelectedGraphNodeId((prev) =>
-          prev && parsed.nodes[prev] ? prev : (Object.keys(parsed.nodes)[0] ?? ''),
-        );
+        const cloned = structuredClone(parsed);
+        setDraft(cloned);
+        setSlotMap(inferRecipeSlotMap(cloned));
       }
     } catch (e) {
-      setErrorMsg((e as Error).message);
+      setErrorMsg(`解析配方失败: ${(e as Error).message}`);
     }
   }, [workflowPath, context.snapshot.files]);
 
+  useEffect(() => {
+    if (!flowPath || !flowNodeId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const focused = (await context.run('flowFocus', {
+          flowPath,
+          nodeId: flowNodeId,
+          neighbors: 0,
+        })) as { node?: FlowNode };
+        if (cancelled || !focused?.node) return;
+        const n = focused.node;
+        if (
+          (n.type === 'gen-image' || n.type === 'gen-video' || n.type === 'gen-tts') &&
+          n.engine.workflow === workflowPath &&
+          Object.keys(n.engine.slotMap).length > 0
+        ) {
+          setSlotMap((prev) => ({ ...prev, ...n.engine.slotMap }));
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [flowPath, flowNodeId, workflowPath, context]);
+
+  const deps = useMemo(() => (draft ? inspectRecipeDependencies(draft) : null), [draft]);
+
   const refreshTakes = useCallback(async () => {
     try {
+      const scope = flowNodeId ?? draft?.id;
       const res = await context.run('workflowTakes', {
         action: 'list',
-        ...(flowNodeId ? { scope: flowNodeId } : {}),
+        ...(scope ? { scope } : {}),
         limit: 16,
       });
-      setStagedTakes((res?.takes ?? []) as StagedTakeSummary[]);
-      setActiveRuns((res?.activeRuns ?? []) as ActiveRunSummary[]);
+      setStagedTakes((res.takes ?? []) as StagedTakeSummary[]);
+      setActiveRuns((res.activeRuns ?? []) as ActiveRunSummary[]);
     } catch {}
-  }, [context, flowNodeId]);
+  }, [context, flowNodeId, draft?.id]);
 
   useEffect(() => {
     void refreshTakes();
-  }, [refreshTakes, workflowPath]);
+  }, [refreshTakes, context.snapshot.revision]);
 
-  // Poll live progress while generating
   useEffect(() => {
     if (!runningNow && activeRuns.length === 0) return;
     const timer = window.setInterval(() => {
       void refreshTakes();
-    }, 450);
+    }, 900);
     return () => window.clearInterval(timer);
   }, [runningNow, activeRuns.length, refreshTakes]);
 
-  // Load node catalog when palette opens or filters change
-  const queryNodeCatalog = useCallback(
-    async (refresh = false) => {
-      try {
-        const res = await context.run('workflowNodesQuery', {
-          ...(paletteSearch.trim() ? { search: paletteSearch.trim() } : {}),
-          ...(paletteInputFilter ? { inputType: paletteInputFilter } : {}),
-          ...(workflowPath ? { workflowPath } : {}),
-          refresh,
-          detail: true,
-          limit: 40,
-        });
-        setCatalogItems((res?.items ?? []) as CatalogNodeItem[]);
-        setCatalogSource(String(res?.source ?? 'builtin-only'));
-      } catch (e) {
-        setErrorMsg((e as Error).message);
-      }
-    },
-    [context, paletteSearch, paletteInputFilter, workflowPath],
-  );
-
-  useEffect(() => {
-    if (paletteOpen) void queryNodeCatalog(false);
-  }, [paletteOpen, queryNodeCatalog]);
-
-  const handleCreateTemplate = async (
-    template:
-      | 'comfy-txt2img'
-      | 'comfy-inpaint-canvas'
-      | 'comfy-i2v-4n1'
-      | 'local-tts'
-      | 'inbox-gen',
-  ) => {
-    const idBase = `${flowNodeId || 'shot'}-${template.replace(/^comfy-/, '')}`.replace(
-      /[^a-zA-Z0-9_-]/g,
-      '-',
-    );
-    setBusyMsg('正在创建工作流模板…');
+  const applyPlanDirect = async (label: string, req: Record<string, unknown>) => {
+    setBusyMsg(label);
     setErrorMsg('');
     try {
-      const plan = await context.run('workflowPlan', {
-        action: {
-          op: 'create',
-          id: idBase,
-          name: `${flowNodeId ? `${flowNodeId} · ` : ''}${template}`,
-          template,
-        },
-      });
+      const plan = await context.run('workflowPlan', req);
       await context.run('projectApply', plan.apply);
-      if (plan.workflowPath) {
-        setWorkflowPath(plan.workflowPath);
-        if (flowPath && flowNodeId) {
-          const bindPlan = await context.run('workflowPlan', {
-            workflowPath: plan.workflowPath,
-            action: {
-              op: 'bindToFlowNode',
-              flowPath,
-              nodeId: flowNodeId,
-              slot: template === 'local-tts' ? 'voice' : slot,
-            },
-          });
-          await context.run('projectApply', bindPlan.apply);
-        }
-      }
+      if (plan.workflowPath) setWorkflowPath(plan.workflowPath);
+      return plan;
     } catch (e) {
       setErrorMsg((e as Error).message);
+      return null;
     } finally {
       setBusyMsg('');
     }
+  };
+
+  const handleCreateTemplate = async (
+    template: 'comfy-txt2img' | 'comfy-i2v-4n1' | 'comfy-inpaint-canvas' | 'local-tts' | 'inbox-gen',
+  ) => {
+    const baseId = (flowNodeId ?? template)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/^-+/, 'wf-');
+    const id = `${baseId}-${template.replace(/^comfy-/, '')}`.slice(0, 64);
+    await applyPlanDirect('正在创建生成配方…', {
+      action: {
+        op: 'create',
+        id,
+        name: `${flowNodeId ? `${flowNodeId} · ` : ''}${template}`,
+        template,
+        ...(flowPath && flowNodeId ? { bindToNode: { flowPath, nodeId: flowNodeId } } : {}),
+      },
+    });
   };
 
   const handleImportFile = async (file: File) => {
     setBusyMsg(`正在导入 ${file.name}…`);
     setErrorMsg('');
     try {
-      const cleanId =
-        file.name
-          .replace(/\.(workflow\.json|json|png)$/i, '')
-          .replace(/[^a-zA-Z0-9_-]/g, '-')
-          .replace(/^-+|-+$/g, '') || 'imported-comfy';
+      const stem = file.name
+        .replace(/\.(workflow\.json|json|png)$/i, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '-')
+        .replace(/^-+/, 'wf-')
+        .slice(0, 64);
+      const bindToNode =
+        flowPath && flowNodeId ? { flowPath, nodeId: flowNodeId } : undefined;
 
-      let plan: any;
       if (file.name.toLowerCase().endsWith('.png')) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        let binary = '';
-        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-        const pngBase64 = btoa(binary);
-        plan = await context.run('workflowPlan', {
-          action: { op: 'importPng', id: cleanId, name: file.name, pngBase64 },
+        const buf = new Uint8Array(await file.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) {
+          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        }
+        const plan = await context.run('workflowPlan', {
+          action: {
+            op: 'importPng',
+            id: stem || 'comfy-png',
+            name: file.name,
+            pngBase64: btoa(bin),
+            ...(bindToNode ? { bindToNode } : {}),
+          },
         });
+        await context.run('projectApply', plan.apply);
+        setWorkflowPath(plan.workflowPath);
       } else {
-        const parsed = JSON.parse(await file.text());
-        plan = await context.run('workflowPlan', {
-          action: { op: 'importJson', id: cleanId, name: file.name, workflowJson: parsed },
+        const rawJson = JSON.parse(await file.text()) as Record<string, unknown>;
+        const plan = await context.run('workflowPlan', {
+          action: {
+            op: 'importJson',
+            id: stem || 'comfy-json',
+            name: file.name,
+            workflowJson: rawJson,
+            ...(bindToNode ? { bindToNode } : {}),
+          },
         });
+        await context.run('projectApply', plan.apply);
+        setWorkflowPath(plan.workflowPath);
       }
-      await context.run('projectApply', plan.apply);
-      if (plan.workflowPath) setWorkflowPath(plan.workflowPath);
     } catch (e) {
       setErrorMsg((e as Error).message);
     } finally {
@@ -355,208 +409,57 @@ export function ComfyGraphCanvas({
     }
   };
 
-  const handleNodePointerDown = (
-    e: React.PointerEvent<HTMLElement>,
-    nodeId: string,
-    pos: [number, number],
-  ) => {
-    if ((e.target as HTMLElement).closest('button, input, select, textarea')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setSelectedGraphNodeId(nodeId);
-    dragRef.current = {
-      nodeId,
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      origX: pos[0],
-      origY: pos[1],
-    };
-  };
-
-  const handleNodePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const nx = Math.max(16, Math.round(drag.origX + (e.clientX - drag.startClientX)));
-    const ny = Math.max(16, Math.round(drag.origY + (e.clientY - drag.startClientY)));
-    setDraft((prev) => {
-      if (!prev || !prev.nodes[drag.nodeId]) return prev;
-      return {
-        ...prev,
-        nodes: {
-          ...prev.nodes,
-          [drag.nodeId]: {
-            ...prev.nodes[drag.nodeId],
-            pos: [nx, ny],
-          },
+  const handleImportPastedJson = async () => {
+    if (!pasteJsonText.trim()) return;
+    try {
+      const rawJson = JSON.parse(pasteJsonText) as Record<string, unknown>;
+      const plan = await applyPlanDirect('正在导入粘贴的 JSON 配方…', {
+        action: {
+          op: 'importJson',
+          id: `${flowNodeId ?? 'recipe'}-custom`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64),
+          name: `${flowNodeId ?? '自定义'} ComfyUI 配方`,
+          workflowJson: rawJson,
+          ...(flowPath && flowNodeId ? { bindToNode: { flowPath, nodeId: flowNodeId } } : {}),
         },
-      };
-    });
-  };
-
-  const handleNodePointerUp = () => {
-    dragRef.current = null;
-  };
-
-  const handleAddNodeFromCatalog = (item: CatalogNodeItem) => {
-    if (!draft) return;
-    const baseKey = item.classType.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-    let idx = Object.keys(draft.nodes).length + 1;
-    let newNodeId = `${baseKey}_${idx}`;
-    while (draft.nodes[newNodeId]) {
-      idx++;
-      newNodeId = `${baseKey}_${idx}`;
-    }
-
-    const defaultInputs: Record<string, WorkflowInputValue> = {};
-    for (const p of item.inputs ?? []) {
-      if (p.widget?.default !== undefined) {
-        defaultInputs[p.name] = p.widget.default;
-      }
-    }
-
-    // Auto-wire if user clicked an output socket before opening palette!
-    if (pendingSource && item.inputs) {
-      const compat = item.inputs.find(
-        (p) =>
-          p.type.toUpperCase() === pendingSource.type.toUpperCase() ||
-          p.type === 'ANY' ||
-          pendingSource.type === 'ANY',
-      );
-      if (compat) {
-        defaultInputs[compat.name] = { $link: [pendingSource.nodeId, pendingSource.slot] };
-      }
-    }
-
-    const col = Object.keys(draft.nodes).length;
-    setDraft((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        nodes: {
-          ...prev.nodes,
-          [newNodeId]: {
-            classType: item.classType,
-            title: item.displayName,
-            pos: [80 + (col % 4) * 265, 80 + Math.floor(col / 4) * 210],
-            bypass: false,
-            mute: false,
-            inputs: defaultInputs,
-          },
-        },
-        portSignatures: {
-          ...prev.portSignatures,
-          ...(item.inputs && item.outputs
-            ? {
-                [item.classType]: {
-                  displayName: item.displayName,
-                  category: item.category,
-                  inputs: item.inputs,
-                  outputs: item.outputs,
-                  outputNode: item.outputNode,
-                },
-              }
-            : {}),
-        },
-      };
-    });
-    setSelectedGraphNodeId(newNodeId);
-    setPendingSource(null);
-    setPaletteOpen(false);
-  };
-
-  const handleConnectToInput = (toNodeId: string, inputName: string) => {
-    if (!draft) return;
-    if (pendingSource) {
-      if (pendingSource.nodeId === toNodeId) {
-        setPendingSource(null);
-        return;
-      }
-      setDraft((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          nodes: {
-            ...prev.nodes,
-            [toNodeId]: {
-              ...prev.nodes[toNodeId],
-              inputs: {
-                ...prev.nodes[toNodeId].inputs,
-                [inputName]: { $link: [pendingSource.nodeId, pendingSource.slot] },
-              },
-            },
-          },
-        };
       });
-      setPendingSource(null);
-      return;
-    }
-
-    // Clicking an already-linked input disconnects it
-    const curVal = draft.nodes[toNodeId]?.inputs[inputName];
-    if (isWorkflowLink(curVal)) {
-      setDraft((prev) => {
-        if (!prev) return prev;
-        const nextInputs = { ...prev.nodes[toNodeId].inputs };
-        delete nextInputs[inputName];
-        return {
-          ...prev,
-          nodes: {
-            ...prev.nodes,
-            [toNodeId]: { ...prev.nodes[toNodeId], inputs: nextInputs },
-          },
-        };
-      });
+      if (plan) {
+        setPasteJsonText('');
+        setPasteDrawerOpen(false);
+      }
+    } catch (e) {
+      setErrorMsg(`JSON 格式错误: ${(e as Error).message}`);
     }
   };
 
-  const togglePinInput = (nodeId: string, port: WorkflowPortSpec, currentVal: unknown) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const existingEntry = Object.entries(prev.pinnedInputs).find(
-        ([, p]) => p.nodeId === nodeId && p.inputName === port.name,
-      );
-      const nextPins = { ...prev.pinnedInputs };
-      if (existingEntry) {
-        delete nextPins[existingEntry[0]];
-      } else {
-        const key = prev.pinnedInputs[port.name] ? `${nodeId}_${port.name}` : port.name;
-        nextPins[key] = {
-          nodeId,
-          inputName: port.name,
-          label: `${nodeId}.${port.name}`,
-          type:
-            port.name === 'seed' || port.name === 'noise_seed'
-              ? 'seed'
-              : port.widget?.kind === 'combo'
-                ? 'combo'
-                : port.widget?.kind === 'int' || port.widget?.kind === 'float'
-                  ? 'number'
-                  : port.widget?.kind === 'boolean'
-                    ? 'boolean'
-                    : 'string',
-          ...(port.widget?.options ? { options: port.widget.options } : {}),
-          ...(typeof currentVal === 'string' ||
-          typeof currentVal === 'number' ||
-          typeof currentVal === 'boolean'
-            ? { default: currentVal }
-            : {}),
-        };
-      }
-      return { ...prev, pinnedInputs: nextPins };
+  const handleBindRecipeToNode = async () => {
+    if (!flowPath || !flowNodeId || !workflowPath || !draft) return;
+    await applyPlanDirect('正在绑定配方与语义槽位…', {
+      workflowPath,
+      action: {
+        op: 'bindToFlowNode',
+        flowPath,
+        nodeId: flowNodeId,
+        slot,
+        slotMap,
+        fitPolicy,
+      },
     });
   };
 
-  const handleRunWorkflow = async () => {
+  const handleRunWorkflow = async (allUnbaked = false) => {
     if (!draft) return;
     setRunningNow(true);
     setErrorMsg('');
     try {
       await context.run('workflowRun', {
-        workflow: draft,
         ...(workflowPath ? { workflowPath } : {}),
+        workflow: draft,
         ...(flowPath ? { flowPath } : {}),
         ...(flowNodeId ? { nodeId: flowNodeId } : {}),
+        ...(flowItemId && !allUnbaked ? { itemId: flowItemId } : {}),
+        allUnbaked,
         ...(seedOverride.trim() !== '' && Number.isFinite(Number(seedOverride))
-          ? { seed: Number(seedOverride) }
+          ? { seed: Math.max(0, Math.round(Number(seedOverride))) }
           : {}),
         takes: takesCount,
       });
@@ -568,18 +471,20 @@ export function ComfyGraphCanvas({
     }
   };
 
-  const handleAcceptTake = async (take: StagedTakeSummary) => {
-    setBusyMsg(`正在烘焙候选 ${take.takeId.slice(0, 12)}…`);
+  const handleAcceptTake = async (t: StagedTakeSummary) => {
+    setBusyMsg('正在烘焙资产…');
     setErrorMsg('');
     try {
       const plan = await context.run('workflowAccept', {
-        takeId: take.takeId,
+        takeId: t.takeId,
         ...(flowPath ? { flowPath } : {}),
         ...(flowNodeId ? { nodeId: flowNodeId } : {}),
-        slot: take.modality === 'tts' ? 'voice' : slot,
+        ...(t.itemId ?? flowItemId ? { itemId: t.itemId ?? flowItemId } : {}),
+        slot,
         fitPolicy,
       });
       await context.run('projectApply', plan.apply);
+      await refreshTakes();
       if (onAccepted) onAccepted();
     } catch (e) {
       setErrorMsg((e as Error).message);
@@ -588,75 +493,26 @@ export function ComfyGraphCanvas({
     }
   };
 
-  // Precompute node geometry + SVG Bezier wires
-  const graphLayout = useMemo(() => {
-    if (!draft) return { nodeBoxes: [], wires: [], canvasW: 960, canvasH: 520 };
-    const nodeBoxes: Array<{
-      id: string;
-      node: WorkflowGraphNode;
-      x: number;
-      y: number;
-      inputs: WorkflowPortSpec[];
-      outputs: Array<{ name: string; type: string }>;
-    }> = [];
-    const outputSocketCoords = new Map<string, { x: number; y: number; type: string }>();
-    const inputSocketCoords = new Map<string, { x: number; y: number; type: string }>();
-
-    let maxX = 920;
-    let maxY = 480;
-
-    Object.entries(draft.nodes).forEach(([id, node], idx) => {
-      const x = node.pos?.[0] ?? 60 + (idx % 4) * 265;
-      const y = node.pos?.[1] ?? 60 + Math.floor(idx / 4) * 210;
-      const ports = buildPortMapForNode(node, draft.nodes, id, draft.portSignatures);
-      ports.outputs.forEach((out, sIdx) => {
-        outputSocketCoords.set(`${id}:${sIdx}`, {
-          x: x + NODE_WIDTH,
-          y: y + HEADER_HEIGHT + 14 + sIdx * PORT_ROW_HEIGHT,
-          type: out.type,
-        });
-      });
-      ports.inputs.forEach((inp, iIdx) => {
-        inputSocketCoords.set(`${id}:${inp.name}`, {
-          x,
-          y:
-            y +
-            HEADER_HEIGHT +
-            14 +
-            ports.outputs.length * PORT_ROW_HEIGHT +
-            iIdx * PORT_ROW_HEIGHT,
-          type: inp.type,
-        });
-      });
-      maxX = Math.max(maxX, x + NODE_WIDTH + 120);
-      maxY = Math.max(
-        maxY,
-        y + HEADER_HEIGHT + (ports.outputs.length + ports.inputs.length) * PORT_ROW_HEIGHT + 140,
-      );
-      nodeBoxes.push({ id, node, x, y, inputs: ports.inputs, outputs: ports.outputs });
-    });
-
-    const wires: Array<{
-      key: string;
-      d: string;
-      color: string;
-    }> = [];
-    for (const box of nodeBoxes) {
-      for (const [inName, val] of Object.entries(box.node.inputs)) {
-        if (!isWorkflowLink(val)) continue;
-        const src = outputSocketCoords.get(`${val.$link[0]}:${val.$link[1]}`);
-        const dst = inputSocketCoords.get(`${box.id}:${inName}`);
-        if (!src || !dst) continue;
-        wires.push({
-          key: `${val.$link[0]}:${val.$link[1]}->${box.id}:${inName}`,
-          d: computeWireBezierPath(src.x, src.y, dst.x, dst.y),
-          color: socketColorVar(src.type !== 'ANY' ? src.type : dst.type),
-        });
-      }
+  const mappedKeysSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const v of Object.values(slotMap)) {
+      if (v) s.add(`${v.nodeId}::${v.inputName}`);
     }
+    return s;
+  }, [slotMap]);
 
-    return { nodeBoxes, wires, canvasW: maxX, canvasH: maxY };
-  }, [draft]);
+  const unmappedScalarInputs = useMemo(() => {
+    if (!deps) return [];
+    return deps.candidateSlots
+      .filter(
+        (c) =>
+          !mappedKeysSet.has(`${c.nodeId}::${c.inputName}`) &&
+          c.valueType !== 'image' &&
+          c.valueType !== 'audio' &&
+          !/\.(safetensors|ckpt|pt|pth|bin|gguf|onnx)$/i.test(String(c.currentValue ?? '')),
+      )
+      .slice(0, 18);
+  }, [deps, mappedKeysSet]);
 
   return (
     <div
@@ -671,33 +527,26 @@ export function ComfyGraphCanvas({
       <div className="comfy-topbar">
         {onBack && (
           <button type="button" className="secondary" onClick={onBack}>
-            ← 返回场景流
+            ← 返回全片流水线
           </button>
         )}
         {flowNodeId && (
           <span className="flow-chip mounted">
-            目标胶囊：{flowNodeId} ({slot === 'voice' ? '配音/TTS' : '画面/视频'})
+            目标节点：{flowNodeId}
+            {flowItemId ? ` [${flowItemId}]` : ''}
           </span>
         )}
         {workflowFiles.length > 0 && (
           <SelectControl
-            label="当前工作流"
+            label="当前配方"
             value={workflowPath}
-            options={workflowFiles.map((f) => [f, f.replace(/^components\//, '')] as [string, string])}
+            options={workflowFiles.map(
+              (f) => [f, f.replace(/^components\/workflows\//, '')] as [string, string],
+            )}
             onChange={setWorkflowPath}
           />
         )}
         <div className="comfy-topbar-actions">
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setPaletteInputFilter('');
-              setPaletteOpen((v) => !v);
-            }}
-          >
-            + 动态节点库 (/object_info)
-          </button>
           <label className="secondary comfy-upload-btn">
             导入 ComfyUI JSON / PNG
             <input
@@ -711,6 +560,13 @@ export function ComfyGraphCanvas({
               }}
             />
           </label>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setPasteDrawerOpen((v) => !v)}
+          >
+            粘贴 API JSON
+          </button>
           <button
             type="button"
             className="secondary"
@@ -728,19 +584,41 @@ export function ComfyGraphCanvas({
               }
             }}
           >
-            本地引擎配置
+            本地引擎连接
           </button>
         </div>
       </div>
 
+      {pasteDrawerOpen && (
+        <div className="comfy-provider-bar">
+          <label className="studio-field" style={{ flex: 1 }}>
+            <span>粘贴 ComfyUI Save (API Format) 或 Web 工作流 JSON（自动推断槽位并绑定）</span>
+            <textarea
+              rows={4}
+              placeholder='{"3": {"class_type": "KSampler", "inputs": {...}}}'
+              value={pasteJsonText}
+              onChange={(e) => setPasteJsonText(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="primary"
+            disabled={!pasteJsonText.trim() || Boolean(busyMsg)}
+            onClick={() => void handleImportPastedJson()}
+          >
+            解析并导入配方
+          </button>
+        </div>
+      )}
+
       {providerDrawerOpen && (
         <div className="comfy-provider-bar">
           <label className="studio-field">
-            <span>本地 / 局域网 ComfyUI 地址 (不写入工程 Git，零云端 Key)</span>
+            <span>本地 / 局域网 ComfyUI 地址 (仅存本机 .vmotion，零云端 Key)</span>
             <input value={comfyBaseUrl} onChange={(e) => setComfyBaseUrl(e.target.value)} />
           </label>
           <label className="studio-field">
-            <span>本地 TTS 地址 (CosyVoice / GPT-SoVITS / IndexTTS)</span>
+            <span>本地 HTTP TTS 地址 (CosyVoice / GPT-SoVITS / IndexTTS)</span>
             <input value={ttsEndpoint} onChange={(e) => setTtsEndpoint(e.target.value)} />
           </label>
           <button
@@ -771,44 +649,9 @@ export function ComfyGraphCanvas({
               }
             }}
           >
-            保存并探测连接
+            保存并探测
           </button>
           {probeSummary && <span className="flow-chip">{probeSummary}</span>}
-        </div>
-      )}
-
-      {paletteOpen && (
-        <div className="comfy-palette-drawer" role="region" aria-label="ComfyUI 节点搜索面板">
-          <div className="comfy-palette-controls">
-            <input
-              placeholder="搜索节点类名 / 中文名 / 分类 (如 KSampler, ControlNet, WanImageToVideo, Mask)…"
-              value={paletteSearch}
-              onChange={(e) => setPaletteSearch(e.target.value)}
-            />
-            <input
-              placeholder="按输入类型过滤 (如 IMAGE, MASK, LATENT)"
-              value={paletteInputFilter}
-              onChange={(e) => setPaletteInputFilter(e.target.value)}
-            />
-            <button type="button" className="secondary" onClick={() => void queryNodeCatalog(true)}>
-              从 ComfyUI 刷新 /object_info
-            </button>
-            <span className="flow-chip">数据源：{catalogSource}</span>
-          </div>
-          <div className="comfy-palette-grid">
-            {catalogItems.map((item) => (
-              <button
-                key={item.classType}
-                type="button"
-                className="comfy-palette-item"
-                onClick={() => handleAddNodeFromCatalog(item)}
-              >
-                <strong>{item.displayName}</strong>
-                <code>{item.classType}</code>
-                <span>{item.category}</span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -818,7 +661,6 @@ export function ComfyGraphCanvas({
         </p>
       )}
 
-      {/* Starter onboarding if no workflow exists yet */}
       {!draft ? (
         <div className="comfy-starter-grid">
           <button
@@ -827,17 +669,8 @@ export function ComfyGraphCanvas({
             disabled={Boolean(busyMsg)}
             onClick={() => void handleCreateTemplate('comfy-txt2img')}
           >
-            <strong>新建 ComfyUI 文生图子图</strong>
-            <p>自动接入工程画幅 (ProjectSpec)，支持直接拖入任意 ComfyUI 导出的 PNG 或 JSON 覆盖。</p>
-          </button>
-          <button
-            type="button"
-            className="flow-empty-card"
-            disabled={Boolean(busyMsg)}
-            onClick={() => void handleCreateTemplate('comfy-inpaint-canvas')}
-          >
-            <strong>新建画布涂抹局部重绘 (Inpaint)</strong>
-            <p>自动桥接 Vmotion 当前画面帧与画布指令 (Canvas Inbox) 涂抹遮罩，无缝送入 VAEEncodeForInpaint。</p>
+            <strong>生图标准配方 (ComfyUI 文生图)</strong>
+            <p>也可直接把你在 ComfyUI 调好的 .json 或生成的 .png 拖进此面板自动识别槽位。</p>
           </button>
           <button
             type="button"
@@ -845,8 +678,8 @@ export function ComfyGraphCanvas({
             disabled={Boolean(busyMsg)}
             onClick={() => void handleCreateTemplate('comfy-i2v-4n1')}
           >
-            <strong>新建 4n+1 图生视频工作流</strong>
-            <p>自动提取前后镜参考帧与 4n+1 潜空间对齐帧数 (Wan / HunyuanVideo / LTX-Video)。</p>
+            <strong>生视频标准配方 (4n+1 图生视频 I2V)</strong>
+            <p>自动接收上游生图节点的关键帧资产并对齐 4n+1 潜空间帧数。</p>
           </button>
           <button
             type="button"
@@ -854,8 +687,8 @@ export function ComfyGraphCanvas({
             disabled={Boolean(busyMsg)}
             onClick={() => void handleCreateTemplate('local-tts')}
           >
-            <strong>新建本地 HTTP 配音合成 (TTS)</strong>
-            <p>连接本地 CosyVoice / GPT-SoVITS / IndexTTS，采纳后自动驱动镜头时长涟漪与词句字幕对齐。</p>
+            <strong>本地 HTTP 配音配方 (TTS)</strong>
+            <p>对接本地 CosyVoice / GPT-SoVITS / IndexTTS，烘焙后自动驱动镜头时长对齐。</p>
           </button>
           <button
             type="button"
@@ -863,325 +696,214 @@ export function ComfyGraphCanvas({
             disabled={Boolean(busyMsg)}
             onClick={() => void handleCreateTemplate('inbox-gen')}
           >
-            <strong>新建外部 Agent 生成委托</strong>
-            <p>无需本机显卡或任何 API Key，将当前镜头参考帧与意图打包进画布指令队列交由外部 Agent 完成。</p>
+            <strong>外部 Agent 生成委托配方</strong>
+            <p>无本地显卡或零云端 Key 时，把组合后的风格提示词与参考图一键派发到画布指令队列。</p>
           </button>
         </div>
       ) : (
-        <>
-          {pendingSource && (
-            <div className="flow-workflow-callout">
-              <span>
-                正在连线：从 <code>{pendingSource.nodeId}</code> 端口 #{pendingSource.slot} (
-                {pendingSource.type}) — 请点击目标节点的左侧输入插槽，或：
-              </span>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setPaletteInputFilter(pendingSource.type === 'ANY' ? '' : pendingSource.type);
-                  setPaletteOpen(true);
-                }}
-              >
-                搜索接收 {pendingSource.type} 的节点
-              </button>
-              <button type="button" className="secondary" onClick={() => setPendingSource(null)}>
-                取消连线
-              </button>
-            </div>
-          )}
-
-          {/* Main SVG + Draggable Node Cards Viewport */}
-          <div className="comfy-viewport" role="region" aria-label="ComfyUI 节点连线画布">
-            <div
-              className="comfy-surface"
-              style={{ width: `${graphLayout.canvasW}px`, height: `${graphLayout.canvasH}px` }}
-            >
-              <svg
-                className="comfy-wires-svg"
-                width={graphLayout.canvasW}
-                height={graphLayout.canvasH}
-              >
-                {graphLayout.wires.map((w) => (
-                  <path
-                    key={w.key}
-                    d={w.d}
-                    fill="none"
-                    stroke={w.color}
-                    strokeWidth={2.2}
-                    strokeLinecap="round"
-                  />
-                ))}
-              </svg>
-
-              {graphLayout.nodeBoxes.map((box) => {
-                const isBridge =
-                  box.node.classType.startsWith('vmotion.') ||
-                  box.node.classType === 'http.LocalModel' ||
-                  box.node.classType === 'inbox.AgentGen';
-                return (
-                  <article
-                    key={box.id}
-                    className={`comfy-node-card ${selectedGraphNodeId === box.id ? 'selected' : ''} ${
-                      isBridge ? 'bridge' : ''
-                    }`}
-                    style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${NODE_WIDTH}px` }}
-                    onPointerDown={(e) => handleNodePointerDown(e, box.id, [box.x, box.y])}
-                    onPointerMove={handleNodePointerMove}
-                    onPointerUp={handleNodePointerUp}
+        <div className="recipe-mapper-body">
+          {/* 1. Recipe Summary & Model Dependencies */}
+          <section className="studio-card">
+            <div className="flow-row-between">
+              <div>
+                <strong>{draft.name}</strong>{' '}
+                <span className="flow-chip">{draft.modality.toUpperCase()}</span>{' '}
+                <span className="flow-chip">{draft.provider}</span>{' '}
+                <span className="flow-chip">内部 {Object.keys(draft.nodes).length} 个算子已折叠封装</span>
+              </div>
+              <div className="flow-inline-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setSlotMap(inferRecipeSlotMap(draft))}
+                >
+                  ✨ 重新自动识别槽位
+                </button>
+                {flowPath && flowNodeId && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={Boolean(busyMsg)}
+                    onClick={() => void handleBindRecipeToNode()}
                   >
-                    <header className="comfy-node-header">
-                      <strong title={box.node.classType}>
-                        {box.node.title || box.node.classType}
-                      </strong>
-                      <button
-                        type="button"
-                        className="comfy-node-del"
-                        title="删除节点"
-                        onClick={() =>
-                          setDraft((prev) => {
-                            if (!prev) return prev;
-                            const nextNodes = { ...prev.nodes };
-                            delete nextNodes[box.id];
-                            for (const [nid, n] of Object.entries(nextNodes)) {
-                              const cleaned = { ...n.inputs };
-                              for (const [k, v] of Object.entries(cleaned)) {
-                                if (isWorkflowLink(v) && v.$link[0] === box.id) delete cleaned[k];
-                              }
-                              nextNodes[nid] = { ...n, inputs: cleaned };
-                            }
-                            const nextPins = { ...prev.pinnedInputs };
-                            for (const [pk, pv] of Object.entries(nextPins)) {
-                              if (pv.nodeId === box.id) delete nextPins[pk];
-                            }
-                            return { ...prev, nodes: nextNodes, pinnedInputs: nextPins };
-                          })
-                        }
-                      >
-                        ×
-                      </button>
-                    </header>
+                    ✓ 绑定配方与槽位到 {flowNodeId}
+                  </button>
+                )}
+              </div>
+            </div>
 
-                    {/* Output sockets */}
-                    <div className="comfy-ports-out">
-                      {box.outputs.map((out, sIdx) => (
-                        <button
-                          key={`${box.id}:out:${sIdx}`}
-                          type="button"
-                          className="comfy-socket-row out"
-                          onClick={() =>
-                            setPendingSource({ nodeId: box.id, slot: sIdx, type: out.type })
-                          }
-                        >
-                          <span>
-                            {out.name} <small>({out.type})</small>
-                          </span>
-                          <i
-                            className="comfy-socket-dot"
-                            style={{ background: socketColorVar(out.type) }}
-                          />
-                        </button>
-                      ))}
-                    </div>
+            {deps && deps.models.length > 0 && (
+              <div className="recipe-models-box">
+                <span className="studio-muted">
+                  检测到的模型权重文件（跨电脑导入模板不匹配时可直接在此替换文件名）：
+                </span>
+                <div className="recipe-slot-grid">
+                  {deps.models.map((m) => (
+                    <label key={`${m.nodeId}:${m.inputName}`} className="studio-field">
+                      <span>
+                        #{m.nodeId} {m.classType} · {m.inputName}
+                      </span>
+                      <input
+                        value={m.filename}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setDraft((prev) =>
+                            prev ? remapRecipeModels(prev, { [m.filename]: nextVal }).workflow : prev,
+                          );
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
 
-                    {/* Input sockets & inline widgets */}
-                    <div className="comfy-ports-in">
-                      {box.inputs.map((inp) => {
-                        const rawVal = box.node.inputs[inp.name];
-                        const linked = isWorkflowLink(rawVal);
-                        const isPinned = Object.values(draft.pinnedInputs).some(
-                          (p) => p.nodeId === box.id && p.inputName === inp.name,
-                        );
+          {/* 2. Semantic Slot Mapper */}
+          <section className="studio-card">
+            <h4>全片流水线语义槽位映射 (Slot Map)</h4>
+            <p className="studio-muted">
+              无需在 Vmotion 里手工连 KSampler/VAE 线——只需指定全片流水线的「风格提示词、参考图、音色、画幅、种子」注入该配方的哪个节点参数即可。
+            </p>
+            <div className="recipe-slot-grid">
+              {SEMANTIC_SLOT_DEFS.map((def) => {
+                const current = encodeSlotTarget(slotMap[def.key]);
+                const options = (deps?.candidateSlots ?? []).filter((c) =>
+                  def.preferredTypes.includes(c.valueType),
+                );
+                return (
+                  <label key={def.key} className="studio-field">
+                    <span title={def.hint}>{def.label}</span>
+                    <select
+                      value={current}
+                      onChange={(e) => {
+                        const decoded = decodeSlotTarget(e.target.value);
+                        setSlotMap((prev) => {
+                          const next = { ...prev };
+                          if (decoded) next[def.key] = decoded;
+                          else delete next[def.key];
+                          return next;
+                        });
+                      }}
+                    >
+                      <option value="">— 不注入 (保持配方默认值) —</option>
+                      {options.map((opt) => {
+                        const val = `${opt.nodeId}::${opt.inputName}`;
+                        const preview = String(opt.currentValue ?? '').slice(0, 36);
                         return (
-                          <div key={`${box.id}:in:${inp.name}`} className="comfy-input-block">
-                            <div className="comfy-socket-line">
-                              <button
-                                type="button"
-                                className={`comfy-socket-row in ${linked ? 'linked' : ''}`}
-                                onClick={() => handleConnectToInput(box.id, inp.name)}
-                                title={
-                                  linked
-                                    ? `已连接自 ${rawVal.$link[0]}#${rawVal.$link[1]}（点击断开）`
-                                    : '点击接入当前连线'
-                                }
-                              >
-                                <i
-                                  className="comfy-socket-dot"
-                                  style={{ background: socketColorVar(inp.type) }}
-                                />
-                                <span>
-                                  {inp.name}{' '}
-                                  <small>
-                                    {linked ? `← ${rawVal.$link[0]}` : `(${inp.type})`}
-                                  </small>
-                                </span>
-                              </button>
-                              {!linked && inp.widget && (
-                                <button
-                                  type="button"
-                                  className={`comfy-pin-btn ${isPinned ? 'pinned' : ''}`}
-                                  title="暴露到胶囊面板 (pinnedInputs)"
-                                  onClick={() => togglePinInput(box.id, inp, rawVal)}
-                                >
-                                  {isPinned ? '已暴露' : '暴露'}
-                                </button>
-                              )}
-                            </div>
-
-                            {!linked && inp.widget && (
-                              <div className="comfy-inline-widget">
-                                {inp.widget.kind === 'combo' && inp.widget.options ? (
-                                  <select
-                                    value={String(rawVal ?? inp.widget.default ?? '')}
-                                    onChange={(e) => {
-                                      const v = e.target.value;
-                                      setDraft((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: {
-                                                ...prev.nodes,
-                                                [box.id]: {
-                                                  ...prev.nodes[box.id],
-                                                  inputs: {
-                                                    ...prev.nodes[box.id].inputs,
-                                                    [inp.name]: v,
-                                                  },
-                                                },
-                                              },
-                                            }
-                                          : prev,
-                                      );
-                                    }}
-                                  >
-                                    {inp.widget.options.map((opt) => (
-                                      <option key={opt} value={opt}>
-                                        {opt}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : inp.widget.kind === 'boolean' ? (
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(rawVal ?? inp.widget.default)}
-                                    onChange={(e) => {
-                                      const v = e.target.checked;
-                                      setDraft((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: {
-                                                ...prev.nodes,
-                                                [box.id]: {
-                                                  ...prev.nodes[box.id],
-                                                  inputs: {
-                                                    ...prev.nodes[box.id].inputs,
-                                                    [inp.name]: v,
-                                                  },
-                                                },
-                                              },
-                                            }
-                                          : prev,
-                                      );
-                                    }}
-                                  />
-                                ) : inp.widget.kind === 'int' || inp.widget.kind === 'float' ? (
-                                  <input
-                                    type="number"
-                                    step={inp.widget.step ?? (inp.widget.kind === 'int' ? 1 : 0.05)}
-                                    value={Number(rawVal ?? inp.widget.default ?? 0)}
-                                    onChange={(e) => {
-                                      const num = Number(e.target.value);
-                                      if (!Number.isFinite(num)) return;
-                                      setDraft((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: {
-                                                ...prev.nodes,
-                                                [box.id]: {
-                                                  ...prev.nodes[box.id],
-                                                  inputs: {
-                                                    ...prev.nodes[box.id].inputs,
-                                                    [inp.name]:
-                                                      inp.widget?.kind === 'int'
-                                                        ? Math.round(num)
-                                                        : num,
-                                                  },
-                                                },
-                                              },
-                                            }
-                                          : prev,
-                                      );
-                                    }}
-                                  />
-                                ) : inp.widget.multiline ? (
-                                  <textarea
-                                    rows={2}
-                                    value={String(rawVal ?? inp.widget.default ?? '')}
-                                    onChange={(e) => {
-                                      const v = e.target.value;
-                                      setDraft((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: {
-                                                ...prev.nodes,
-                                                [box.id]: {
-                                                  ...prev.nodes[box.id],
-                                                  inputs: {
-                                                    ...prev.nodes[box.id].inputs,
-                                                    [inp.name]: v,
-                                                  },
-                                                },
-                                              },
-                                            }
-                                          : prev,
-                                      );
-                                    }}
-                                  />
-                                ) : (
-                                  <input
-                                    value={String(rawVal ?? inp.widget.default ?? '')}
-                                    onChange={(e) => {
-                                      const v = e.target.value;
-                                      setDraft((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: {
-                                                ...prev.nodes,
-                                                [box.id]: {
-                                                  ...prev.nodes[box.id],
-                                                  inputs: {
-                                                    ...prev.nodes[box.id].inputs,
-                                                    [inp.name]: v,
-                                                  },
-                                                },
-                                              },
-                                            }
-                                          : prev,
-                                      );
-                                    }}
-                                  />
-                                )}
-                              </div>
-                            )}
-                          </div>
+                          <option key={val} value={val}>
+                            [#{opt.nodeId} {opt.title}] {opt.inputName} = {preview}
+                          </option>
                         );
                       })}
-                    </div>
-                  </article>
+                    </select>
+                  </label>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {/* Save Graph Candidate + Run & Multi-Take Gallery Footer */}
+          {/* 3. Fixed Recipe Scalar Parameters */}
+          {unmappedScalarInputs.length > 0 && (
+            <section className="studio-card">
+              <h4>固定配方参数微调 (采样步数 / CFG / 采样器等)</h4>
+              <div className="recipe-slot-grid">
+                {unmappedScalarInputs.map((item) => {
+                  const rawVal = draft.nodes[item.nodeId]?.inputs[item.inputName];
+                  return (
+                    <label key={`${item.nodeId}:${item.inputName}`} className="studio-field">
+                      <span>
+                        [#{item.nodeId} {item.title}] {item.inputName}
+                      </span>
+                      {typeof rawVal === 'boolean' ? (
+                        <input
+                          type="checkbox"
+                          checked={rawVal}
+                          onChange={(e) => {
+                            const v = e.target.checked;
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    nodes: {
+                                      ...prev.nodes,
+                                      [item.nodeId]: {
+                                        ...prev.nodes[item.nodeId],
+                                        inputs: {
+                                          ...prev.nodes[item.nodeId].inputs,
+                                          [item.inputName]: v,
+                                        },
+                                      },
+                                    },
+                                  }
+                                : prev,
+                            );
+                          }}
+                        />
+                      ) : typeof rawVal === 'number' ? (
+                        <input
+                          type="number"
+                          step={Number.isInteger(rawVal) ? 1 : 0.05}
+                          value={rawVal}
+                          onChange={(e) => {
+                            const num = Number(e.target.value);
+                            if (!Number.isFinite(num)) return;
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    nodes: {
+                                      ...prev.nodes,
+                                      [item.nodeId]: {
+                                        ...prev.nodes[item.nodeId],
+                                        inputs: {
+                                          ...prev.nodes[item.nodeId].inputs,
+                                          [item.inputName]: num,
+                                        },
+                                      },
+                                    },
+                                  }
+                                : prev,
+                            );
+                          }}
+                        />
+                      ) : (
+                        <input
+                          value={String(rawVal ?? '')}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    nodes: {
+                                      ...prev.nodes,
+                                      [item.nodeId]: {
+                                        ...prev.nodes[item.nodeId],
+                                        inputs: {
+                                          ...prev.nodes[item.nodeId].inputs,
+                                          [item.inputName]: v,
+                                        },
+                                      },
+                                    },
+                                  }
+                                : prev,
+                            );
+                          }}
+                        />
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 4. Run & Multi-Take Bake Footer */}
           <div className="comfy-footer">
             <div className="comfy-run-bar">
               <NumberControl
-                label="抽卡数量 (Takes)"
+                label="抽卡数 (Takes)"
                 value={takesCount}
                 min={1}
                 max={4}
@@ -1189,16 +911,16 @@ export function ComfyGraphCanvas({
                 onChange={(n) => setTakesCount(Math.max(1, Math.min(4, Math.round(n))))}
               />
               <label className="studio-field">
-                <span>固定种子 (留空用节点默认)</span>
+                <span>临时种子覆盖</span>
                 <input
-                  placeholder="可选 Seed"
+                  placeholder="留空按风格卡基准种子"
                   value={seedOverride}
                   onChange={(e) => setSeedOverride(e.target.value)}
                 />
               </label>
               {draft.modality === 'video' && (
                 <SelectControl
-                  label="生视频烘焙策略"
+                  label="生视频烘焙适配"
                   value={fitPolicy}
                   options={[
                     ['trim', '裁切对齐 (trim)'],
@@ -1212,10 +934,22 @@ export function ComfyGraphCanvas({
                 type="button"
                 className="primary"
                 disabled={runningNow || Boolean(busyMsg)}
-                onClick={() => void handleRunWorkflow()}
+                onClick={() => void handleRunWorkflow(false)}
               >
-                {runningNow ? '正在推理生成…' : `▶ 运行工作流 (${draft.modality.toUpperCase()})`}
+                {runningNow
+                  ? '正在推理生成…'
+                  : `▶ 生成${flowItemId ? ` [${flowItemId}]` : '当前项'} (${draft.modality.toUpperCase()})`}
               </button>
+              {flowNodeId && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={runningNow || Boolean(busyMsg)}
+                  onClick={() => void handleRunWorkflow(true)}
+                >
+                  ⚡ 批量生成全部未烘焙项
+                </button>
+              )}
               {activeRuns.map((r) => (
                 <div key={r.runId} className="comfy-progress-pill">
                   <span>
@@ -1243,7 +977,8 @@ export function ComfyGraphCanvas({
                   <div key={t.takeId} className="comfy-take-card">
                     <div className="comfy-take-meta">
                       <strong>
-                        {t.modality.toUpperCase()} · {t.ext}
+                        {t.modality.toUpperCase()}
+                        {t.itemId ? ` [${t.itemId}]` : ''} · {t.ext}
                       </strong>
                       <span>
                         {t.width && t.height ? `${t.width}×${t.height} · ` : ''}
@@ -1279,7 +1014,7 @@ export function ComfyGraphCanvas({
               />
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

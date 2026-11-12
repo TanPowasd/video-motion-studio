@@ -405,4 +405,14 @@ export {
   extractComfyWorkflowFromPng,
   importAnyWorkflowJson,
   compileWorkflowToComfyApi,
+  inferRecipeSlotMap,
+  inspectRecipeDependencies,
+  applyRecipeSlotValues,
+  remapRecipeModels,
+} from '../core/workflow-convert.js';
+export type {
+  RecipeModelDependency,
+  RecipeCandidateInputSlot,
+  RecipeDependencyReport,
+  RecipeSlotRuntimeValues,
 } from '../core/workflow-convert.js';

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { VmotionError, type Snapshot } from '../../core/model.js';
@@ -42,31 +42,18 @@ import {
   renderSceneOrNodeFramePng,
   uploadToComfyUi,
 } from './bridges.js';
+import {
+  hydrateComfyRecipeForJob,
+  isPipelineGenNode,
+  resolvePipelineGenJobs,
+  sanitizeScopePart,
+  scanStagedTakes,
+  summarizeTake,
+  type ResolvedPipelineItemJob,
+  type StagedTakeRecord,
+} from './pipeline-gen.js';
 
-export interface StagedTakeRecord {
-  takeId: string;
-  runId: string;
-  scope: string;
-  workflowPath?: string;
-  workflowId: string;
-  modality: WorkflowModality;
-  provider: 'comfyui' | 'http-local' | 'agent-inbox';
-  flowPath?: string;
-  nodeId?: string;
-  sceneId?: string;
-  seed?: number;
-  params: Record<string, unknown>;
-  file: string;
-  ext: string;
-  bytes: number;
-  sha256: string;
-  width?: number;
-  height?: number;
-  durationSeconds?: number;
-  sampleRate?: number;
-  cues?: FlowCue[];
-  createdAt: string;
-}
+export { scanStagedTakes, type StagedTakeRecord };
 
 interface ActiveWorkflowRun {
   runId: string;
@@ -85,10 +72,6 @@ interface ActiveWorkflowRun {
 
 const activeRuns = new Map<string, ActiveWorkflowRun>();
 
-function sanitizeScopePart(raw: string | undefined): string {
-  return (raw ?? 'general').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'general';
-}
-
 export const workflowRunSchema = z
   .object({
     workflowPath: z.string().min(1).max(300).optional(),
@@ -96,6 +79,8 @@ export const workflowRunSchema = z
     flowPath: z.string().min(1).max(300).optional(),
     sequenceId: z.string().min(1).max(200).optional(),
     nodeId: flowNodeIdSchema.optional(),
+    itemId: flowNodeIdSchema.optional(),
+    allUnbaked: z.boolean().default(false),
     sceneId: z.string().min(1).max(200).optional(),
     inboxRequestId: z.string().min(1).max(200).optional(),
     params: z.record(workflowInputValueSchema).default({}),
@@ -135,14 +120,93 @@ function resolveFlowContextForRun(
   }
 }
 
-export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
+export type WorkflowRunResult = {
+  runId: string;
+  status: 'completed' | 'queued-inbox';
+  provider: 'comfyui' | 'http-local' | 'agent-inbox';
+  modality: WorkflowModality;
+  itemId?: string;
+  inboxRequestId?: string;
+  inboxRequestIds?: string[];
+  skippedBakedCount?: number;
+  takes: Array<ReturnType<typeof summarizeTake>>;
+};
+
+export async function workflowRun(
+  host: RenderPreviewHost,
+  raw: unknown,
+): Promise<WorkflowRunResult> {
   const req = workflowRunSchema.parse(raw ?? {});
   const snapshot = host.snapshot;
   const flowCtx = resolveFlowContextForRun(snapshot, req.flowPath, req.sequenceId, req.nodeId);
 
+  let pipeJob: ResolvedPipelineItemJob | undefined;
+  if (flowCtx?.entry && isPipelineGenNode(flowCtx.entry.node)) {
+    const jobs = resolvePipelineGenJobs(
+      snapshot,
+      flowCtx.bundle,
+      flowCtx.compiled,
+      flowCtx.entry.node,
+      {
+        itemId: req.itemId,
+        allUnbaked: req.allUnbaked,
+        explicitWorkflowPath: req.workflowPath,
+        explicitWorkflow: req.workflow,
+        explicitParams: req.params,
+        explicitSeed: req.seed,
+      },
+    );
+    if (jobs.length === 0) {
+      const mod: WorkflowModality =
+        flowCtx.entry.node.type === 'gen-video'
+          ? 'video'
+          : flowCtx.entry.node.type === 'gen-tts'
+            ? 'tts'
+            : 'image';
+      const prov: 'comfyui' | 'http-local' | 'agent-inbox' =
+        flowCtx.entry.node.engine.backend === 'agent-inbox'
+          ? 'agent-inbox'
+          : flowCtx.entry.node.engine.backend === 'http-local'
+            ? 'http-local'
+            : 'comfyui';
+      return {
+        runId: randomUUID(),
+        status: 'completed' as const,
+        provider: prov,
+        modality: mod,
+        skippedBakedCount: flowCtx.compiled.bakeReports?.[flowCtx.entry.node.id]?.bakedCount ?? 0,
+        takes: [],
+      };
+    }
+    if (jobs.length > 1) {
+      const batchTakes: Array<ReturnType<typeof summarizeTake>> = [];
+      const inboxRequestIds: string[] = [];
+      let lastRes: WorkflowRunResult | undefined;
+      for (const j of jobs) {
+        lastRes = await workflowRun(host, {
+          ...req,
+          allUnbaked: false,
+          itemId: j.itemId,
+          ...(j.seed !== undefined ? { seed: j.seed } : {}),
+        });
+        batchTakes.push(...lastRes.takes);
+        if (lastRes.inboxRequestId) inboxRequestIds.push(lastRes.inboxRequestId);
+      }
+      return {
+        runId: lastRes?.runId ?? randomUUID(),
+        status: inboxRequestIds.length > 0 && batchTakes.length === 0 ? 'queued-inbox' : 'completed',
+        provider: jobs[0].provider,
+        modality: jobs[0].modality,
+        ...(inboxRequestIds[0] ? { inboxRequestId: inboxRequestIds[0], inboxRequestIds } : {}),
+        takes: batchTakes,
+      };
+    }
+    pipeJob = jobs[0];
+  }
+
   // Auto-resolve workflowPath from capsule if omitted
-  let workflowPath = req.workflowPath;
-  if (!workflowPath && !req.workflow && flowCtx?.entry) {
+  let workflowPath = pipeJob ? pipeJob.workflowPath : req.workflowPath;
+  if (!pipeJob && !workflowPath && !req.workflow && flowCtx?.entry) {
     const n = flowCtx.entry.node;
     if ((n.type === 'shot' || n.type === 'broll-overlay') && n.visual.kind === 'workflow') {
       workflowPath = n.visual.workflow;
@@ -152,7 +216,9 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
   }
 
   let wf: GenerativeWorkflow;
-  if (req.workflow) {
+  if (pipeJob) {
+    wf = pipeJob.workflow;
+  } else if (req.workflow) {
     wf = req.workflow;
   } else if (workflowPath) {
     const text = snapshot.files[workflowPath];
@@ -171,9 +237,22 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
     );
   }
 
-  // Merge capsule-level visual.params with explicit req.params
+  // Merge capsule-level visual.params or pipeline job params with explicit req.params
   const mergedParams: Record<string, WorkflowInputValue> = {};
-  if (flowCtx?.entry) {
+  if (pipeJob) {
+    Object.assign(mergedParams, pipeJob.params);
+    if (pipeJob.ttsPreset && mergedParams.preset === undefined) mergedParams.preset = pipeJob.ttsPreset;
+    if (pipeJob.voicePreset && mergedParams.voice === undefined) mergedParams.voice = pipeJob.voicePreset;
+    if (mergedParams.speed === undefined) mergedParams.speed = pipeJob.speed;
+    if (pipeJob.modality === 'tts' && mergedParams.text === undefined) {
+      mergedParams.text = pipeJob.voiceText;
+    } else if (pipeJob.modality !== 'tts' && mergedParams.prompt === undefined) {
+      mergedParams.prompt = pipeJob.composedPrompt;
+    }
+    if (pipeJob.negativePrompt && mergedParams.negativePrompt === undefined) {
+      mergedParams.negativePrompt = pipeJob.negativePrompt;
+    }
+  } else if (flowCtx?.entry) {
     const n = flowCtx.entry.node;
     if ((n.type === 'shot' || n.type === 'broll-overlay') && n.visual.kind === 'workflow') {
       for (const [k, v] of Object.entries(n.visual.params ?? {})) {
@@ -189,6 +268,9 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
     }
   }
   Object.assign(mergedParams, req.params);
+
+  const effectiveItemId = pipeJob?.itemId ?? req.itemId;
+  const effectiveBaseSeed = req.seed ?? pipeJob?.seed;
 
   const cfg = await readLocalProvidersConfig(host.root);
   const runId = randomUUID();
@@ -214,10 +296,14 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
     const projectFps = Math.round((fpsNum / fpsDen) * 1000) / 1000;
 
     // Resolve capsule text & shot duration for bridge nodes
-    let scriptText = '';
-    let shotDurationSeconds = 3;
-    let shotFrames = Math.round(3 * projectFps);
-    if (flowCtx?.entry) {
+    let scriptText = pipeJob
+      ? pipeJob.modality === 'tts'
+        ? pipeJob.voiceText
+        : pipeJob.composedPrompt
+      : '';
+    let shotDurationSeconds = pipeJob?.durationSeconds ?? 3;
+    let shotFrames = Math.round(shotDurationSeconds * projectFps);
+    if (!pipeJob && flowCtx?.entry) {
       const n = flowCtx.entry.node;
       if (n.type === 'shot') {
         scriptText = n.voice?.kind === 'tts' ? n.voice.text : (n.intent ?? '');
@@ -230,7 +316,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
         shotFrames = placement.durationFrames;
       }
     }
-    const shotAlignedFrames4n1 = alignLatentFrames4n1(shotFrames);
+    const shotAlignedFrames4n1 = pipeJob?.frames4n1 ?? alignLatentFrames4n1(shotFrames);
 
     // ── Provider A: `agent-inbox` (External Agent Handoff, Zero Cloud Keys) ──
     if (wf.provider === 'agent-inbox') {
@@ -243,7 +329,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
             : scriptText || wf.name;
 
       let snapshotPng: Buffer | undefined;
-      if (Object.values(wf.nodes).some((n) => n.classType === 'vmotion.CanvasFrame')) {
+      if (!pipeJob && Object.values(wf.nodes).some((n) => n.classType === 'vmotion.CanvasFrame')) {
         snapshotPng = await renderSceneOrNodeFramePng(host, {
           flowPath: flowCtx?.flowPath,
           nodeId: req.nodeId,
@@ -254,7 +340,11 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
 
       const inboxStore = new InboxStore(host.root);
       const entryPlacement = flowCtx?.entry
-        ? flowCtx.compiled.placements.find((p) => p.nodeId === flowCtx.entry!.node.id)
+        ? flowCtx.compiled.placements.find(
+            (p) =>
+              (p.sourceNodeId ?? p.nodeId) === flowCtx.entry!.node.id &&
+              (!effectiveItemId || p.itemId === effectiveItemId),
+          )
         : undefined;
       const inboxCtx: InboxContext = {
         workspace: flowCtx ? 'flow' : 'canvas',
@@ -277,8 +367,14 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
                 flowPath: flowCtx.flowPath,
                 nodeId: flowCtx.entry.node.id,
                 nodeFile: flowCtx.entry.file,
-                role: flowCtx.entry.role === 'overlay' ? 'overlay' : 'spine',
+                role:
+                  flowCtx.entry.role === 'overlay'
+                    ? 'overlay'
+                    : flowCtx.entry.role === 'graph'
+                      ? 'graph'
+                      : 'spine',
                 nodeType: flowCtx.entry.node.type,
+                ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
                 ...(flowCtx.entry.node.name ? { label: flowCtx.entry.node.name } : {}),
                 localSeconds: 0,
                 startFrame: entryPlacement?.startFrame ?? 0,
@@ -290,12 +386,19 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
           : {}),
       };
 
+      const refAssetPaths = [pipeJob?.refAssetId, pipeJob?.styleRefAssetId, pipeJob?.voiceRefAssetId]
+        .filter(Boolean)
+        .map((aid) => snapshot.project.assets.find((a) => a.id === aid)?.path)
+        .filter((p): p is string => Boolean(p));
+
       const ticketText = [
-        `[生成工作流委托 · ${wf.modality.toUpperCase()}] ${wf.name}`,
+        `[生成工作流委托 · ${wf.modality.toUpperCase()}] ${wf.name}${effectiveItemId ? ` (${effectiveItemId})` : ''}`,
         `提示词/台词: ${promptVal}`,
-        `目标画幅: ${snapshot.project.width}x${snapshot.project.height} @ ${projectFps}fps` +
+        ...(pipeJob?.negativePrompt ? [`反向提示词: ${pipeJob.negativePrompt}`] : []),
+        ...(refAssetPaths.length ? [`参考素材路径: ${refAssetPaths.join(', ')}`] : []),
+        `目标画幅: ${pipeJob?.width ?? snapshot.project.width}x${pipeJob?.height ?? snapshot.project.height} @ ${projectFps}fps` +
           (wf.modality === 'video' ? ` (建议 4n+1 帧数: ${shotAlignedFrames4n1})` : ''),
-        `完成后请将生成产物写入 .vmotion/gen-takes/${scope}/ 并调用 workflow_accept 原子烘焙回工程。`,
+        `完成后请将生成产物写入 .vmotion/gen-takes/${scope}/ 并调用 workflow_accept${effectiveItemId ? ` (nodeId="${req.nodeId}", itemId="${effectiveItemId}")` : ''} 原子烘焙回工程。`,
       ].join('\n');
 
       const created = await inboxStore.create(inboxCtx, ticketText, snapshotPng);
@@ -305,6 +408,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
         status: 'queued-inbox' as const,
         provider: 'agent-inbox' as const,
         modality: wf.modality,
+        ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
         inboxRequestId: created.id,
         takes: [],
       };
@@ -364,9 +468,10 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
       // Optional voice clone reference audio asset
       let refAudioBase64: string | undefined;
       const refAssetId =
-        flowCtx?.entry?.node.type === 'shot' && flowCtx.entry.node.voice?.kind === 'tts'
+        pipeJob?.voiceRefAssetId ??
+        (flowCtx?.entry?.node.type === 'shot' && flowCtx.entry.node.voice?.kind === 'tts'
           ? flowCtx.entry.node.voice.voiceRefAssetId
-          : undefined;
+          : undefined);
       if (refAssetId) {
         const refAsset = snapshot.project.assets.find((a) => a.id === refAssetId);
         if (refAsset) {
@@ -379,7 +484,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
 
       const stagedTakes: StagedTakeRecord[] = [];
       for (let tIdx = 0; tIdx < req.takes; tIdx++) {
-        const takeSeed = req.seed !== undefined ? req.seed + tIdx : undefined;
+        const takeSeed = effectiveBaseSeed !== undefined ? effectiveBaseSeed + tIdx : undefined;
         const timeoutSignal = AbortSignal.timeout(presetCfg?.timeoutMs ?? 120_000);
         const combinedSignal = AbortSignal.any([abort.signal, timeoutSignal]);
 
@@ -500,6 +605,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
           provider: 'http-local',
           ...(flowCtx?.flowPath ? { flowPath: flowCtx.flowPath } : {}),
           ...(req.nodeId ? { nodeId: req.nodeId } : {}),
+          ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
           ...(req.sceneId ? { sceneId: req.sceneId } : {}),
           ...(takeSeed !== undefined ? { seed: takeSeed } : {}),
           params: { ...mergedParams, preset, voice, speed, text: ttsText },
@@ -523,6 +629,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
         status: 'completed' as const,
         provider: 'http-local' as const,
         modality: wf.modality,
+        ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
         takes: stagedTakes.map(summarizeTake),
       };
     }
@@ -531,6 +638,10 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
     const baseUrl = cfg.comfyui.baseUrl.replace(/\/$/, '');
     const timeoutSignal = AbortSignal.timeout(cfg.comfyui.timeoutMs);
     const combinedSignal = AbortSignal.any([abort.signal, timeoutSignal]);
+
+    if (pipeJob) {
+      wf = await hydrateComfyRecipeForJob(host.root, snapshot, baseUrl, pipeJob, combinedSignal);
+    }
 
     // Upload any required Vmotion runtime bridge media once before running takes
     const uploadedFiles: NonNullable<BridgeRuntimeValues['uploadedFiles']> = {};
@@ -676,8 +787,8 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
 
     for (let tIdx = 0; tIdx < req.takes; tIdx++) {
       const seedOverride =
-        req.seed !== undefined
-          ? req.seed + tIdx
+        effectiveBaseSeed !== undefined
+          ? effectiveBaseSeed + tIdx
           : tIdx > 0
             ? Math.floor(Math.random() * 2_000_000_000)
             : undefined;
@@ -687,8 +798,8 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
         seedOverride,
         bridge: {
           uploadedFiles,
-          projectWidth: snapshot.project.width,
-          projectHeight: snapshot.project.height,
+          projectWidth: pipeJob?.width ?? snapshot.project.width,
+          projectHeight: pipeJob?.height ?? snapshot.project.height,
           projectFps,
           shotAlignedFrames4n1,
           shotDurationSeconds,
@@ -888,6 +999,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
           provider: 'comfyui',
           ...(flowCtx?.flowPath ? { flowPath: flowCtx.flowPath } : {}),
           ...(req.nodeId ? { nodeId: req.nodeId } : {}),
+          ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
           ...(req.sceneId ? { sceneId: req.sceneId } : {}),
           ...(compiledPrompt.effectiveSeed !== undefined
             ? { seed: compiledPrompt.effectiveSeed }
@@ -918,6 +1030,7 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
       status: 'completed' as const,
       provider: 'comfyui' as const,
       modality: wf.modality,
+      ...(effectiveItemId ? { itemId: effectiveItemId } : {}),
       takes: stagedTakes.map(summarizeTake),
     };
   } catch (err) {
@@ -932,27 +1045,6 @@ export async function workflowRun(host: RenderPreviewHost, raw: unknown) {
   }
 }
 
-function summarizeTake(t: StagedTakeRecord) {
-  return {
-    takeId: t.takeId,
-    scope: t.scope,
-    modality: t.modality,
-    provider: t.provider,
-    ...(t.workflowPath ? { workflowPath: t.workflowPath } : {}),
-    ...(t.nodeId ? { nodeId: t.nodeId } : {}),
-    ...(t.sceneId ? { sceneId: t.sceneId } : {}),
-    ...(t.seed !== undefined ? { seed: t.seed } : {}),
-    file: t.file,
-    ext: t.ext,
-    bytes: t.bytes,
-    sha256: t.sha256.slice(0, 16),
-    ...(t.width ? { width: t.width, height: t.height } : {}),
-    ...(t.durationSeconds !== undefined ? { durationSeconds: t.durationSeconds } : {}),
-    ...(t.cues ? { cuesCount: t.cues.length } : {}),
-    createdAt: t.createdAt,
-  };
-}
-
 export const workflowTakesSchema = z
   .object({
     action: z.enum(['list', 'inspect', 'cancel']).default('list'),
@@ -962,38 +1054,6 @@ export const workflowTakesSchema = z
     limit: z.number().int().min(1).max(100).default(24),
   })
   .strict();
-
-export async function scanStagedTakes(root: string, filterScope?: string): Promise<StagedTakeRecord[]> {
-  const baseDir = safePath(root, GEN_TAKES_REL_DIR);
-  const found: StagedTakeRecord[] = [];
-  let scopes: string[] = [];
-  try {
-    scopes = await readdir(baseDir);
-  } catch {
-    return [];
-  }
-
-  for (const sc of scopes) {
-    if (filterScope && sc !== sanitizeScopePart(filterScope)) continue;
-    const scDir = path.join(baseDir, sc);
-    let takeDirs: string[] = [];
-    try {
-      takeDirs = await readdir(scDir);
-    } catch {
-      continue;
-    }
-    for (const td of takeDirs) {
-      try {
-        const raw = JSON.parse(
-          await readFile(path.join(scDir, td, 'take.json'), 'utf8'),
-        ) as StagedTakeRecord;
-        if (raw && typeof raw.takeId === 'string') found.push(raw);
-      } catch {}
-    }
-  }
-  found.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return found;
-}
 
 export async function workflowTakes(root: string, raw: unknown) {
   const req = workflowTakesSchema.parse(raw ?? {});

@@ -2,7 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { VmotionError, type Operation, type Snapshot } from '../../core/model.js';
 import type { FileEdit } from '../../core/file-edits.js';
-import { flowNodeIdSchema, flowNodeSchema } from '../../core/flow-schema.js';
+import {
+  flowNodeIdSchema,
+  flowNodeSchema,
+  pipelineSlotMapSchema,
+} from '../../core/flow-schema.js';
 import { isVirtualFlowSceneFile, resolveFlowBundle } from '../../core/flow-compiler.js';
 import { writeNodeToBundleFiles } from '../../core/flow-edit.js';
 import {
@@ -23,12 +27,15 @@ import {
   autoLayoutWorkflowNodes,
   extractComfyWorkflowFromPng,
   importAnyWorkflowJson,
+  inferRecipeSlotMap,
+  inspectRecipeDependencies,
 } from '../../core/workflow-convert.js';
 import { applyOperations } from '../operations.js';
 import { hash, json, safePath, validateSnapshot } from '../project.js';
 import { builtinCandidate } from '../agent-plans.js';
 import { loadObjectInfoCatalog } from './providers.js';
 import { buildStarterWorkflow } from './templates.js';
+import { isPipelineGenNode } from './pipeline-gen.js';
 
 export const workflowInspectSchema = z
   .object({
@@ -125,9 +132,20 @@ export function workflowInspect(snapshot: Snapshot, raw: unknown) {
     bridgeNodes,
     edges,
     nodes: wf.nodes,
+    inferredSlotMap: inferRecipeSlotMap(wf),
+    dependencies: inspectRecipeDependencies(wf),
     ...(req.detail ? { portSignatures: wf.portSignatures } : {}),
   };
 }
+
+const optionalPipelineBindSchema = z
+  .object({
+    flowPath: z.string().min(1).max(300),
+    nodeId: flowNodeIdSchema,
+    slotMap: pipelineSlotMapSchema.optional(),
+  })
+  .strict()
+  .optional();
 
 const workflowPlanActionOptions = [
   z
@@ -146,6 +164,7 @@ const workflowPlanActionOptions = [
         ])
         .default('comfy-txt2img'),
       modality: workflowModalitySchema.optional(),
+      bindToNode: optionalPipelineBindSchema,
     })
     .strict(),
   z
@@ -155,6 +174,7 @@ const workflowPlanActionOptions = [
       name: z.string().min(1).max(240).optional(),
       modality: workflowModalitySchema.optional(),
       workflowJson: z.record(z.unknown()),
+      bindToNode: optionalPipelineBindSchema,
     })
     .strict(),
   z
@@ -165,6 +185,7 @@ const workflowPlanActionOptions = [
       modality: workflowModalitySchema.optional(),
       pngPath: z.string().min(1).max(300).optional(),
       pngBase64: z.string().min(16).max(30_000_000).optional(),
+      bindToNode: optionalPipelineBindSchema,
     })
     .strict(),
   z
@@ -234,6 +255,9 @@ const workflowPlanActionOptions = [
       flowPath: z.string().min(1).max(300),
       nodeId: flowNodeIdSchema,
       slot: z.enum(['visual', 'voice']).default('visual'),
+      backend: z.enum(['comfyui-recipe', 'http-local', 'agent-inbox']).optional(),
+      slotMap: pipelineSlotMapSchema.optional(),
+      preset: z.string().max(120).optional(),
       params: z.record(z.unknown()).optional(),
       fitPolicy: z.enum(['trim', 'fit-speed', 'extend-shot', 'freeze-frame']).optional(),
     })
@@ -280,6 +304,123 @@ function resolveExistingWorkflow(
   };
 }
 
+function appendFlowNodeBindEdits(
+  snapshot: Snapshot,
+  edits: FileEdit[],
+  wfPath: string,
+  wfDoc: GenerativeWorkflow,
+  opts: {
+    flowPath: string;
+    nodeId: string;
+    slot?: 'visual' | 'voice';
+    backend?: 'comfyui-recipe' | 'http-local' | 'agent-inbox';
+    slotMap?: z.infer<typeof pipelineSlotMapSchema>;
+    preset?: string;
+    params?: Record<string, unknown>;
+    fitPolicy?: 'trim' | 'fit-speed' | 'extend-shot' | 'freeze-frame';
+  },
+) {
+  const baseScenes = snapshot.scenes.filter(
+    (_, i) => !isVirtualFlowSceneFile(snapshot.project.scenes[i]),
+  );
+  const bundle = resolveFlowBundle(
+    snapshot.files,
+    opts.flowPath,
+    snapshot.project,
+    baseScenes,
+  );
+  const entry = bundle.entries.get(opts.nodeId);
+  if (!entry) {
+    throw new VmotionError(
+      'FLOW_MISSING_NODE',
+      `Flow node "${opts.nodeId}" not found in "${opts.flowPath}"`,
+    );
+  }
+  const updatedNode = structuredClone(entry.rawNode);
+  if (isPipelineGenNode(updatedNode)) {
+    const cleanParams: Record<string, string | number | boolean> = { ...updatedNode.engine.params };
+    for (const [k, v] of Object.entries(opts.params ?? {})) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        cleanParams[k] = v;
+      }
+    }
+    const inferredBackend: 'comfyui-recipe' | 'http-local' | 'agent-inbox' =
+      opts.backend ??
+      (wfDoc.provider === 'http-local'
+        ? 'http-local'
+        : wfDoc.provider === 'agent-inbox'
+          ? 'agent-inbox'
+          : 'comfyui-recipe');
+    updatedNode.engine = {
+      ...updatedNode.engine,
+      backend: inferredBackend,
+      workflow: wfPath,
+      slotMap: opts.slotMap ?? inferRecipeSlotMap(wfDoc),
+      ...(opts.preset !== undefined ? { preset: opts.preset } : {}),
+      params: cleanParams,
+    };
+    if (opts.fitPolicy && updatedNode.type === 'gen-video') {
+      updatedNode.fitPolicy = opts.fitPolicy === 'freeze-frame' ? 'trim' : opts.fitPolicy;
+    }
+  } else if (opts.slot === 'voice') {
+    if (updatedNode.type !== 'shot') {
+      throw new VmotionError(
+        'FLOW_NODE_KIND',
+        `Only "shot" or "gen-tts" nodes support voice workflow binding (got "${updatedNode.type}")`,
+      );
+    }
+    const existingText =
+      updatedNode.voice?.kind === 'tts'
+        ? updatedNode.voice.text
+        : (updatedNode.intent ?? '请填写台词');
+    updatedNode.voice = {
+      kind: 'tts',
+      text: existingText,
+      provider:
+        wfDoc.provider === 'comfyui'
+          ? 'comfyui'
+          : wfDoc.provider === 'agent-inbox'
+            ? 'agent-inbox'
+            : 'http-local',
+      workflow: wfPath,
+      speed: updatedNode.voice?.kind === 'tts' ? updatedNode.voice.speed : 1,
+      volume: updatedNode.voice?.kind === 'tts' ? updatedNode.voice.volume : 1,
+    };
+  } else {
+    if (updatedNode.type !== 'shot' && updatedNode.type !== 'broll-overlay') {
+      throw new VmotionError(
+        'FLOW_NODE_KIND',
+        `Only "shot", "broll-overlay", or "gen-*" nodes support workflow binding`,
+      );
+    }
+    updatedNode.visual = {
+      kind: 'workflow',
+      workflow: wfPath,
+      modality: wfDoc.modality === 'video' ? 'video' : 'image',
+      params: opts.params ?? {},
+      fitPolicy: opts.fitPolicy === 'freeze-frame' ? 'trim' : (opts.fitPolicy ?? 'trim'),
+      fallbackColor: '#1a2234',
+    };
+  }
+  const validatedNode = flowNodeSchema.parse(updatedNode);
+  const { files: nextFiles } = writeNodeToBundleFiles(
+    snapshot.files,
+    bundle.flowPath,
+    validatedNode,
+  );
+  for (const [f, content] of Object.entries(nextFiles)) {
+    if (snapshot.files[f] !== content) {
+      const orig = snapshot.files[f];
+      edits.push({
+        type: 'replace',
+        path: f,
+        expectedHash: orig === undefined ? null : hash(orig),
+        content,
+      });
+    }
+  }
+}
+
 export async function workflowPlan(root: string, snapshot: Snapshot, raw: unknown) {
   const req = workflowPlanSchema.parse(raw ?? {});
   const { action } = req;
@@ -310,6 +451,9 @@ export async function workflowPlan(root: string, snapshot: Snapshot, raw: unknow
       expectedHash: existing === undefined ? null : hash(existing),
       content: json(resultDoc),
     });
+    if (action.bindToNode) {
+      appendFlowNodeBindEdits(snapshot, edits, targetPath, resultDoc, action.bindToNode);
+    }
   } else if (action.op === 'importJson') {
     resultDoc = importAnyWorkflowJson(action.workflowJson, {
       id: action.id,
@@ -325,6 +469,9 @@ export async function workflowPlan(root: string, snapshot: Snapshot, raw: unknow
       expectedHash: existing === undefined ? null : hash(existing),
       content: json(resultDoc),
     });
+    if (action.bindToNode) {
+      appendFlowNodeBindEdits(snapshot, edits, targetPath, resultDoc, action.bindToNode);
+    }
   } else if (action.op === 'importPng') {
     let bytes: Uint8Array;
     if (action.pngBase64) {
@@ -351,81 +498,22 @@ export async function workflowPlan(root: string, snapshot: Snapshot, raw: unknow
       expectedHash: existing === undefined ? null : hash(existing),
       content: json(resultDoc),
     });
+    if (action.bindToNode) {
+      appendFlowNodeBindEdits(snapshot, edits, targetPath, resultDoc, action.bindToNode);
+    }
   } else if (action.op === 'bindToFlowNode') {
     const wfCheck = resolveExistingWorkflow(snapshot, targetPath);
     resultDoc = wfCheck.doc;
-    const baseScenes = snapshot.scenes.filter(
-      (_, i) => !isVirtualFlowSceneFile(snapshot.project.scenes[i]),
-    );
-    const bundle = resolveFlowBundle(
-      snapshot.files,
-      action.flowPath,
-      snapshot.project,
-      baseScenes,
-    );
-    const entry = bundle.entries.get(action.nodeId);
-    if (!entry) {
-      throw new VmotionError(
-        'FLOW_MISSING_NODE',
-        `Flow node "${action.nodeId}" not found in "${action.flowPath}"`,
-      );
-    }
-    const updatedNode = structuredClone(entry.rawNode);
-    if (action.slot === 'voice') {
-      if (updatedNode.type !== 'shot') {
-        throw new VmotionError(
-          'FLOW_NODE_KIND',
-          `Only "shot" nodes support voice workflow binding (got "${updatedNode.type}")`,
-        );
-      }
-      const existingText =
-        updatedNode.voice?.kind === 'tts' ? updatedNode.voice.text : (updatedNode.intent ?? '请填写台词');
-      updatedNode.voice = {
-        kind: 'tts',
-        text: existingText,
-        provider:
-          wfCheck.doc.provider === 'comfyui'
-            ? 'comfyui'
-            : wfCheck.doc.provider === 'agent-inbox'
-              ? 'agent-inbox'
-              : 'http-local',
-        workflow: wfCheck.path,
-        speed: updatedNode.voice?.kind === 'tts' ? updatedNode.voice.speed : 1,
-        volume: updatedNode.voice?.kind === 'tts' ? updatedNode.voice.volume : 1,
-      };
-    } else {
-      if (updatedNode.type !== 'shot' && updatedNode.type !== 'broll-overlay') {
-        throw new VmotionError(
-          'FLOW_NODE_KIND',
-          `Only "shot" or "broll-overlay" nodes support visual workflow binding`,
-        );
-      }
-      updatedNode.visual = {
-        kind: 'workflow',
-        workflow: wfCheck.path,
-        modality: wfCheck.doc.modality === 'video' ? 'video' : 'image',
-        params: action.params ?? {},
-        fitPolicy: action.fitPolicy === 'freeze-frame' ? 'trim' : (action.fitPolicy ?? 'trim'),
-        fallbackColor: '#1a2234',
-      };
-    }
-    const validatedNode = flowNodeSchema.parse(updatedNode);
-    const { files: nextFiles } = writeNodeToBundleFiles(
-      snapshot.files,
-      bundle.flowPath,
-      validatedNode,
-    );
-    for (const [f, content] of Object.entries(nextFiles)) {
-      if (snapshot.files[f] !== content) {
-        const orig = snapshot.files[f];
-        edits.push({
-          type: 'replace',
-          path: f,
-          expectedHash: orig === undefined ? null : hash(orig),
-          content,
-        });
-      }
-    }
+    appendFlowNodeBindEdits(snapshot, edits, wfCheck.path, wfCheck.doc, {
+      flowPath: action.flowPath,
+      nodeId: action.nodeId,
+      slot: action.slot,
+      backend: action.backend,
+      slotMap: action.slotMap,
+      preset: action.preset,
+      params: action.params,
+      fitPolicy: action.fitPolicy,
+    });
   } else {
     const cur = resolveExistingWorkflow(snapshot, targetPath);
     targetPath = cur.path;

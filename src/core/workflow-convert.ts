@@ -985,3 +985,16 @@ export function compileWorkflowToComfyApi(
     ...(effectiveSeed !== undefined ? { effectiveSeed } : {}),
   };
 }
+
+export {
+  inferRecipeSlotMap,
+  inspectRecipeDependencies,
+  applyRecipeSlotValues,
+  remapRecipeModels,
+} from './recipe-slots.js';
+export type {
+  RecipeModelDependency,
+  RecipeCandidateInputSlot,
+  RecipeDependencyReport,
+  RecipeSlotRuntimeValues,
+} from './recipe-slots.js';

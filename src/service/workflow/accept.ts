@@ -18,6 +18,7 @@ import {
   flowNodeSchema,
 } from '../../core/flow-schema.js';
 import {
+  compileFlow,
   isVirtualFlowSceneFile,
   resolveFlowBundle,
   visualExpectationHash,
@@ -36,7 +37,9 @@ import {
   parseMp4DurationSeconds,
   parsePngDimensions,
   parseWavDurationSeconds,
+  synthesizeProportionalCues,
 } from './media-parsers.js';
+import { isPipelineGenNode } from './pipeline-gen.js';
 import { scanStagedTakes, type StagedTakeRecord } from './execute.js';
 
 export const workflowAcceptSchema = z
@@ -48,6 +51,7 @@ export const workflowAcceptSchema = z
     flowPath: z.string().min(1).max(300).optional(),
     sequenceId: z.string().min(1).max(200).optional(),
     nodeId: flowNodeIdSchema.optional(),
+    itemId: flowNodeIdSchema.optional(),
     slot: z.enum(['visual', 'voice']).optional(),
     fitPolicy: z.enum(['trim', 'fit-speed', 'extend-shot', 'freeze-frame']).optional(),
     durationSeconds: z.number().finite().positive().optional(),
@@ -181,6 +185,8 @@ export async function workflowAccept(root: string, snapshot: Snapshot, raw: unkn
   }
 
   const targetSceneId = req.sceneId ?? (!targetNodeId ? take?.sceneId : undefined);
+  const requestedItemId = req.itemId ?? take?.itemId;
+  let acceptedItemId: string | undefined;
   let targetSummary = '';
 
   if (targetFlowPath && targetNodeId) {
@@ -196,10 +202,113 @@ export async function workflowAccept(root: string, snapshot: Snapshot, raw: unkn
       );
     }
 
-    const slot = req.slot ?? (modality === 'tts' ? 'voice' : 'visual');
     const updatedNode = structuredClone(entry.rawNode);
 
-    if (slot === 'voice') {
+    if (isPipelineGenNode(updatedNode)) {
+      if (updatedNode.type === 'gen-tts' && modality !== 'tts') {
+        throw new VmotionError(
+          'FLOW_NODE_KIND',
+          `Cannot bake "${modality}" media onto TTS node "${targetNodeId}"`,
+        );
+      }
+      if (updatedNode.type !== 'gen-tts' && modality === 'tts') {
+        throw new VmotionError(
+          'FLOW_NODE_KIND',
+          `Cannot bake TTS audio onto visual node "${targetNodeId}"`,
+        );
+      }
+
+      const nextProjectAssets =
+        existingAssetIdx >= 0
+          ? snapshot.project.assets.map((a, idx) => (idx === existingAssetIdx ? newAsset : a))
+          : [...snapshot.project.assets, newAsset];
+      const nextProject = { ...snapshot.project, assets: nextProjectAssets };
+
+      const preCompiled = compileFlow(bundle, {
+        project: nextProject,
+        scenes: baseScenes,
+        files: snapshot.files,
+      });
+      const preReport = preCompiled.bakeReports?.[targetNodeId];
+      const resolvedKey =
+        requestedItemId ??
+        preReport?.items.find((it) => !it.isBaked)?.itemId ??
+        preReport?.items[0]?.itemId ??
+        'default';
+      const targetReportItem = preReport?.items.find((it) => it.itemId === resolvedKey);
+
+      let cues = req.cues ?? take?.cues;
+      if (
+        updatedNode.type === 'gen-tts' &&
+        (!cues || cues.length === 0) &&
+        measuredDuration !== undefined &&
+        targetReportItem?.voiceText
+      ) {
+        cues = synthesizeProportionalCues(targetReportItem.voiceText, measuredDuration);
+      }
+
+      const effWidth = take?.width ?? pngInfo.width;
+      const effHeight = take?.height ?? pngInfo.height;
+      updatedNode.bakedItems = {
+        ...updatedNode.bakedItems,
+        [resolvedKey]: {
+          assetId,
+          ...(targetReportItem?.expectedHash ? { itemHash: targetReportItem.expectedHash } : {}),
+          ...(take?.seed !== undefined ? { seed: take.seed } : {}),
+          ...(effWidth && effHeight ? { width: effWidth, height: effHeight } : {}),
+          ...(measuredDuration !== undefined ? { durationSeconds: measuredDuration } : {}),
+          ...(cues?.length ? { cues } : {}),
+        },
+      };
+      if (take?.workflowPath && !updatedNode.engine.workflow) {
+        updatedNode.engine = { ...updatedNode.engine, workflow: take.workflowPath };
+      }
+
+      let parsedDraft = flowNodeSchema.parse(updatedNode);
+      let { files: nextFiles } = writeNodeToBundleFiles(
+        snapshot.files,
+        bundle.flowPath,
+        parsedDraft,
+      );
+
+      // Re-evaluate exact expectedHash after engine/workflow updates so itemHash matches 100%
+      const postBundle = resolveFlowBundle(nextFiles, targetFlowPath, nextProject, baseScenes);
+      const postCompiled = compileFlow(postBundle, {
+        project: nextProject,
+        scenes: baseScenes,
+        files: nextFiles,
+      });
+      const exactHash = postCompiled.bakeReports?.[targetNodeId]?.items.find(
+        (it) => it.itemId === resolvedKey,
+      )?.expectedHash;
+      if (
+        exactHash &&
+        isPipelineGenNode(parsedDraft) &&
+        parsedDraft.bakedItems[resolvedKey] &&
+        parsedDraft.bakedItems[resolvedKey].itemHash !== exactHash
+      ) {
+        parsedDraft.bakedItems[resolvedKey].itemHash = exactHash;
+        nextFiles = writeNodeToBundleFiles(snapshot.files, bundle.flowPath, parsedDraft).files;
+      }
+
+      const edits: FileEdit[] = [];
+      for (const [f, content] of Object.entries(nextFiles)) {
+        if (snapshot.files[f] !== content) {
+          const orig = snapshot.files[f];
+          edits.push({
+            type: 'replace',
+            path: f,
+            expectedHash: orig === undefined ? null : hash(orig),
+            content,
+          });
+        }
+      }
+      if (edits.length > 0) operations.push({ type: 'editFiles', edits });
+      acceptedItemId = resolvedKey;
+      targetSummary = `flow:${targetFlowPath}#${targetNodeId}[${resolvedKey}]`;
+    } else {
+      const slot = req.slot ?? (modality === 'tts' ? 'voice' : 'visual');
+      if (slot === 'voice') {
       if (updatedNode.type !== 'shot') {
         throw new VmotionError(
           'FLOW_NODE_KIND',
@@ -313,6 +422,7 @@ export async function workflowAccept(root: string, snapshot: Snapshot, raw: unkn
       }
       if (edits.length > 0) operations.push({ type: 'editFiles', edits });
       targetSummary = `flow:${targetFlowPath}#${targetNodeId}.visual`;
+      }
     }
   } else if (targetSceneId) {
     // Target 2: Traditional Scene or Still Artboard Layer
@@ -390,6 +500,7 @@ export async function workflowAccept(root: string, snapshot: Snapshot, raw: unkn
       modality,
       assetId,
       assetPath: destRel,
+      ...(acceptedItemId ? { itemId: acceptedItemId } : {}),
       ...(measuredDuration !== undefined ? { durationSeconds: measuredDuration } : {}),
       target: targetSummary,
     },
