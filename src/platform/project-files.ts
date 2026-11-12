@@ -2,7 +2,7 @@ import { copyFile, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { VmotionError } from '../core/model.js';
+import { VmotionError } from './errors.js';
 
 export const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 

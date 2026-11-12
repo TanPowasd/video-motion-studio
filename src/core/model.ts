@@ -666,16 +666,7 @@ export const operationSchema = z.discriminatedUnion('type', operationOptions) as
   >;
 };
 
-export class VmotionError extends Error {
-  constructor(
-    public code: string,
-    message: string,
-    public details: unknown = undefined,
-  ) {
-    super(message);
-    this.name = 'VmotionError';
-  }
-}
+export { VmotionError } from '../platform/errors.js';
 export interface NodeInput
   extends Omit<
       Partial<Node>,

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdir, readFile, stat, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Snapshot } from '../core/model.js';
+import type { Diagnostic, Snapshot } from '../core/model.js';
 import { VmotionError } from '../core/model.js';
 import { Renderer } from '../core/renderer.js';
 import type { RenderScheduleMode } from '../core/rendering/heterogeneous-scheduler.js';
@@ -13,7 +13,6 @@ import { frameSeconds } from '../core/time.js';
 import { renderAudio } from './audio.js';
 export { audioClips } from './audio.js';
 import { atomicWrite, hash, json, safePath } from '../platform/project-files.js';
-import { validateSnapshot } from '../service/project.js';
 import { ffmpegBinary, runProcess, fingerprint } from './ffmpeg.js';
 import type { VideoCodec, VideoQuality } from '../core/video-export-schema.js';
 import { encoderEvidence, resolveVideoEncoder, type EncoderResolution } from './video-encoder.js';
@@ -67,6 +66,7 @@ export class RenderManager {
   constructor(
     readonly root: string,
     private onChange: () => void = () => {},
+    private validate: (root: string, snapshot: Snapshot) => Promise<Diagnostic[]> = async () => [],
   ) {}
   start(snapshot: Snapshot, options: RenderOptions) {
     if (options.revision !== undefined && options.revision !== snapshot.revision)
@@ -138,7 +138,7 @@ export class RenderManager {
     });
     try {
       if (signal.aborted) throw new VmotionError('CANCELLED', 'Render cancelled');
-      const diagnostics = await validateSnapshot(this.root, snapshot);
+      const diagnostics = await this.validate(this.root, snapshot);
       if (diagnostics.some((d) => d.severity === 'error'))
         throw new VmotionError('VALIDATION_FAILED', 'Cannot render invalid project', diagnostics);
       await renderer.components.validate(snapshot);

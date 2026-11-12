@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ProjectService } from './service.js';
 import { Renderer } from '../core/renderer.js';
 import { RenderManager } from '../media/export.js';
-import { safePath, atomicWrite } from './project.js';
+import { safePath, atomicWrite, validateSnapshot } from './project.js';
 import {
   nodeSchema,
   VmotionError,
@@ -319,8 +319,10 @@ export class Application extends EventEmitter {
         ];
       }
     };
-    this.renders = new RenderManager(root, () =>
-      this.emit('render', Array.from(this.renders.jobs.values())),
+    this.renders = new RenderManager(
+      root,
+      () => this.emit('render', Array.from(this.renders.jobs.values())),
+      validateSnapshot,
     );
     this.service.on('change', () =>
       this.emit('change', { ...this.service.state(), changeLog: this.changeLog() }),

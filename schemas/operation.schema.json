@@ -5869,16 +5869,42 @@
                         "type": "object",
                         "properties": {
                           "added": {
-                            "$ref": "#/definitions/operation/anyOf/3/properties/patch/properties/structure/properties/added"
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/definitions/operation/anyOf/3/properties/patch/properties/structure/properties/added/items"
+                            },
+                            "maxItems": 4000,
+                            "default": []
                           },
                           "removed": {
-                            "$ref": "#/definitions/operation/anyOf/3/properties/patch/properties/structure/properties/removed"
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/definitions/operation/anyOf/2/properties/id"
+                            },
+                            "maxItems": 10000,
+                            "default": []
                           },
                           "parents": {
-                            "$ref": "#/definitions/operation/anyOf/3/properties/patch/properties/structure/properties/parents"
+                            "type": "object",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/definitions/operation/anyOf/2/properties/id"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "default": {}
                           },
                           "order": {
-                            "$ref": "#/definitions/operation/anyOf/3/properties/patch/properties/structure/properties/order"
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/definitions/operation/anyOf/2/properties/id"
+                            },
+                            "maxItems": 10000,
+                            "default": []
                           }
                         },
                         "additionalProperties": false

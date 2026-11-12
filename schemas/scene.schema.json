@@ -5565,16 +5565,42 @@
                       "type": "object",
                       "properties": {
                         "added": {
-                          "$ref": "#/definitions/scene/properties/nodes/items/properties/structure/properties/added"
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/definitions/scene/properties/nodes/items/properties/structure/properties/added/items"
+                          },
+                          "maxItems": 4000,
+                          "default": []
                         },
                         "removed": {
-                          "$ref": "#/definitions/scene/properties/nodes/items/properties/structure/properties/removed"
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/definitions/scene/properties/id"
+                          },
+                          "maxItems": 10000,
+                          "default": []
                         },
                         "parents": {
-                          "$ref": "#/definitions/scene/properties/nodes/items/properties/structure/properties/parents"
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/definitions/scene/properties/id"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "default": {}
                         },
                         "order": {
-                          "$ref": "#/definitions/scene/properties/nodes/items/properties/structure/properties/order"
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/definitions/scene/properties/id"
+                          },
+                          "maxItems": 10000,
+                          "default": []
                         }
                       },
                       "additionalProperties": false
