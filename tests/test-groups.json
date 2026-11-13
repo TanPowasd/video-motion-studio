@@ -62,7 +62,9 @@
       "tests/heterogeneous-render.test.ts",
       "tests/net-address.test.ts",
       "tests/remote-concurrency.test.ts",
-      "tests/installer.test.ts"
+      "tests/installer.test.ts",
+      "tests/blueprint-core.test.ts",
+      "tests/blueprint-ui.test.ts"
     ]
   },
   "integration": {
@@ -149,7 +151,8 @@
       "tests/glyphs.test.ts",
       "tests/agent-skill.test.ts",
       "tests/typecheck-cache.test.ts",
-      "tests/remote-coordination.test.ts"
+      "tests/remote-coordination.test.ts",
+      "tests/blueprint-film-and-pack.test.ts"
     ]
   },
   "acceptance": {
