@@ -2,7 +2,7 @@
  * Studio shell model: the six creative modes, per-project layout persistence, mode
  * shortcuts and responsive rules. Pure functions so they can be unit tested without a DOM.
  */
-export type StudioMode = 'edit' | 'motion' | 'effects' | 'music' | 'still' | 'type';
+export type StudioMode = 'edit' | 'blueprint' | 'motion' | 'effects' | 'music' | 'still' | 'type';
 export interface ModeInfo {
   id: StudioMode;
   name: string;
@@ -12,11 +12,12 @@ export interface ModeInfo {
 }
 export const MODES: ModeInfo[] = [
   { id: 'edit', name: '剪辑', icon: 'film', keys: 'Ctrl+1', hint: '素材库、代理与多轨时间线' },
-  { id: 'motion', name: '动效', icon: 'layers', keys: 'Ctrl+2', hint: '关键帧、曲线、动画层与动作模板' },
-  { id: 'effects', name: '特效', icon: 'sparkles', keys: 'Ctrl+3', hint: '效果堆栈、节点图、粒子、抠像与转场' },
-  { id: 'music', name: '音乐', icon: 'music', keys: 'Ctrl+4', hint: '编曲、通道架、钢琴卷帘、合成器与混音' },
-  { id: 'still', name: '图片', icon: 'image', keys: 'Ctrl+5', hint: '单帧画板、对齐吸附与图片导出' },
-  { id: 'type', name: '文字', icon: 'text', keys: 'Ctrl+6', hint: '排版、逐字动画、路径文字、字幕与字形库' },
+  { id: 'blueprint', name: '蓝图', icon: 'blueprint', keys: 'Ctrl+2', hint: 'UE 式全片与组件蓝图、连线编排与实例填参' },
+  { id: 'motion', name: '动效', icon: 'layers', keys: 'Ctrl+3', hint: '关键帧、曲线、动画层与动作模板' },
+  { id: 'effects', name: '特效', icon: 'sparkles', keys: 'Ctrl+4', hint: '效果堆栈、节点图、粒子、抠像与转场' },
+  { id: 'music', name: '音乐', icon: 'music', keys: 'Ctrl+5', hint: '编曲、通道架、钢琴卷帘、合成器与混音' },
+  { id: 'still', name: '图片', icon: 'image', keys: 'Ctrl+6', hint: '单帧画板、对齐吸附与图片导出' },
+  { id: 'type', name: '文字', icon: 'text', keys: 'Ctrl+7', hint: '排版、逐字动画、路径文字、字幕与字形库' },
 ];
 export const modeInfo = (mode: StudioMode) => MODES.find((m) => m.id === mode)!;
 
@@ -108,11 +109,12 @@ export function inferMode(
   hash: string,
   stillScene: boolean,
 ): StudioMode {
+  if (hash.startsWith('#/blueprint')) return 'blueprint';
   if (hash.startsWith('#/music')) return 'music';
   if (workspace === 'editing') return 'edit';
   if (workspace === 'animation') {
     if (stillScene) return 'still';
-    if (current === 'still' || current === 'edit' || current === 'music') return 'motion';
+    if (current === 'still' || current === 'edit' || current === 'music' || current === 'blueprint') return 'motion';
     return current;
   }
   return current;
@@ -126,10 +128,10 @@ export interface KeyLike {
   altKey: boolean;
   shiftKey: boolean;
 }
-/** Ctrl/Cmd+1…6 switches modes (replaces the old Ctrl+1…5 workspace keys). */
+/** Ctrl/Cmd+1…7 switches modes. */
 export function modeFromShortcut(e: KeyLike): StudioMode | undefined {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return undefined;
-  const digit = /^Digit([1-6])$/.exec(e.code ?? '')?.[1] ?? (/^[1-6]$/.test(e.key) ? e.key : '');
+  const digit = /^Digit([1-7])$/.exec(e.code ?? '')?.[1] ?? (/^[1-7]$/.test(e.key) ? e.key : '');
   return digit ? MODES[Number(digit) - 1].id : undefined;
 }
 

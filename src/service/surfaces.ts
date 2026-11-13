@@ -38,7 +38,7 @@ export const surfaceManifest = {
   studio: {
     path: '/',
     rpc: '/api/studio/rpc',
-    workspaces: ['animation', 'editing', 'music', 'drawing', 'code'],
+    workspaces: ['animation', 'blueprint', 'editing', 'music', 'drawing', 'code'],
   },
   agent: {
     interfacesOnly: true,

@@ -42,12 +42,13 @@ const entry = (over: Partial<ChangeEntry>): ChangeEntry => ({
 });
 
 describe('studio shell model', () => {
-  it('has six ordered modes with unique Ctrl+digit shortcuts', () => {
-    expect(MODES.map((m) => m.name)).toEqual(['剪辑', '动效', '特效', '音乐', '图片', '文字']);
-    expect(new Set(MODES.map((m) => m.keys)).size).toBe(6);
-    expect(modeFromShortcut({ key: '3', code: 'Digit3', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe('effects');
+  it('has seven ordered modes with unique Ctrl+digit shortcuts', () => {
+    expect(MODES.map((m) => m.name)).toEqual(['剪辑', '蓝图', '动效', '特效', '音乐', '图片', '文字']);
+    expect(new Set(MODES.map((m) => m.keys)).size).toBe(7);
+    expect(modeFromShortcut({ key: '2', code: 'Digit2', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe('blueprint');
+    expect(modeFromShortcut({ key: '4', code: 'Digit4', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe('effects');
     expect(modeFromShortcut({ key: '!', code: 'Digit1', ctrlKey: true, metaKey: false, altKey: false, shiftKey: true })).toBeUndefined();
-    expect(modeFromShortcut({ key: '7', code: 'Digit7', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBeUndefined();
+    expect(modeFromShortcut({ key: '8', code: 'Digit8', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBeUndefined();
     expect(modeFromShortcut({ key: '1', code: 'Digit1', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })).toBeUndefined();
     expect(workspaceForMode('edit')).toBe('editing');
     expect(workspaceForMode('music')).toBe('music');
@@ -69,10 +70,12 @@ describe('studio shell model', () => {
     expect(readLayout(store, 'bad')).toEqual(studioDefaults);
   });
   it('infers the truthful mode from route and workspace', () => {
+    expect(inferMode('motion', 'animation', '#/blueprint', false)).toBe('blueprint');
     expect(inferMode('motion', 'animation', '#/music/abc', false)).toBe('music');
     expect(inferMode('type', 'editing', '#/project', false)).toBe('edit');
     expect(inferMode('type', 'animation', '#/composition/a', false)).toBe('type');
     expect(inferMode('edit', 'animation', '#/composition/a', false)).toBe('motion');
+    expect(inferMode('blueprint', 'animation', '#/composition/a', false)).toBe('motion');
     expect(inferMode('motion', 'animation', '#/composition/a', true)).toBe('still');
     expect(inferMode('still', 'animation', '#/composition/a', false)).toBe('motion');
   });

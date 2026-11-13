@@ -89,6 +89,9 @@ const SoundEditor = lazy(() =>
   import('./SoundEditor.js').then((m) => ({ default: m.SoundEditor })),
 );
 const MusicWorkspace = lazy(() => import('./music/MusicWorkspace.js'));
+const BlueprintWorkspace = lazy(() =>
+  import('./blueprint/BlueprintWorkspace.js').then((m) => ({ default: m.BlueprintWorkspace })),
+);
 const GlyphPanel = lazy(() =>
   import('./glyphs/GlyphPanel.js').then((m) => ({ default: m.GlyphPanel })),
 );
@@ -393,9 +396,12 @@ export function Workbench() {
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  // Music is a full multi-panel app of its own: give it the width and turn the change
-  // feed / inspector column into the overlay drawer while in music mode.
-  const fit = mode === 'music' && workspace !== 'code' ? { ...responsive(viewportWidth), rightDrawer: true } : responsive(viewportWidth);
+  // Music & Blueprint are full multi-panel workspaces of their own: give them full width
+  // and turn the change feed / inspector column into the overlay drawer.
+  const fit =
+    (mode === 'music' || mode === 'blueprint') && workspace !== 'code'
+      ? { ...responsive(viewportWidth), rightDrawer: true }
+      : responsive(viewportWidth);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -453,15 +459,19 @@ export function Workbench() {
   }, [changeLog]);
   const head = snapshot?.revision ?? '';
   const musicHash = React.useRef('#/music');
+  const blueprintHash = React.useRef('#/blueprint');
   /** Keeps the mode pill truthful when a route or an existing action changes workspace. */
   useEffect(() => {
     if (!project) return;
     const sync = () => {
       const inferred = inferMode(mode, workspace, location.hash, stillMode);
       if (inferred !== mode) setStudio({ mode: inferred });
-      if (location.hash.startsWith('#/music')) {
+      if (location.hash.startsWith('#/blueprint')) {
+        blueprintHash.current = location.hash;
+        if (workspace === 'code') setWorkspace('animation');
+      } else if (location.hash.startsWith('#/music')) {
         musicHash.current = location.hash;
-        // Arriving at music (URL or Ctrl+4) from the code overlay must actually show music.
+        // Arriving at music (URL or Ctrl+5) from the code overlay must actually show music.
         if (workspace === 'code') setWorkspace('animation');
       }
     };
@@ -478,6 +488,10 @@ export function Workbench() {
     if (!location.hash.startsWith('#/music')) return;
     setHash(workspace === 'editing' ? '#/project' : compositionUrl(sceneId, focusPath, focusContextFrames));
   };
+  const leaveBlueprint = () => {
+    if (!location.hash.startsWith('#/blueprint')) return;
+    setHash(workspace === 'editing' ? '#/project' : compositionUrl(sceneId, focusPath, focusContextFrames));
+  };
   const motionScene = () =>
     (!snapshot?.scenes.find((s) => s.id === sceneId)?.still ? sceneId : undefined) ??
     snapshot?.scenes.find((s) => !s.still)?.id;
@@ -485,12 +499,20 @@ export function Workbench() {
     setPlaying(false);
     setStudioTab(undefined);
     setPreviewing(false);
+    if (next === 'blueprint') {
+      leaveMusic();
+      setStudio({ mode: 'blueprint' });
+      setHash(blueprintHash.current || '#/blueprint');
+      return;
+    }
     if (next === 'music') {
+      leaveBlueprint();
       setStudio({ mode: 'music' });
       setHash(musicHash.current || '#/music');
       return;
     }
     leaveMusic();
+    leaveBlueprint();
     if (next === 'edit') {
       setStudio({ mode: 'edit' });
       setAssetTab(true);
@@ -518,6 +540,7 @@ export function Workbench() {
   };
   const switchSub = (id: 'drawing' | 'code') => {
     leaveMusic();
+    leaveBlueprint();
     setPlaying(false);
     setStudioTab(undefined);
     if (id === 'code' && !codePath) {
@@ -735,7 +758,7 @@ export function Workbench() {
         setOverlay('palette');
         return;
       }
-      if (mode === 'music' && workspace !== 'code') return;
+      if ((mode === 'music' || mode === 'blueprint') && workspace !== 'code') return;
       if (!typing && !mod && (e.key === 'Home' || e.key === 'End') && workspace !== 'code') {
         e.preventDefault();
         e.stopPropagation();
@@ -881,14 +904,17 @@ export function Workbench() {
       )}
     </nav>
   );
-  const timelineVisible = !stillMode && mode !== 'music' && workspace !== 'code';
+  const isBlueprint = mode === 'blueprint' && workspace !== 'code';
+  const timelineVisible = !stillMode && mode !== 'music' && !isBlueprint && workspace !== 'code';
   const rightVisible = studio.showRight && !previewing && (!fit.rightDrawer || drawerOpen);
-  const leftVisible = studio.showLeft && !previewing;
+  const leftVisible = studio.showLeft && !previewing && !isBlueprint;
   const crumbs: Crumb[] =
     workspace === 'code'
       ? [{ label: '代码' }, { label: codePath.split('/').at(-1) ?? '' }]
-      : mode === 'music'
-        ? [{ label: '音乐' }]
+      : isBlueprint
+        ? [{ label: '蓝图 (Blueprint)' }]
+        : mode === 'music'
+          ? [{ label: '音乐' }]
         : workspace === 'editing'
           ? [{ label: sequence.name }]
           : [
@@ -1104,8 +1130,34 @@ export function Workbench() {
             />
           </>
         )}
-      <main className={'main-panel studio-stage' + (studioTab ? ' studio-open' : '') + (mode === 'music' && workspace !== 'code' ? ' music-stage' : '')}>
-        {mode === 'music' && workspace !== 'code' ? (
+      <main
+        className={
+          'main-panel studio-stage' +
+          (studioTab ? ' studio-open' : '') +
+          (mode === 'music' && workspace !== 'code' ? ' music-stage' : '') +
+          (isBlueprint ? ' blueprint-stage' : '')
+        }
+      >
+        {isBlueprint ? (
+          <Suspense
+            fallback={
+              <div className="studio-loading" role="status">
+                <span className="vm-spinner" />
+                正在打开蓝图编辑器…
+              </div>
+            }
+          >
+            <BlueprintWorkspace
+              snapshot={snapshot!}
+              activeSceneId={sceneId}
+              saving={saving}
+              callRpc={call}
+              transact={transact}
+              onJumpToEditMode={() => switchMode('edit')}
+              onError={setError}
+            />
+          </Suspense>
+        ) : mode === 'music' && workspace !== 'code' ? (
           <Suspense fallback={<div className="studio-loading" role="status"><span className="vm-spinner" />正在打开音乐工作区…</div>}>
             <MusicWorkspace embedded />
           </Suspense>

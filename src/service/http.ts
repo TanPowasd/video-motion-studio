@@ -735,6 +735,37 @@ export async function serveHttp(
         res.end(buffer);
         return;
       }
+      if (url.pathname === '/api/asset-media') {
+        const assetId = url.searchParams.get('id') ?? '';
+        const asset = app.service.snapshot.project.assets.find((a) => a.id === assetId);
+        if (!asset) throw new VmotionError('NOT_FOUND', '素材不存在');
+        const absFile = path.isAbsolute(asset.path) ? asset.path : safePath(app.root, asset.path);
+        const info = await stat(absFile);
+        const ext = path.extname(absFile).toLowerCase();
+        const mimeMap: Record<string, string> = {
+          '.wav': 'audio/wav',
+          '.mp3': 'audio/mpeg',
+          '.ogg': 'audio/ogg',
+          '.m4a': 'audio/mp4',
+          '.mp4': 'video/mp4',
+          '.webm': 'video/webm',
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.webp': 'image/webp',
+        };
+        const contentType = mimeMap[ext] ?? 'application/octet-stream';
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Content-Length': info.size,
+          'Cache-Control': 'no-cache',
+        });
+        const stream = createReadStream(absFile);
+        stream.on('error', () => res.destroy());
+        res.on('close', () => stream.destroy());
+        stream.pipe(res);
+        return;
+      }
       if (url.pathname === '/api/frame') {
         const frame = Number(url.searchParams.get('frame') ?? 0),
           width = Number(url.searchParams.get('width') ?? 960),

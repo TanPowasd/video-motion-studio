@@ -82,6 +82,8 @@ try {
     'tracking_plan',
     'theme_plan',
     'template_plan',
+    'blueprint_plan',
+    'blueprint_run',
   ]) {
     const compact = parse(await call('tool_schema', { name })),
       expanded = parse(await call('tool_schema', { name, format: 'expanded' })),

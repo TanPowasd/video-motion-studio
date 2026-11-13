@@ -1013,7 +1013,7 @@ export class Application extends EventEmitter {
           fullSceneGpu: false,
         },
         videoEncode: encoderCapabilities(),
-        workspaces: ['animation', 'editing', 'music', 'drawing', 'code'],
+        workspaces: ['animation', 'blueprint', 'editing', 'music', 'drawing', 'code'],
         agentWorkbench: '/agent/',
         aiIntegration: false,
         animationTools: [

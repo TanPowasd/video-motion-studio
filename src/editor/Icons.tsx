@@ -87,6 +87,32 @@ export function Icon({ name, size = 17 }: { name: string; size?: number }) {
         <circle cx="12" cy="12" r="2" />
       </>
     ),
+    eyeOff: (
+      <>
+        <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+        <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4.3M6.3 6.3A17.6 17.6 0 0 0 2 12s4 7 10 7a10.6 10.6 0 0 0 5.7-1.7" />
+      </>
+    ),
+    blueprint: (
+      <>
+        <rect x="2.5" y="4" width="7" height="6" rx="1.2" />
+        <rect x="14.5" y="4" width="7" height="6" rx="1.2" />
+        <rect x="14.5" y="14" width="7" height="6" rx="1.2" />
+        <path d="M9.5 7h5M11.5 7c1.5 0 1.5 10 3 10" />
+      </>
+    ),
+    macro: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18M8 14h8m-4-2.5v5" />
+      </>
+    ),
+    comment: (
+      <>
+        <rect x="3" y="4" width="18" height="15" rx="2" strokeDasharray="3 2" />
+        <path d="M7 8h10" />
+      </>
+    ),
     fit: <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />,
     grid: (
       <>

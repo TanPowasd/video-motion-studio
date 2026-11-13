@@ -182,6 +182,7 @@ describe('theme tokens', () => {
       'src/editor/project-home.css',
       'src/editor/still/still.css',
       'src/editor/glyphs/glyphs.css',
+      'src/editor/blueprint/blueprint.css',
       'src/editor/BezierEditor.tsx',
       'src/editor/CurveEditor.tsx',
       'src/editor/music/PianoRoll.tsx',

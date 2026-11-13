@@ -237,6 +237,8 @@ try {
         'slides_import',
         'slides_plan',
         'tracking_plan',
+        'blueprint_plan',
+        'blueprint_pack_import',
       ])
         assert.ok(planners.includes(name), `registry declares ${name} as effect=plan`);
       evidence.planners = planners.length;
@@ -441,6 +443,7 @@ try {
         'image',
         'glyphs',
         'inbox',
+        'blueprint',
       ])
         assert.ok(allowed.includes(value), `category allowed lists ${value}`);
       assert.ok(categoryError.example, 'category error has example');

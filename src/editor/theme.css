@@ -112,6 +112,51 @@
   --vm-shadow-float: 0 12px 32px rgb(0 0 0 / 0.45); /* floating chips/toolbars */
   --vm-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.02) inset, 0 10px 28px rgb(0 0 0 / 0.22); /* Studio columns */
   --vm-shadow-frame: 0 0 0 1px rgb(255 255 255 / 0.06), 0 18px 48px rgb(0 0 0 / 0.55); /* video frame on the stage */
+
+  /* ── Unreal-style Blueprint graph tokens ───────────────────────────── */
+  --vm-bp-canvas: #121418;
+  --vm-bp-grid-minor: #1b1e25;
+  --vm-bp-grid-major: #282d38;
+  --vm-bp-axis: #3a4559;
+  --vm-bp-node-bg: #191c22;
+  --vm-bp-node-body: rgb(22 25 31 / 0.94);
+  --vm-bp-node-border: #333844;
+  --vm-bp-node-selected: #f5a623;
+  --vm-bp-node-shadow: 0 10px 28px rgb(0 0 0 / 0.58), 0 1px 0 rgb(255 255 255 / 0.06) inset;
+  --vm-bp-hdr-event-a: #a41d26;
+  --vm-bp-hdr-event-b: #581117;
+  --vm-bp-hdr-flow-a: #4d5565;
+  --vm-bp-hdr-flow-b: #2b303a;
+  --vm-bp-hdr-action-a: #1d578e;
+  --vm-bp-hdr-action-b: #123355;
+  --vm-bp-hdr-pure-a: #1f7045;
+  --vm-bp-hdr-pure-b: #124028;
+  --vm-bp-hdr-async-a: #5e3390;
+  --vm-bp-hdr-async-b: #321b4e;
+  --vm-bp-hdr-text: #f6f8fb;
+  --vm-bp-hdr-sub: rgb(240 244 252 / 0.72);
+  --vm-bp-pin-exec: #f5f7fa;
+  --vm-bp-pin-boolean: #e03131;
+  --vm-bp-pin-int: #22d3ee;
+  --vm-bp-pin-float: #84cc16;
+  --vm-bp-pin-string: #f43f9e;
+  --vm-bp-pin-color: #f59e0b;
+  --vm-bp-pin-vec2: #fbbf24;
+  --vm-bp-pin-asset: #38bdf8;
+  --vm-bp-pin-image: #2dd4bf;
+  --vm-bp-pin-video: #fb7185;
+  --vm-bp-pin-audio: #a78bfa;
+  --vm-bp-pin-scene: #fb923c;
+  --vm-bp-pin-clip: #34d399;
+  --vm-bp-pin-layer: #60a5fa;
+  --vm-bp-pin-struct: #818cf8;
+  --vm-bp-pin-any: #9ca3af;
+  --vm-bp-cmt-slate: #64748b;
+  --vm-bp-cmt-blue: #3b82f6;
+  --vm-bp-cmt-emerald: #10b981;
+  --vm-bp-cmt-amber: #f59e0b;
+  --vm-bp-cmt-purple: #8b5cf6;
+  --vm-bp-cmt-rose: #f43f5e;
 }
 
 /* ── Light: warm paper, ink text; coral/mint darkened for ≥4.5:1 text ──── */
@@ -201,6 +246,50 @@
   --vm-shadow-float: 0 10px 28px rgb(64 48 24 / 0.16);
   --vm-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 6px 22px rgb(64 48 24 / 0.07);
   --vm-shadow-frame: 0 0 0 1px rgb(64 48 24 / 0.12), 0 14px 40px rgb(64 48 24 / 0.22);
+
+  --vm-bp-canvas: #e6e2d9;
+  --vm-bp-grid-minor: #dbd6ca;
+  --vm-bp-grid-major: #c6bfb0;
+  --vm-bp-axis: #9da6b5;
+  --vm-bp-node-bg: #fcfaf6;
+  --vm-bp-node-body: rgb(252 250 245 / 0.96);
+  --vm-bp-node-border: #c6bfb1;
+  --vm-bp-node-selected: #d9612f;
+  --vm-bp-node-shadow: 0 8px 22px rgb(40 32 18 / 0.16), 0 1px 0 rgb(255 255 255 / 0.7) inset;
+  --vm-bp-hdr-event-a: #9e1c24;
+  --vm-bp-hdr-event-b: #631319;
+  --vm-bp-hdr-flow-a: #4d5565;
+  --vm-bp-hdr-flow-b: #323844;
+  --vm-bp-hdr-action-a: #1d578e;
+  --vm-bp-hdr-action-b: #153c63;
+  --vm-bp-hdr-pure-a: #1f7045;
+  --vm-bp-hdr-pure-b: #164b2f;
+  --vm-bp-hdr-async-a: #5e3390;
+  --vm-bp-hdr-async-b: #3b205b;
+  --vm-bp-hdr-text: #f6f8fb;
+  --vm-bp-hdr-sub: rgb(240 244 252 / 0.78);
+  --vm-bp-pin-exec: #252932;
+  --vm-bp-pin-boolean: #c92a2a;
+  --vm-bp-pin-int: #0891b2;
+  --vm-bp-pin-float: #4d7c0f;
+  --vm-bp-pin-string: #be185d;
+  --vm-bp-pin-color: #b45309;
+  --vm-bp-pin-vec2: #a16207;
+  --vm-bp-pin-asset: #0284c7;
+  --vm-bp-pin-image: #0d9488;
+  --vm-bp-pin-video: #e11d48;
+  --vm-bp-pin-audio: #6d28d9;
+  --vm-bp-pin-scene: #c2410c;
+  --vm-bp-pin-clip: #059669;
+  --vm-bp-pin-layer: #2563eb;
+  --vm-bp-pin-struct: #4338ca;
+  --vm-bp-pin-any: #52525b;
+  --vm-bp-cmt-slate: #475569;
+  --vm-bp-cmt-blue: #2563eb;
+  --vm-bp-cmt-emerald: #059669;
+  --vm-bp-cmt-amber: #d97706;
+  --vm-bp-cmt-purple: #7c3aed;
+  --vm-bp-cmt-rose: #e11d48;
 }
 
 /* Theme switch cross-fade (class set briefly by theme.ts); off for reduced motion. */

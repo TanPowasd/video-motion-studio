@@ -369,12 +369,12 @@ try {
     'Theme shortcut save did not complete',
   );
   check(
-    'Studio exposes six creation modes on the shared project',
+    'Studio exposes seven creation modes on the shared project',
     JSON.stringify(
       await desktop.evaluate(
         `Array.from(document.querySelectorAll('[aria-label="创作模式"] [role="tab"]')).map(button=>button.dataset.mode)`,
       ),
-    ) === JSON.stringify(['edit', 'motion', 'effects', 'music', 'still', 'type']),
+    ) === JSON.stringify(['edit', 'blueprint', 'motion', 'effects', 'music', 'still', 'type']),
   );
   const fail = await desktop.evaluate(
     `window.vmotionDesktop.openProject(${JSON.stringify(path.join(root, 'missing'))}).then(()=>null,error=>error.message)`,
@@ -650,6 +650,7 @@ try {
       ['vmotion.cache', 3],
       ['vmotion.review', 7],
       ['vmotion.organization', 4],
+      ['vmotion.blueprint', 6],
     ]) {
       await until(() => desktop.evaluate(`!!${row(id)}`), 'Builtin module was not listed: ' + id);
       await desktop.evaluate(`${row(id)}.click()`);
