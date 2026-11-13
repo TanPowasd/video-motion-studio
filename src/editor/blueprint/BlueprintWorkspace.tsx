@@ -1,26 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newNode, type Operation, type Snapshot } from '../../core/model.js';
+import type { Operation, Snapshot } from '../../core/model.js';
 import {
   blueprintDocumentSchema,
   collapseNodesToMacro,
   compileBlueprint,
-  createStarterComponentBlueprint,
-  createStarterFilmBlueprint,
+  createStarterTimelineBlueprint,
   isBlueprintPath,
-  type BlueprintComment,
   type BlueprintDocument,
   type BlueprintGraph,
+  type BlueprintNode,
   type BlueprintVariable,
 } from '../../core/blueprint/index.js';
 import { Icon } from '../Icons.js';
 import { BlueprintCanvas } from './BlueprintCanvas.js';
 import {
   BlueprintInstanceSheet,
-  BlueprintPackAndProvidersModal,
+  BlueprintPackModal,
   type BlueprintRunSummary,
 } from './BlueprintInstanceSheet.js';
-import { BlueprintRightPane, type LocalProviderSummary } from './BlueprintRightPane.js';
+import { BlueprintRightPane, type QuickSpliceKind } from './BlueprintRightPane.js';
 import { MyBlueprintPane, type BlueprintFileEntry } from './MyBlueprintPane.js';
+import { spliceNodeAfterInGraph } from './ui-model.js';
 import './blueprint.css';
 
 export interface BlueprintWorkspaceProps {
@@ -35,7 +35,6 @@ export interface BlueprintWorkspaceProps {
 
 export function BlueprintWorkspace({
   snapshot,
-  activeSceneId,
   saving,
   callRpc,
   transact,
@@ -66,18 +65,15 @@ export function BlueprintWorkspace({
   const [fitTrigger, setFitTrigger] = useState(0);
   const [busy, setBusy] = useState(false);
   const [executedNodeIds, setExecutedNodeIds] = useState<Set<string>>(new Set());
-  const [cachedNodeIds, setCachedNodeIds] = useState<Set<string>>(new Set());
   const [lastRun, setLastRun] = useState<BlueprintRunSummary | undefined>();
   const [statusNote, setStatusNote] = useState<string>('');
-  const [modalMode, setModalMode] = useState<'pack' | 'providers' | null>(null);
-  const [providers, setProviders] = useState<LocalProviderSummary[]>([]);
+  const [packModalOpen, setPackModalOpen] = useState(false);
   const [templates, setTemplates] = useState<string[]>([]);
 
   // Local optimistic Blueprint document for smooth typing before debounced writeSource commit
   const [draftDoc, setDraftDoc] = useState<BlueprintDocument | undefined>();
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Pick initial activeFile when entries change
   useEffect(() => {
     if (entries.length === 0) {
       setActiveFile('');
@@ -85,7 +81,7 @@ export function BlueprintWorkspace({
       return;
     }
     if (!activeFile || !entries.some((e) => e.file === activeFile)) {
-      const preferred = entries.find((e) => e.doc.scope === 'film') ?? entries[0];
+      const preferred = entries.find((e) => e.doc.scope === 'timeline') ?? entries[0];
       setActiveFile(preferred.file);
       setActiveGraphId(preferred.doc.graphs[0]?.id ?? 'event-graph');
       setSelectedNodeIds([]);
@@ -103,15 +99,12 @@ export function BlueprintWorkspace({
     setDraftDoc(committedEntry?.doc);
   }, [committedEntry?.doc, activeFile]);
 
-  // Fetch local providers & template packs metadata once on mount
   const refreshMeta = useCallback(async () => {
     try {
       const res = await callRpc('blueprintInspect', {
-        includeProviders: true,
         includeTemplates: true,
         limit: 1,
       });
-      if (Array.isArray(res?.providers)) setProviders(res.providers);
       if (Array.isArray(res?.templates)) setTemplates(res.templates);
     } catch {}
   }, [callRpc]);
@@ -153,6 +146,20 @@ export function BlueprintWorkspace({
     [activeFile, transact, onError],
   );
 
+  const flushPendingDraft = useCallback(async () => {
+    if (debounceTimer.current && doc && activeFile) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+      await transact([
+        {
+          type: 'writeSource',
+          path: activeFile,
+          content: JSON.stringify(doc, null, 2) + '\n',
+        },
+      ]);
+    }
+  }, [doc, activeFile, transact]);
+
   const activeGraph: BlueprintGraph | undefined = useMemo(() => {
     if (!doc) return undefined;
     return doc.graphs.find((g) => g.id === activeGraphId) ?? doc.graphs[0];
@@ -171,16 +178,18 @@ export function BlueprintWorkspace({
     [doc, activeGraph, commitDocument],
   );
 
-  const handleCreateBlueprint = async (scope: 'film' | 'component') => {
+  const handleCreateStarter = async () => {
     setBusy(true);
     try {
-      const idx = entries.filter((e) => e.doc.scope === scope).length + 1;
-      const slug = scope === 'film' ? `episode-master-${idx}` : `motion-widget-${idx}`;
+      const idx = entries.length + 1;
+      const slug = `timeline-flow-${idx}`;
       const file = `components/blueprints/${slug}.bp.json`;
-      const starter =
-        scope === 'film'
-          ? createStarterFilmBlueprint(slug, `系列成片母版 ${idx}`)
-          : createStarterComponentBlueprint(slug, `动态包装组件 ${idx}`);
+      const sceneIds = snapshot.scenes.filter((s) => !s.still).map((s) => s.id);
+      const starter = createStarterTimelineBlueprint(
+        slug,
+        `时间线拆分与动效蓝图 ${idx}`,
+        sceneIds,
+      );
       await transact([
         {
           type: 'writeSource',
@@ -192,7 +201,7 @@ export function BlueprintWorkspace({
       setActiveGraphId(starter.graphs[0].id);
       setViewTab('graph');
       setFitTrigger((c) => c + 1);
-      setStatusNote(`已创建${scope === 'film' ? '全片蓝图' : '组件蓝图'}：${starter.name}`);
+      setStatusNote(`已创建示例蓝图：${starter.name}`);
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -200,78 +209,70 @@ export function BlueprintWorkspace({
     }
   };
 
-  const handleSeedDualSuite = async () => {
+  const handleDecomposeCurrentTimeline = async () => {
     setBusy(true);
+    setStatusNote('正在拆解当前时间线轨道为蓝图连线节点…');
     try {
-      const compPath = 'components/blueprints/lower-third-card.bp.json';
-      const filmPath = 'components/blueprints/series-episode-master.bp.json';
-      const compDoc = createStarterComponentBlueprint('lower-third-card', '栏目动态角标组件蓝图');
-      const filmDoc = createStarterFilmBlueprint('series-episode-master', '系列节目全片母版蓝图');
-      await transact([
-        {
-          type: 'writeSource',
-          path: compPath,
-          content: JSON.stringify(compDoc, null, 2) + '\n',
-        },
-        {
-          type: 'writeSource',
-          path: filmPath,
-          content: JSON.stringify(filmDoc, null, 2) + '\n',
-        },
-      ]);
-      setActiveFile(filmPath);
-      setActiveGraphId(filmDoc.graphs[0].id);
+      const activeSeq =
+        snapshot.sequences.find((s) => s.id === snapshot.project.activeSequence) ??
+        snapshot.sequences[0];
+      const idx = entries.length + 1;
+      const slug = activeFile ? activeFile.split('/').at(-1)!.replace(/\.bp\.json$/i, '') : `decomposed-seq-${idx}`;
+      const targetFile =
+        entries.length === 0
+          ? 'components/blueprints/timeline-decomposed.bp.json'
+          : `components/blueprints/decomposed-${idx}.bp.json`;
+
+      const planned = await callRpc('blueprintPlan', {
+        file: targetFile,
+        actions: [
+          {
+            type: 'decomposeTimeline',
+            sequenceId: activeSeq?.id,
+            id: slug,
+            name: `${activeSeq?.name ?? '主序列'} · 拆解蓝图`,
+          },
+        ],
+      });
+      await callRpc('projectApply', planned.apply);
+      setActiveFile(targetFile);
+      setActiveGraphId('event-graph');
       setViewTab('graph');
       setFitTrigger((c) => c + 1);
-      setStatusNote('已初始化全片母版蓝图与动态角标组件蓝图');
+      setStatusNote(`已将序列「${activeSeq?.name ?? '主序列'}」拆解为节点链，可在任意片段间串入 AI 要求或动效节点`);
     } catch (e) {
       onError((e as Error).message);
+      setStatusNote('');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleRunFilmBlueprint = async (
-    overrides?: Record<string, unknown>,
-    bypassCache = false,
-  ) => {
-    if (!doc || !activeFile || doc.scope !== 'film') return;
+  const handleRunTimelineBlueprint = async (overrides?: Record<string, unknown>) => {
+    if (!doc || !activeFile || doc.scope !== 'timeline') return;
     setBusy(true);
-    setStatusNote('正在编译并执行 Event Build Film ▷ …');
+    setStatusNote('正在执行 Event Build Timeline ▷ 并同步到时间线…');
     try {
-      // Flush any pending optimistic edit first
-      if (debounceTimer.current) {
-        clearTimeout(debounceTimer.current);
-        await transact([
-          {
-            type: 'writeSource',
-            path: activeFile,
-            content: JSON.stringify(doc, null, 2) + '\n',
-          },
-        ]);
-      }
+      await flushPendingDraft();
       const res = await callRpc('blueprintRun', {
         file: activeFile,
         mode: 'apply',
         ...(overrides ? { instanceOverrides: overrides } : {}),
-        bypassCache,
       });
       const bp = res?.blueprint;
       if (bp) {
-        setExecutedNodeIds(new Set(bp.executedNodeIds ?? []));
-        setCachedNodeIds(new Set(bp.cachedNodeIds ?? []));
+        setExecutedNodeIds(new Set((activeGraph?.nodes ?? []).map((n) => n.id)));
         setLastRun({
           sequenceId: bp.sequenceId,
           durationFrames: bp.durationFrames,
           durationSec: bp.durationSec,
-          clipCount: bp.clipCount,
+          placedClips: bp.placedClips ?? 0,
+          transitionsCreated: bp.transitionsCreated ?? 0,
           createdScenes: bp.createdScenes ?? [],
-          generatedAssets: bp.generatedAssets ?? [],
-          executedNodes: bp.executedNodes ?? 0,
-          cacheHits: bp.cacheHits ?? 0,
+          pendingAiCount: Array.isArray(bp.pendingAiTasks) ? bp.pendingAiTasks.length : 0,
         });
         setStatusNote(
-          `成片构建完成 · ${bp.clipCount} 段入轨 · ${bp.durationSec}s · 缓存命中 ${bp.cacheHits} 次`,
+          `已同步到时间线 · ${bp.placedClips} 段入轨 · ${bp.transitionsCreated ?? 0} 处转场 · ${bp.durationSec}s`,
         );
       }
     } catch (e) {
@@ -282,61 +283,105 @@ export function BlueprintWorkspace({
     }
   };
 
-  const handleMountComponentPreview = async () => {
-    if (!doc || !activeFile || doc.scope !== 'component') return;
-    const targetScene =
-      snapshot.scenes.find((s) => s.id === activeSceneId && !s.still) ??
-      snapshot.scenes.find((s) => !s.still);
-    if (!targetScene) return;
-    setBusy(true);
-    try {
-      const layer = newNode({
-        id: `bp-layer-${crypto.randomUUID().slice(0, 8)}`,
-        type: 'component',
-        name: doc.name,
-        component: activeFile,
-        width: snapshot.project.width,
-        height: snapshot.project.height,
-      });
-      await transact([{ type: 'addNode', sceneId: targetScene.id, node: layer }]);
-      setStatusNote(`已将组件蓝图挂载至场景「${targetScene.name}」`);
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const handleAiTaskAction = useCallback(
+    async (
+      action: 'dispatch' | 'complete' | 'reset',
+      nodeId?: string,
+      payload?: { boundSceneId?: string; boundComponentPath?: string; summary?: string },
+    ) => {
+      if (!activeFile) return;
+      setBusy(true);
+      try {
+        await flushPendingDraft();
+        const res = await callRpc('blueprintAiTask', {
+          file: activeFile,
+          action,
+          ...(nodeId ? { nodeId } : {}),
+          ...(payload?.boundSceneId !== undefined ? { boundSceneId: payload.boundSceneId } : {}),
+          ...(payload?.boundComponentPath !== undefined
+            ? { boundComponentPath: payload.boundComponentPath }
+            : {}),
+          ...(payload?.summary !== undefined ? { summary: payload.summary } : {}),
+        });
+        const count = res?.updatedCount ?? 0;
+        if (action === 'dispatch') {
+          setStatusNote(
+            count > 0
+              ? `已将 ${count} 个 AI 要求节点连同上下游上下文派发至 .vmotion/requests/ 收件箱`
+              : '当前没有待派发的 AI 要求节点',
+          );
+        } else if (action === 'complete') {
+          setStatusNote('已保存外部 AI 产物绑定并标记要求节点为已完成');
+        } else {
+          setStatusNote('已将 AI 要求节点重置为待办状态');
+        }
+      } catch (e) {
+        onError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeFile, callRpc, flushPendingDraft, onError],
+  );
 
-  const handleAddComment = useCallback(() => {
-    if (!activeGraph) return;
-    const picked = activeGraph.nodes.filter((n) => selectedNodeIds.includes(n.id));
-    let x = 180,
-      y = 140,
-      width = 420,
-      height = 240;
-    if (picked.length > 0) {
-      const minX = Math.min(...picked.map((n) => n.x));
-      const minY = Math.min(...picked.map((n) => n.y));
-      const maxX = Math.max(...picked.map((n) => n.x + 260));
-      const maxY = Math.max(...picked.map((n) => n.y + 180));
-      x = minX - 28;
-      y = minY - 46;
-      width = Math.max(300, maxX - minX + 56);
-      height = Math.max(180, maxY - minY + 72);
-    }
-    const cmt: BlueprintComment = {
-      id: `cmt-${crypto.randomUUID().slice(0, 8)}`,
-      title: '逻辑分区注释 (Comment)',
-      x: Math.round(x),
-      y: Math.round(y),
-      width: Math.round(width),
-      height: Math.round(height),
-      tone: 'blue',
-    };
-    mutateActiveGraph((g) => ({ ...g, comments: [...g.comments, cmt] }));
-    setSelectedNodeIds([]);
-    setSelectedCommentId(cmt.id);
-  }, [activeGraph, selectedNodeIds, mutateActiveGraph]);
+  const handleQuickSpliceAfter = useCallback(
+    (afterNodeId: string, kind: QuickSpliceKind) => {
+      if (!doc || !activeGraph) return;
+      const newId = `nd-${crypto.randomUUID().slice(0, 8)}`;
+      const node: BlueprintNode =
+        kind === 'ai.requirement'
+          ? {
+              id: newId,
+              type: 'ai.requirement',
+              title: 'AI 要求节点 (MCP)',
+              x: 0,
+              y: 0,
+              pinDefaults: {
+                requirement: '在此段落上添加动态高亮标注与节奏卡点动效',
+                deliverable: 'modify-scene',
+                styleNotes: '保持当前工程字体与色调一致，随机跳转确定性',
+                durationFrames: 90,
+              },
+              aiTask: { status: 'pending', deliverable: 'modify-scene' },
+            }
+          : kind === 'motion.applyPreset'
+            ? {
+                id: newId,
+                type: 'motion.applyPreset',
+                x: 0,
+                y: 0,
+                pinDefaults: { preset: 'pop', startOffset: 0, durationFrames: 24 },
+              }
+            : kind === 'motion.cameraMove'
+              ? {
+                  id: newId,
+                  type: 'motion.cameraMove',
+                  x: 0,
+                  y: 0,
+                  pinDefaults: { move: 'push-in', intensity: 0.14, durationFrames: 0 },
+                }
+              : kind === 'fx.visualFilter'
+                ? {
+                    id: newId,
+                    type: 'fx.visualFilter',
+                    x: 0,
+                    y: 0,
+                    pinDefaults: { effectType: 'glow', intensity: 1.1, radius: 24 },
+                  }
+                : {
+                    id: newId,
+                    type: 'timeline.splitSegment',
+                    x: 0,
+                    y: 0,
+                    pinDefaults: { splitFrame: 45 },
+                  };
+
+      mutateActiveGraph((g) => spliceNodeAfterInGraph(doc, g, afterNodeId, node, resolveExternal), true);
+      setSelectedNodeIds([newId]);
+      setStatusNote(`已在节点后串入「${node.title ?? kind}」并自动重连执行线与片段线`);
+    },
+    [doc, activeGraph, mutateActiveGraph, resolveExternal],
+  );
 
   const handleCollapseToMacro = () => {
     if (!doc || !activeGraph || selectedNodeIds.length === 0) return;
@@ -345,7 +390,7 @@ export function BlueprintWorkspace({
         doc,
         activeGraph.id,
         selectedNodeIds,
-        `封装宏 ${doc.graphs.filter((g) => g.kind === 'macro').length + 1}`,
+        `动效封装宏 ${doc.graphs.filter((g) => g.kind === 'macro').length + 1}`,
       );
       commitDocument(collapsed.document, true);
       setSelectedNodeIds([collapsed.callNodeId]);
@@ -395,41 +440,46 @@ export function BlueprintWorkspace({
     [selectedVarName, doc],
   );
 
+  const pendingAiCount = useMemo(() => {
+    if (!doc) return 0;
+    let count = 0;
+    for (const g of doc.graphs) {
+      for (const n of g.nodes) {
+        if (n.type === 'ai.requirement' && (n.aiTask?.status ?? 'pending') === 'pending') {
+          count++;
+        }
+      }
+    }
+    return count;
+  }, [doc]);
+
   // Empty Project Onboarding State
   if (entries.length === 0 || !doc || !activeGraph) {
     return (
       <div className="bp-workspace bp-empty-stage">
         <div className="bp-onboarding-card">
-          <div className="bp-onboarding-badge">VMOTION BLUEPRINT · UE VISUAL SCRIPTING</div>
-          <h1>虚幻引擎式全片与动态组件蓝图工作台</h1>
+          <div className="bp-onboarding-badge">VMOTION BLUEPRINT · TIMELINE & MCP WORKFLOW</div>
+          <h1>虚幻引擎式时间线拆解、动效串联与 MCP 要求节点工作台</h1>
           <p>
-            使用白色执行流引脚（<code>▷</code>）与类型化数据引脚编排分支、循环、局部宏、本地/远端生成接口与多轨剪辑装片；点亮变量眼睛图标即可在系列节目中每期一键换参出片。
+            将一条时间线的各个片段拆解出来并通过执行线（<code>▷</code>）与轨道片段线（<code>●</code>）自由连接：在任意两段之间串入动效预设、弹簧曲线、镜头推拉、视觉滤镜、转场桥接，或放置供外部 MCP AI 读取实现的「AI 要求节点」。
           </p>
           <div className="bp-onboarding-actions">
             <button
               type="button"
               className="bp-btn bp-btn-run-lg"
               disabled={busy}
-              onClick={handleSeedDualSuite}
+              onClick={() => void handleDecomposeCurrentTimeline()}
             >
               <Icon name="blueprint" size={16} />
-              <span>一键创建「系列全片母版 + 动态角标组件」双蓝图示例</span>
+              <span>⇄ 一键拆解当前时间线为连线蓝图</span>
             </button>
             <button
               type="button"
               className="bp-btn"
               disabled={busy}
-              onClick={() => void handleCreateBlueprint('film')}
+              onClick={() => void handleCreateStarter()}
             >
-              + 仅新建全片蓝图
-            </button>
-            <button
-              type="button"
-              className="bp-btn"
-              disabled={busy}
-              onClick={() => void handleCreateBlueprint('component')}
-            >
-              + 仅新建组件蓝图
+              + 创建「片段拆分 + AI 要求 + 动效转场」示例蓝图
             </button>
           </div>
         </div>
@@ -445,9 +495,7 @@ export function BlueprintWorkspace({
       {/* Top UE5 Blueprint Action & Breadcrumb Toolbar */}
       <header className="bp-toolbar">
         <div className="bp-toolbar-left">
-          <span className={`bp-scope-pill ${doc.scope}`}>
-            {doc.scope === 'film' ? '全片蓝图 · FILM' : '组件蓝图 · COMPONENT'}
-          </span>
+          <span className={`bp-scope-pill ${doc.scope}`}>时间线蓝图 · TIMELINE</span>
 
           <button
             type="button"
@@ -469,43 +517,54 @@ export function BlueprintWorkspace({
             <span>{errorCount > 0 ? `编译错误 (${errorCount})` : '编译通过'}</span>
           </button>
 
-          {doc.scope === 'film' ? (
+          <button
+            type="button"
+            className="bp-btn"
+            disabled={busy || saving}
+            title="将当前活跃序列的时间线轨道一键拆解为连线节点图"
+            onClick={() => void handleDecomposeCurrentTimeline()}
+          >
+            <Icon name="repeat" size={13} />
+            <span>拆解当前时间线</span>
+          </button>
+
+          {pendingAiCount > 0 && (
+            <button
+              type="button"
+              className="bp-btn bp-btn-ai"
+              disabled={busy || saving}
+              title="将所有待办 AI 要求节点连同上下游片段上下文派发至 .vmotion/requests/ 供外部 MCP AI 读取"
+              onClick={() => void handleAiTaskAction('dispatch')}
+            >
+              <Icon name="sparkles" size={13} />
+              <span>派发 AI 节点 ({pendingAiCount})</span>
+            </button>
+          )}
+
+          {doc.scope === 'timeline' && (
             <button
               type="button"
               className="bp-btn bp-btn-run"
               disabled={busy || saving || errorCount > 0}
-              onClick={() => void handleRunFilmBlueprint(doc.instanceValues, false)}
+              onClick={() => void handleRunTimelineBlueprint(doc.instanceValues)}
             >
               <Icon name="play" size={14} />
-              <span>{busy ? '正在运行蓝图…' : '运行蓝图出片'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="bp-btn bp-btn-primary"
-              disabled={busy || saving}
-              onClick={() => void handleMountComponentPreview()}
-            >
-              <Icon name="layers" size={14} />
-              <span>实例化到场景</span>
+              <span>{busy ? '正在同步…' : '应用到时间线'}</span>
             </button>
           )}
 
-          {lastRun && doc.scope === 'film' && (
-            <button
-              type="button"
-              className="bp-btn"
-              title="切换到剪辑模式查看生成的序列轨道"
-              onClick={onJumpToEditMode}
-            >
-              <Icon name="film" size={13} />
-              <span>查看成片时间线</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="bp-btn"
+            title="切换到剪辑模式查看同步后的多轨时间线"
+            onClick={onJumpToEditMode}
+          >
+            <Icon name="film" size={13} />
+            <span>查看时间线</span>
+          </button>
         </div>
 
         <div className="bp-toolbar-center">
-          {/* Subgraph Breadcrumbs */}
           <nav className="bp-breadcrumbs" aria-label="子图导航">
             <button
               type="button"
@@ -525,7 +584,6 @@ export function BlueprintWorkspace({
             )}
           </nav>
 
-          {/* Segmented View Switcher: Node Graph vs Episode Instance Sheet */}
           <div className="bp-view-seg" role="tablist" aria-label="蓝图视图切换">
             <button
               type="button"
@@ -556,15 +614,6 @@ export function BlueprintWorkspace({
               <button
                 type="button"
                 className="bp-btn"
-                title="围绕选中节点创建半透明注释框 (快捷键 C)"
-                onClick={handleAddComment}
-              >
-                <Icon name="comment" size={13} />
-                <span>注释框</span>
-              </button>
-              <button
-                type="button"
-                className="bp-btn"
                 disabled={selectedNodeIds.length === 0}
                 title="将选中的节点折叠封装为可复用局部宏子图 (Collapse to Macro)"
                 onClick={handleCollapseToMacro}
@@ -586,11 +635,11 @@ export function BlueprintWorkspace({
           <button
             type="button"
             className="bp-btn"
-            title="导出或导入可移植 .vmbp 蓝图母版包"
-            onClick={() => setModalMode('pack')}
+            title="导出或导入可移植 .vmbp 蓝图模板包"
+            onClick={() => setPackModalOpen(true)}
           >
             <Icon name="export" size={13} />
-            <span>.vmbp 母版包</span>
+            <span>.vmbp 模板包</span>
           </button>
         </div>
       </header>
@@ -602,6 +651,7 @@ export function BlueprintWorkspace({
           activeFile={activeFile}
           activeDoc={doc}
           activeGraphId={activeGraph.id}
+          selectedNodeId={selectedNode?.id}
           selectedVarName={selectedVarName}
           busy={busy}
           onSelectBlueprint={(file) => {
@@ -612,7 +662,6 @@ export function BlueprintWorkspace({
             setSelectedCommentId(undefined);
             setSelectedVarName(undefined);
             setExecutedNodeIds(new Set());
-            setCachedNodeIds(new Set());
           }}
           onSelectGraph={(gid) => {
             setViewTab('graph');
@@ -620,7 +669,15 @@ export function BlueprintWorkspace({
             setSelectedNodeIds([]);
             setSelectedCommentId(undefined);
           }}
-          onCreateBlueprint={(scope) => void handleCreateBlueprint(scope)}
+          onDecomposeTimeline={() => void handleDecomposeCurrentTimeline()}
+          onCreateStarter={() => void handleCreateStarter()}
+          onJumpToAiNode={(gid, nid) => {
+            setViewTab('graph');
+            setActiveGraphId(gid);
+            setSelectedNodeIds([nid]);
+            setSelectedCommentId(undefined);
+            setSelectedVarName(undefined);
+          }}
           onSelectVariable={(varName) => {
             setSelectedNodeIds([]);
             setSelectedCommentId(undefined);
@@ -669,7 +726,7 @@ export function BlueprintWorkspace({
             onUpdateInstanceValues={(nextValues) => {
               commitDocument({ ...doc, instanceValues: nextValues }, false);
             }}
-            onRunWithOverrides={(overrides, bypass) => void handleRunFilmBlueprint(overrides, bypass)}
+            onRunWithOverrides={(overrides) => void handleRunTimelineBlueprint(overrides)}
             onJumpToEditTimeline={onJumpToEditMode}
             onSwitchToGraph={() => setViewTab('graph')}
           />
@@ -681,10 +738,10 @@ export function BlueprintWorkspace({
               resolveExternal={resolveExternal}
               snapshotFiles={snapshot.files}
               assets={snapshot.project.assets}
+              scenes={snapshot.scenes}
               selectedNodeIds={selectedNodeIds}
               selectedCommentId={selectedCommentId}
               executedNodeIds={executedNodeIds}
-              cachedNodeIds={cachedNodeIds}
               fitTrigger={fitTrigger}
               onSelectNodes={(ids, cmtId) => {
                 setSelectedNodeIds(ids);
@@ -696,7 +753,7 @@ export function BlueprintWorkspace({
                 setActiveGraphId(macroId);
                 setSelectedNodeIds([]);
               }}
-              onAddCommentForSelection={handleAddComment}
+              onDispatchAiNode={(nodeId) => void handleAiTaskAction('dispatch', nodeId)}
             />
 
             <BlueprintRightPane
@@ -708,12 +765,14 @@ export function BlueprintWorkspace({
               selectedNode={selectedNode}
               selectedComment={selectedComment}
               selectedVariable={selectedVariable}
-              providers={providers}
-              allFilmBlueprints={entries
-                .filter((e) => e.doc.scope === 'film')
-                .map((e) => ({ file: e.file, name: e.doc.name }))}
+              allBlueprints={entries.map((e) => ({ file: e.file, name: e.doc.name }))}
+              busy={busy}
               onUpdateBlueprintMeta={(patch) => commitDocument({ ...doc, ...patch }, false)}
               onMutateGraph={(mutator) => mutateActiveGraph(mutator, false)}
+              onQuickSpliceAfter={handleQuickSpliceAfter}
+              onAiTaskAction={(action, nodeId, payload) =>
+                void handleAiTaskAction(action, nodeId, payload)
+              }
               onUpsertVariable={(prevName, nextVar) => {
                 commitDocument(
                   {
@@ -733,21 +792,17 @@ export function BlueprintWorkspace({
                 );
                 setSelectedVarName(undefined);
               }}
-              onMountComponentPreview={() => void handleMountComponentPreview()}
-              onOpenProvidersModal={() => setModalMode('providers')}
             />
           </>
         )}
       </div>
 
-      {modalMode && (
-        <BlueprintPackAndProvidersModal
-          mode={modalMode}
+      {packModalOpen && (
+        <BlueprintPackModal
           activeFile={activeFile}
           templates={templates}
-          providers={providers}
           busy={busy}
-          onClose={() => setModalMode(null)}
+          onClose={() => setPackModalOpen(false)}
           onExportPack={async (outputPath) => {
             setBusy(true);
             try {
@@ -756,9 +811,9 @@ export function BlueprintWorkspace({
                 outputPath,
                 saveToLibrary: true,
               });
-              setStatusNote(`已导出母版包：${res.outputPath} (${res.pack?.files ?? 1} 个蓝图)`);
+              setStatusNote(`已导出模板包：${res.outputPath} (${res.pack?.files ?? 1} 个蓝图)`);
               await refreshMeta();
-              setModalMode(null);
+              setPackModalOpen(false);
             } catch (e) {
               onError((e as Error).message);
             } finally {
@@ -776,21 +831,8 @@ export function BlueprintWorkspace({
               if (planned.pack?.entryBlueprint) {
                 setActiveFile(planned.pack.entryBlueprint);
               }
-              setStatusNote(`已导入母版包：${planned.pack?.name ?? archivePath}`);
-              setModalMode(null);
-            } catch (e) {
-              onError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-          onSaveProviders={async (nextProviders) => {
-            setBusy(true);
-            try {
-              await callRpc('blueprintProviders', { providers: nextProviders });
-              await refreshMeta();
-              setStatusNote('已保存本机私有生成端点配置 (.vmotion/providers.local.json)');
-              setModalMode(null);
+              setStatusNote(`已导入模板包：${planned.pack?.name ?? archivePath}`);
+              setPackModalOpen(false);
             } catch (e) {
               onError((e as Error).message);
             } finally {

@@ -15,12 +15,12 @@ import {
 import { Icon } from '../Icons.js';
 import { commentToneVar, pinTypeLabel } from './ui-model.js';
 
-export interface LocalProviderSummary {
-  id: string;
-  name: string;
-  kind: 'http' | 'workflow' | 'mcp-agent';
-  baseUrl?: string;
-}
+export type QuickSpliceKind =
+  | 'ai.requirement'
+  | 'motion.applyPreset'
+  | 'motion.cameraMove'
+  | 'fx.visualFilter'
+  | 'timeline.splitSegment';
 
 export interface BlueprintRightPaneProps {
   snapshot: Snapshot;
@@ -31,14 +31,25 @@ export interface BlueprintRightPaneProps {
   selectedNode?: BlueprintNode;
   selectedComment?: BlueprintComment;
   selectedVariable?: BlueprintVariable;
-  providers: LocalProviderSummary[];
-  allFilmBlueprints: Array<{ file: string; name: string }>;
-  onUpdateBlueprintMeta: (patch: Partial<Pick<BlueprintDocument, 'name' | 'description' | 'parentBlueprint' | 'lockedAssetIds'>>) => void;
+  allBlueprints: Array<{ file: string; name: string }>;
+  busy: boolean;
+  onUpdateBlueprintMeta: (
+    patch: Partial<
+      Pick<
+        BlueprintDocument,
+        'name' | 'description' | 'parentBlueprint' | 'targetSequenceId' | 'lockedAssetIds'
+      >
+    >,
+  ) => void;
   onMutateGraph: (mutator: (graph: BlueprintGraph) => BlueprintGraph) => void;
+  onQuickSpliceAfter: (afterNodeId: string, kind: QuickSpliceKind) => void;
+  onAiTaskAction: (
+    action: 'dispatch' | 'complete' | 'reset',
+    nodeId: string,
+    payload?: { boundSceneId?: string; boundComponentPath?: string; summary?: string },
+  ) => void;
   onUpsertVariable: (prevName: string, nextVar: BlueprintVariable) => void;
   onRemoveVariable: (varName: string) => void;
-  onMountComponentPreview: () => void;
-  onOpenProvidersModal: () => void;
 }
 
 export function BlueprintRightPane({
@@ -50,39 +61,26 @@ export function BlueprintRightPane({
   selectedNode,
   selectedComment,
   selectedVariable,
-  providers,
-  allFilmBlueprints,
+  allBlueprints,
+  busy,
   onUpdateBlueprintMeta,
   onMutateGraph,
+  onQuickSpliceAfter,
+  onAiTaskAction,
   onUpsertVariable,
   onRemoveVariable,
-  onMountComponentPreview,
-  onOpenProvidersModal,
 }: BlueprintRightPaneProps) {
   const fps = snapshot.project.fps.num / snapshot.project.fps.den;
 
-  // Locate preview target: for Component Blueprint, find scene containing a layer referencing activeFile
-  const componentScene = useMemo(() => {
-    if (doc.scope !== 'component') return undefined;
-    return snapshot.scenes.find((s) =>
-      s.nodes.some((n) => n.type === 'component' && n.component === activeFile),
-    );
-  }, [doc.scope, snapshot.scenes, activeFile]);
-
   const activeSequence = useMemo(
     () =>
-      snapshot.sequences.find((s) => s.id === (doc.targetSequenceId ?? snapshot.project.activeSequence)) ??
-      snapshot.sequences[0],
+      snapshot.sequences.find(
+        (s) => s.id === (doc.targetSequenceId ?? snapshot.project.activeSequence),
+      ) ?? snapshot.sequences[0],
     [snapshot.sequences, snapshot.project.activeSequence, doc.targetSequenceId],
   );
 
-  const previewDuration = Math.max(
-    1,
-    doc.scope === 'component'
-      ? componentScene?.duration ?? 150
-      : activeSequence?.duration ?? 150,
-  );
-
+  const previewDuration = Math.max(1, activeSequence?.duration ?? 150);
   const [previewFrame, setPreviewFrame] = useState(15);
   const [playing, setPlaying] = useState(false);
 
@@ -100,14 +98,7 @@ export function BlueprintRightPane({
     return () => clearInterval(timer);
   }, [playing, fps, previewDuration]);
 
-  const canRenderViewport = doc.scope === 'film' || Boolean(componentScene);
-  const frameUrl = canRenderViewport
-    ? `/api/frame?frame=${previewFrame}&width=480&height=270${
-        doc.scope === 'component' && componentScene
-          ? `&scene=${encodeURIComponent(componentScene.id)}`
-          : ''
-      }&rev=${encodeURIComponent(snapshot.revision)}`
-    : '';
+  const frameUrl = `/api/frame?frame=${previewFrame}&width=480&height=270&rev=${encodeURIComponent(snapshot.revision)}`;
 
   const resolvedNode = useMemo(
     () =>
@@ -117,14 +108,38 @@ export function BlueprintRightPane({
     [selectedNode, doc, activeGraph, resolveExternal],
   );
 
-  const [workflowDraft, setWorkflowDraft] = useState('');
+  const canSpliceAfter = useMemo(() => {
+    if (!resolvedNode || !selectedNode) return false;
+    return (
+      resolvedNode.outputs.some((p) => p.type === 'clip') ||
+      resolvedNode.outputs.some((p) => p.type === 'exec')
+    );
+  }, [resolvedNode, selectedNode]);
+
+  const tsxFiles = useMemo(
+    () =>
+      Object.keys(snapshot.files)
+        .filter(
+          (f) =>
+            f.startsWith('components/') &&
+            (f.endsWith('.tsx') || f.endsWith('.ts')) &&
+            !f.includes('/transitions/'),
+        )
+        .sort(),
+    [snapshot.files],
+  );
+
+  const [aiBindScene, setAiBindScene] = useState('');
+  const [aiBindComp, setAiBindComp] = useState('');
+  const [aiSummary, setAiSummary] = useState('');
+
   useEffect(() => {
-    if (selectedNode?.backend?.workflowTemplate) {
-      setWorkflowDraft(JSON.stringify(selectedNode.backend.workflowTemplate, null, 2));
-    } else {
-      setWorkflowDraft('{\n  "prompt": ""\n}');
+    if (selectedNode?.type === 'ai.requirement') {
+      setAiBindScene(selectedNode.aiTask?.boundSceneId ?? '');
+      setAiBindComp(selectedNode.aiTask?.boundComponentPath ?? '');
+      setAiSummary(selectedNode.aiTask?.summary ?? '');
     }
-  }, [selectedNode?.id]);
+  }, [selectedNode?.id, selectedNode?.aiTask?.boundSceneId, selectedNode?.aiTask?.boundComponentPath]);
 
   return (
     <aside className="bp-right-pane" aria-label="实时视口与细节检查器">
@@ -132,37 +147,17 @@ export function BlueprintRightPane({
       <section className="bp-viewport-panel">
         <header className="bp-pane-titlebar">
           <strong>实时视口 (Viewport)</strong>
-          <span className="bp-viewport-tag">
-            {doc.scope === 'component'
-              ? componentScene
-                ? `场景 · ${componentScene.name}`
-                : '未挂载预览层'
-              : `序列 · ${activeSequence?.name ?? '主序列'}`}
-          </span>
+          <span className="bp-viewport-tag">序列 · {activeSequence?.name ?? '主序列'}</span>
         </header>
 
         <div className="bp-viewport-stage">
-          {canRenderViewport ? (
-            <img
-              className="bp-viewport-img"
-              src={frameUrl}
-              alt="蓝图实时画面预览"
-            />
-          ) : (
-            <div className="bp-viewport-empty">
-              <p>将此动态组件蓝图实例化到场景即可实时拖动帧检查动画</p>
-              <button type="button" className="bp-btn bp-btn-primary" onClick={onMountComponentPreview}>
-                + 挂载到预览场景
-              </button>
-            </div>
-          )}
+          <img className="bp-viewport-img" src={frameUrl} alt="时间线实时画面预览" />
         </div>
 
         <div className="bp-viewport-Scrub">
           <button
             type="button"
             className="bp-icon-btn"
-            disabled={!canRenderViewport}
             aria-label={playing ? '暂停预览' : '播放预览'}
             onClick={() => setPlaying((p) => !p)}
           >
@@ -173,7 +168,6 @@ export function BlueprintRightPane({
             min={0}
             max={Math.max(0, previewDuration - 1)}
             value={Math.min(previewFrame, Math.max(0, previewDuration - 1))}
-            disabled={!canRenderViewport}
             onChange={(e) => {
               setPlaying(false);
               setPreviewFrame(Number(e.target.value));
@@ -191,12 +185,12 @@ export function BlueprintRightPane({
           <strong>细节 (Details)</strong>
           <span className="bp-details-kind">
             {selectedNode
-              ? '节点属性'
+              ? '节点属性与串联'
               : selectedComment
                 ? '注释框'
                 : selectedVariable
                   ? '变量元数据'
-                  : '蓝图类默认设置'}
+                  : '时间线蓝图设置'}
           </span>
         </header>
 
@@ -227,12 +221,154 @@ export function BlueprintRightPane({
                 <code>{selectedNode.type}</code>
               </div>
 
+              {/* Quick Wire-Splice Bar */}
+              {canSpliceAfter && (
+                <div className="bp-form-group">
+                  <div className="bp-group-title">在此节点后串入 (自动重连执行线与片段线)</div>
+                  <div className="bp-splice-grid">
+                    <button
+                      type="button"
+                      className="bp-splice-btn ai"
+                      onClick={() => onQuickSpliceAfter(selectedNode.id, 'ai.requirement')}
+                    >
+                      + AI 要求节点
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-splice-btn"
+                      onClick={() => onQuickSpliceAfter(selectedNode.id, 'motion.applyPreset')}
+                    >
+                      + 动效预设
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-splice-btn"
+                      onClick={() => onQuickSpliceAfter(selectedNode.id, 'motion.cameraMove')}
+                    >
+                      + 镜头推拉
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-splice-btn"
+                      onClick={() => onQuickSpliceAfter(selectedNode.id, 'fx.visualFilter')}
+                    >
+                      + 视觉滤镜
+                    </button>
+                    <button
+                      type="button"
+                      className="bp-splice-btn"
+                      onClick={() => onQuickSpliceAfter(selectedNode.id, 'timeline.splitSegment')}
+                    >
+                      + 一拆二拆分
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* MCP External AI Requirement Workflow Inspector */}
+              {selectedNode.type === 'ai.requirement' && (
+                <div className="bp-form-group bp-ai-inspector-box">
+                  <div className="bp-group-title-row">
+                    <span>MCP 外部 AI 任务协作</span>
+                    <span className={`bp-ai-chip ${selectedNode.aiTask?.status ?? 'pending'}`}>
+                      {selectedNode.aiTask?.status ?? 'pending'}
+                    </span>
+                  </div>
+
+                  {selectedNode.aiTask?.inboxRequestId && (
+                    <div className="bp-meta-kv">
+                      <span>收件箱请求 ID</span>
+                      <code>{selectedNode.aiTask.inboxRequestId}</code>
+                    </div>
+                  )}
+
+                  <p className="bp-ai-note">
+                    Vmotion 不内置或调用任何生成模型。点击下方按钮将自动打包上游镜头/拆分范围与公开变量写入{' '}
+                    <code>.vmotion/requests/</code> 供 MCP 连接的外部 AI 读取实现。
+                  </p>
+
+                  <div className="bp-inline-action-row">
+                    <button
+                      type="button"
+                      className="bp-btn bp-btn-primary"
+                      disabled={busy}
+                      onClick={() => onAiTaskAction('dispatch', selectedNode.id)}
+                    >
+                      <Icon name="sparkles" size={13} />
+                      <span>派发给 MCP 收件箱</span>
+                    </button>
+                    {selectedNode.aiTask?.status && selectedNode.aiTask.status !== 'pending' && (
+                      <button
+                        type="button"
+                        className="bp-btn"
+                        disabled={busy}
+                        onClick={() => onAiTaskAction('reset', selectedNode.id)}
+                      >
+                        重置待办
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="bp-field">
+                    <label>绑定已完成场景 (boundSceneId)</label>
+                    <select value={aiBindScene} onChange={(e) => setAiBindScene(e.target.value)}>
+                      <option value="">（未绑定独立场景 · 沿用上游片段）</option>
+                      {snapshot.scenes
+                        .filter((s) => !s.still)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.id})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div className="bp-field">
+                    <label>或绑定 TSX 动效组件 (boundComponentPath)</label>
+                    <select value={aiBindComp} onChange={(e) => setAiBindComp(e.target.value)}>
+                      <option value="">（未绑定叠加组件）</option>
+                      {tsxFiles.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="bp-field">
+                    <label>完成摘要 (Summary)</label>
+                    <input
+                      type="text"
+                      value={aiSummary}
+                      placeholder="例如：已完成科技感数据框 TSX 组件与弹性入场"
+                      onChange={(e) => setAiSummary(e.target.value)}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    className="bp-btn"
+                    disabled={busy}
+                    onClick={() =>
+                      onAiTaskAction('complete', selectedNode.id, {
+                        boundSceneId: aiBindScene,
+                        boundComponentPath: aiBindComp,
+                        summary: aiSummary,
+                      })
+                    }
+                  >
+                    保存绑定并标为已完成
+                  </button>
+                </div>
+              )}
+
               {/* Pin Default Values */}
-              {resolvedNode.inputs.filter((p) => p.type !== 'exec').length > 0 && (
+              {resolvedNode.inputs.filter((p) => p.type !== 'exec' && p.type !== 'clip').length >
+                0 && (
                 <div className="bp-form-group">
                   <div className="bp-group-title">输入引脚默认值 (Pin Defaults)</div>
                   {resolvedNode.inputs
-                    .filter((p) => p.type !== 'exec')
+                    .filter((p) => p.type !== 'exec' && p.type !== 'clip')
                     .map((pin) => {
                       const val =
                         selectedNode.pinDefaults[pin.name] !== undefined
@@ -246,9 +382,73 @@ export function BlueprintRightPane({
                             {pin.label || pin.name}
                             <small>{pinTypeLabel(pin.type, pin.isArray)}</small>
                           </label>
-                          {pin.multiline || pin.type === 'struct' || pin.isArray ? (
+                          {pin.options?.length ? (
+                            <select
+                              value={String(val ?? pin.options[0])}
+                              onChange={(e) =>
+                                onMutateGraph((g) => ({
+                                  ...g,
+                                  nodes: g.nodes.map((n) =>
+                                    n.id === selectedNode.id
+                                      ? { ...n, pinDefaults: { ...n.pinDefaults, [pin.name]: e.target.value } }
+                                      : n,
+                                  ),
+                                }))
+                              }
+                            >
+                              {pin.options.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          ) : pin.type === 'scene' ? (
+                            <select
+                              value={String(val ?? '')}
+                              onChange={(e) =>
+                                onMutateGraph((g) => ({
+                                  ...g,
+                                  nodes: g.nodes.map((n) =>
+                                    n.id === selectedNode.id
+                                      ? { ...n, pinDefaults: { ...n.pinDefaults, [pin.name]: e.target.value } }
+                                      : n,
+                                  ),
+                                }))
+                              }
+                            >
+                              <option value="">（自动选择）</option>
+                              {snapshot.scenes
+                                .filter((s) => !s.still)
+                                .map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name} ({s.id})
+                                  </option>
+                                ))}
+                            </select>
+                          ) : pin.type === 'asset' ? (
+                            <select
+                              value={String(val ?? '')}
+                              onChange={(e) =>
+                                onMutateGraph((g) => ({
+                                  ...g,
+                                  nodes: g.nodes.map((n) =>
+                                    n.id === selectedNode.id
+                                      ? { ...n, pinDefaults: { ...n.pinDefaults, [pin.name]: e.target.value } }
+                                      : n,
+                                  ),
+                                }))
+                              }
+                            >
+                              <option value="">（无素材）</option>
+                              {snapshot.project.assets.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} ({a.type})
+                                </option>
+                              ))}
+                            </select>
+                          ) : pin.multiline || pin.type === 'struct' || pin.isArray ? (
                             <textarea
-                              rows={pin.multiline ? 3 : 2}
+                              rows={pin.multiline ? 4 : 2}
                               value={
                                 typeof val === 'string'
                                   ? val
@@ -293,14 +493,20 @@ export function BlueprintRightPane({
                             <input
                               type="number"
                               step={pin.step ?? (pin.type === 'int' ? 1 : 0.1)}
-                              value={Number(val) || 0}
+                              value={Number.isFinite(Number(val)) ? Number(val) : 0}
                               onChange={(e) => {
                                 const num = Number(e.target.value);
                                 onMutateGraph((g) => ({
                                   ...g,
                                   nodes: g.nodes.map((n) =>
                                     n.id === selectedNode.id
-                                      ? { ...n, pinDefaults: { ...n.pinDefaults, [pin.name]: Number.isFinite(num) ? num : 0 } }
+                                      ? {
+                                          ...n,
+                                          pinDefaults: {
+                                            ...n.pinDefaults,
+                                            [pin.name]: Number.isFinite(num) ? num : 0,
+                                          },
+                                        }
                                       : n,
                                   ),
                                 }));
@@ -325,185 +531,6 @@ export function BlueprintRightPane({
                         </div>
                       );
                     })}
-                </div>
-              )}
-
-              {/* Generative / HTTP Node Dual-Backend Inspector */}
-              {(selectedNode.type.startsWith('gen.') || selectedNode.type === 'net.httpJson') && (
-                <div className="bp-form-group">
-                  <div className="bp-group-title-row">
-                    <span>执行后端与缓存策略</span>
-                    <button type="button" className="bp-link-btn" onClick={onOpenProvidersModal}>
-                      管理本地端点
-                    </button>
-                  </div>
-
-                  <div className="bp-field">
-                    <label>后端执行模式</label>
-                    <select
-                      value={selectedNode.backend?.mode ?? 'auto'}
-                      onChange={(e) => {
-                        const mode = e.target.value as NonNullable<BlueprintNode['backend']>['mode'];
-                        onMutateGraph((g) => ({
-                          ...g,
-                          nodes: g.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? {
-                                  ...n,
-                                  backend: {
-                                    cachePolicy: 'content-hash',
-                                    ...(n.backend ?? {}),
-                                    mode,
-                                  },
-                                }
-                              : n,
-                          ),
-                        }));
-                      }}
-                    >
-                      <option value="auto">自动（优先本地端点，离线程序化保底）</option>
-                      <option value="local-http">本地 / 局域网标准 HTTP 接口</option>
-                      <option value="workflow-json">导入 API 工作流 JSON 模板 + 引脚映射</option>
-                      <option value="mcp-agent">外部 MCP Agent 托管执行</option>
-                      <option value="mock-placeholder">纯离线程序化快速打样</option>
-                    </select>
-                  </div>
-
-                  <div className="bp-field">
-                    <label>本地私有端点 (.vmotion/providers.local.json)</label>
-                    <select
-                      value={selectedNode.backend?.providerId ?? ''}
-                      onChange={(e) => {
-                        const providerId = e.target.value || undefined;
-                        onMutateGraph((g) => ({
-                          ...g,
-                          nodes: g.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? {
-                                  ...n,
-                                  backend: {
-                                    mode: n.backend?.mode ?? 'auto',
-                                    cachePolicy: n.backend?.cachePolicy ?? 'content-hash',
-                                    ...n.backend,
-                                    providerId,
-                                  },
-                                }
-                              : n,
-                          ),
-                        }));
-                      }}
-                    >
-                      <option value="">（自动匹配默认端点）</option>
-                      {providers.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.kind})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="bp-field">
-                    <label>缓存策略</label>
-                    <select
-                      value={selectedNode.backend?.cachePolicy ?? 'content-hash'}
-                      onChange={(e) => {
-                        const cachePolicy = e.target.value as 'content-hash' | 'bypass';
-                        onMutateGraph((g) => ({
-                          ...g,
-                          nodes: g.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? {
-                                  ...n,
-                                  backend: {
-                                    mode: n.backend?.mode ?? 'auto',
-                                    ...n.backend,
-                                    cachePolicy,
-                                  },
-                                }
-                              : n,
-                          ),
-                        }));
-                      }}
-                    >
-                      <option value="content-hash">SHA-256 内容哈希缓存（未改引脚秒级复用）</option>
-                      <option value="bypass">每次强制重新请求</option>
-                    </select>
-                  </div>
-
-                  {selectedNode.backend?.mode === 'workflow-json' && (
-                    <>
-                      <div className="bp-field">
-                        <label>自定义 API 工作流 JSON 模板</label>
-                        <textarea
-                          rows={5}
-                          className="bp-code-area"
-                          value={workflowDraft}
-                          onChange={(e) => {
-                            const txt = e.target.value;
-                            setWorkflowDraft(txt);
-                            try {
-                              const parsed = JSON.parse(txt);
-                              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                                onMutateGraph((g) => ({
-                                  ...g,
-                                  nodes: g.nodes.map((n) =>
-                                    n.id === selectedNode.id
-                                      ? {
-                                          ...n,
-                                          backend: {
-                                            mode: 'workflow-json',
-                                            cachePolicy: n.backend?.cachePolicy ?? 'content-hash',
-                                            ...n.backend,
-                                            workflowTemplate: parsed,
-                                          },
-                                        }
-                                      : n,
-                                  ),
-                                }));
-                              }
-                            } catch {}
-                          }}
-                        />
-                      </div>
-
-                      <div className="bp-field">
-                        <label>引脚 → JSON Pointer 注入映射 (pinBindings)</label>
-                        {resolvedNode.inputs
-                          .filter((p) => p.type !== 'exec')
-                          .map((p) => (
-                            <div key={p.name} className="bp-pointer-row">
-                              <span>{p.name}</span>
-                              <input
-                                type="text"
-                                placeholder={`例如 /6/inputs/${p.name}`}
-                                value={selectedNode.backend?.pinBindings?.[p.name] ?? ''}
-                                onChange={(e) => {
-                                  const ptr = e.target.value.trim();
-                                  onMutateGraph((g) => ({
-                                    ...g,
-                                    nodes: g.nodes.map((n) => {
-                                      if (n.id !== selectedNode.id) return n;
-                                      const nextBindings = { ...(n.backend?.pinBindings ?? {}) };
-                                      if (ptr) nextBindings[p.name] = ptr;
-                                      else delete nextBindings[p.name];
-                                      return {
-                                        ...n,
-                                        backend: {
-                                          mode: 'workflow-json',
-                                          cachePolicy: n.backend?.cachePolicy ?? 'content-hash',
-                                          ...n.backend,
-                                          pinBindings: nextBindings,
-                                        },
-                                      };
-                                    }),
-                                  }));
-                                }}
-                              />
-                            </div>
-                          ))}
-                      </div>
-                    </>
-                  )}
                 </div>
               )}
             </div>
@@ -655,7 +682,7 @@ export function BlueprintRightPane({
                     })
                   }
                 />
-                <span>公开到实例填参页 / 组件属性面板（眼睛图标开启）</span>
+                <span>公开到实例填参页与 MCP AI 上下文（眼睛图标开启）</span>
               </label>
 
               <div className="bp-field">
@@ -663,7 +690,7 @@ export function BlueprintRightPane({
                 <input
                   type="text"
                   value={selectedVariable.category ?? ''}
-                  placeholder="例如：本期文案 / 视觉风格"
+                  placeholder="例如：本期文案 / 动效与节奏"
                   onChange={(e) =>
                     onUpsertVariable(selectedVariable.name, {
                       ...selectedVariable,
@@ -726,35 +753,52 @@ export function BlueprintRightPane({
               </div>
 
               <div className="bp-field">
-                <label>母版说明</label>
+                <label>绑定目标时间线序列 (Target Sequence)</label>
+                <select
+                  value={doc.targetSequenceId ?? ''}
+                  onChange={(e) =>
+                    onUpdateBlueprintMeta({ targetSequenceId: e.target.value || undefined })
+                  }
+                >
+                  <option value="">（同步至工程当前活跃序列）</option>
+                  {snapshot.sequences.map((seq) => (
+                    <option key={seq.id} value={seq.id}>
+                      {seq.name} ({seq.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bp-field">
+                <label>蓝图说明</label>
                 <textarea
                   rows={2}
                   value={doc.description ?? ''}
-                  placeholder="描述此蓝图的用途与系列节目规范…"
-                  onChange={(e) => onUpdateBlueprintMeta({ description: e.target.value || undefined })}
+                  placeholder="描述此时间线蓝图的段落拆分逻辑、动效规范与 AI 协作要求…"
+                  onChange={(e) =>
+                    onUpdateBlueprintMeta({ description: e.target.value || undefined })
+                  }
                 />
               </div>
 
-              {doc.scope === 'film' && (
-                <div className="bp-field">
-                  <label>继承父蓝图 (Parent Blueprint)</label>
-                  <select
-                    value={doc.parentBlueprint ?? ''}
-                    onChange={(e) =>
-                      onUpdateBlueprintMeta({ parentBlueprint: e.target.value || undefined })
-                    }
-                  >
-                    <option value="">（无父蓝图 · 独立母版）</option>
-                    {allFilmBlueprints
-                      .filter((b) => b.file !== activeFile)
-                      .map((b) => (
-                        <option key={b.file} value={b.file}>
-                          {b.name} ({b.file.split('/').at(-1)})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              )}
+              <div className="bp-field">
+                <label>继承父蓝图 (Parent Blueprint)</label>
+                <select
+                  value={doc.parentBlueprint ?? ''}
+                  onChange={(e) =>
+                    onUpdateBlueprintMeta({ parentBlueprint: e.target.value || undefined })
+                  }
+                >
+                  <option value="">（无父蓝图 · 独立母版）</option>
+                  {allBlueprints
+                    .filter((b) => b.file !== activeFile)
+                    .map((b) => (
+                      <option key={b.file} value={b.file}>
+                        {b.name} ({b.file.split('/').at(-1)})
+                      </option>
+                    ))}
+                </select>
+              </div>
 
               <div className="bp-form-group">
                 <div className="bp-group-title">随 .vmbp 母版打包的固定品牌素材</div>

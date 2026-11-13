@@ -13,11 +13,14 @@ export interface MyBlueprintPaneProps {
   activeFile: string;
   activeDoc?: BlueprintDocument;
   activeGraphId: string;
+  selectedNodeId?: string;
   selectedVarName?: string;
   busy: boolean;
   onSelectBlueprint: (file: string) => void;
   onSelectGraph: (graphId: string) => void;
-  onCreateBlueprint: (scope: 'film' | 'component') => void;
+  onDecomposeTimeline: () => void;
+  onCreateStarter: () => void;
+  onJumpToAiNode: (graphId: string, nodeId: string) => void;
   onSelectVariable: (varName: string) => void;
   onAddVariable: () => void;
   onToggleVarExposed: (varName: string, nextExposed: boolean) => void;
@@ -29,18 +32,54 @@ export function MyBlueprintPane({
   activeFile,
   activeDoc,
   activeGraphId,
+  selectedNodeId,
   selectedVarName,
   busy,
   onSelectBlueprint,
   onSelectGraph,
-  onCreateBlueprint,
+  onDecomposeTimeline,
+  onCreateStarter,
+  onJumpToAiNode,
   onSelectVariable,
   onAddVariable,
   onToggleVarExposed,
   onSpawnVarNode,
 }: MyBlueprintPaneProps) {
-  const filmEntries = entries.filter((e) => e.doc.scope === 'film');
-  const compEntries = entries.filter((e) => e.doc.scope === 'component');
+  const aiNodes = React.useMemo(() => {
+    if (!activeDoc) return [];
+    const list: Array<{
+      graphId: string;
+      nodeId: string;
+      title: string;
+      status: string;
+      requirement: string;
+    }> = [];
+    for (const g of activeDoc.graphs) {
+      for (const n of g.nodes) {
+        if (n.type !== 'ai.requirement') continue;
+        let reqText = String(n.pinDefaults.requirement ?? '').trim();
+        if (!reqText) {
+          const link = g.links.find((l) => l.toNodeId === n.id && l.toPin === 'requirement');
+          const src = link ? g.nodes.find((sn) => sn.id === link.fromNodeId) : undefined;
+          if (src?.type === 'var.get' && src.variableName) {
+            reqText = Object.hasOwn(activeDoc.instanceValues, src.variableName)
+              ? String(activeDoc.instanceValues[src.variableName] ?? '').trim()
+              : String(
+                  activeDoc.variables.find((v) => v.name === src.variableName)?.defaultValue ?? '',
+                ).trim();
+          }
+        }
+        list.push({
+          graphId: g.id,
+          nodeId: n.id,
+          title: n.title || 'AI 要求节点 (MCP)',
+          status: n.aiTask?.status ?? 'pending',
+          requirement: reqText,
+        });
+      }
+    }
+    return list;
+  }, [activeDoc]);
 
   const renderBlueprintItem = (entry: BlueprintFileEntry) => {
     const isCurrent = entry.file === activeFile;
@@ -49,6 +88,11 @@ export function MyBlueprintPane({
       entry.doc.graphs.find((g) => g.kind === 'eventGraph')?.id ??
       entry.doc.graphs[0]?.id ??
       'event-graph';
+    const aiCount = entry.doc.graphs.reduce(
+      (sum, g) => sum + g.nodes.filter((n) => n.type === 'ai.requirement').length,
+      0,
+    );
+    const exposedCount = entry.doc.variables.filter((v) => v.instanceEditable).length;
 
     return (
       <div key={entry.file} className="bp-tree-entry">
@@ -64,9 +108,7 @@ export function MyBlueprintPane({
           <span className={`bp-scope-dot ${entry.doc.scope}`} />
           <span className="bp-tree-name">{entry.doc.name}</span>
           <span className="bp-tree-meta">
-            {entry.doc.variables.filter((v) => v.instanceEditable).length > 0
-              ? `${entry.doc.variables.filter((v) => v.instanceEditable).length} 公开`
-              : ''}
+            {aiCount > 0 ? `${aiCount} AI` : exposedCount > 0 ? `${exposedCount} 公开` : ''}
           </span>
         </button>
 
@@ -103,50 +145,69 @@ export function MyBlueprintPane({
         <strong>我的蓝图 (My Blueprint)</strong>
       </div>
 
-      {/* Graphs & Blueprints Section */}
+      {/* 1. Graphs & Blueprints Section */}
       <section className="bp-section bp-section-graphs">
         <header className="bp-section-hdr">
-          <span>图表 (GRAPHS)</span>
+          <span>蓝图与子图 (GRAPHS)</span>
           <div className="bp-hdr-btns">
             <button
               type="button"
               className="bp-hdr-add"
               disabled={busy}
-              title="新建全片成片蓝图 (Event Build Film ▷)"
-              onClick={() => onCreateBlueprint('film')}
+              title="将当前序列时间线拆解为连线节点图"
+              onClick={onDecomposeTimeline}
             >
-              + 全片
+              ⇄ 拆解
             </button>
             <button
               type="button"
               className="bp-hdr-add"
               disabled={busy}
-              title="新建动态包装组件蓝图 (Event Construct ▷)"
-              onClick={() => onCreateBlueprint('component')}
+              title="新建带示例拆分、AI 要求与动效转场的时间线蓝图"
+              onClick={onCreateStarter}
             >
-              + 组件
+              + 新建
             </button>
           </div>
         </header>
 
         <div className="bp-section-body">
-          <div className="bp-group-caption">全片成片蓝图 · FILM</div>
-          {filmEntries.length === 0 ? (
-            <div className="bp-empty-note">暂无全片蓝图</div>
+          {entries.length === 0 ? (
+            <div className="bp-empty-note">暂无蓝图文件</div>
           ) : (
-            filmEntries.map(renderBlueprintItem)
-          )}
-
-          <div className="bp-group-caption">动态组件蓝图 · COMPONENT</div>
-          {compEntries.length === 0 ? (
-            <div className="bp-empty-note">暂无组件蓝图</div>
-          ) : (
-            compEntries.map(renderBlueprintItem)
+            entries.map(renderBlueprintItem)
           )}
         </div>
       </section>
 
-      {/* Variables Section */}
+      {/* 2. MCP AI Requirement Nodes Quick List */}
+      <section className="bp-section bp-section-aitasks">
+        <header className="bp-section-hdr">
+          <span>AI 要求节点 (MCP · {aiNodes.length})</span>
+        </header>
+        <div className="bp-section-body">
+          {aiNodes.length === 0 ? (
+            <div className="bp-empty-note">右键画布或在片段后串入「AI 要求节点」供外部 MCP AI 读取</div>
+          ) : (
+            aiNodes.map((item) => (
+              <button
+                key={item.nodeId}
+                type="button"
+                className={`bp-aitask-row ${selectedNodeId === item.nodeId ? 'selected' : ''}`}
+                onClick={() => onJumpToAiNode(item.graphId, item.nodeId)}
+              >
+                <span className={`bp-aitask-dot ${item.status}`} />
+                <div className="bp-aitask-texts">
+                  <strong>{item.title}</strong>
+                  <span>{item.requirement || '（点击填写要求）'}</span>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* 3. Variables Section */}
       <section className="bp-section bp-section-vars">
         <header className="bp-section-hdr">
           <span>变量 (VARIABLES)</span>
@@ -205,7 +266,7 @@ export function MyBlueprintPane({
                       aria-label={v.instanceEditable ? '取消公开变量' : '公开为实例可编辑参数'}
                       title={
                         v.instanceEditable
-                          ? '已公开：出现在实例填参页与组件参数面板（点击隐藏）'
+                          ? '已公开：出现在实例填参页与 MCP AI 上下文（点击隐藏）'
                           : '私有变量：点击眼睛图标公开为每期可改参数'
                       }
                       onClick={() => onToggleVarExposed(v.name, !v.instanceEditable)}

@@ -598,8 +598,40 @@ export class ProjectReferences {
             'blueprint-macro',
             true,
           );
+          if (typeof n.pinDefaults?.sceneId === 'string' && n.pinDefaults.sceneId)
+            edge(
+              'scene',
+              n.pinDefaults.sceneId,
+              ['graphs', String(gi), 'nodes', String(ni), 'pinDefaults', 'sceneId'],
+              'blueprint-scene',
+              false,
+            );
+          if (typeof n.pinDefaults?.overlaySceneId === 'string' && n.pinDefaults.overlaySceneId)
+            edge(
+              'scene',
+              n.pinDefaults.overlaySceneId,
+              ['graphs', String(gi), 'nodes', String(ni), 'pinDefaults', 'overlaySceneId'],
+              'blueprint-overlay-scene',
+              false,
+            );
+          if (typeof n.pinDefaults?.assetId === 'string' && n.pinDefaults.assetId)
+            edge(
+              'asset',
+              n.pinDefaults.assetId,
+              ['graphs', String(gi), 'nodes', String(ni), 'pinDefaults', 'assetId'],
+              'blueprint-asset',
+              false,
+            );
+          if (typeof n.pinDefaults?.referenceAsset === 'string' && n.pinDefaults.referenceAsset)
+            edge(
+              'asset',
+              n.pinDefaults.referenceAsset,
+              ['graphs', String(gi), 'nodes', String(ni), 'pinDefaults', 'referenceAsset'],
+              'blueprint-reference-asset',
+              false,
+            );
           if (
-            (n.type === 'layer.addComponent' || n.type === 'film.spawnComponentScene') &&
+            n.type === 'timeline.overlayLayer' &&
             typeof n.pinDefaults?.componentPath === 'string' &&
             n.pinDefaults.componentPath
           ) {
@@ -611,12 +643,28 @@ export class ProjectReferences {
               true,
             );
           }
-          if (n.preview?.assetId)
+          if (n.aiTask?.boundSceneId)
+            edge(
+              'scene',
+              n.aiTask.boundSceneId,
+              ['graphs', String(gi), 'nodes', String(ni), 'aiTask', 'boundSceneId'],
+              'blueprint-ai-scene',
+              false,
+            );
+          if (n.aiTask?.boundComponentPath)
+            edge(
+              'file',
+              n.aiTask.boundComponentPath,
+              ['graphs', String(gi), 'nodes', String(ni), 'aiTask', 'boundComponentPath'],
+              'blueprint-ai-component',
+              false,
+            );
+          if (n.aiTask?.boundAssetId)
             edge(
               'asset',
-              n.preview.assetId,
-              ['graphs', String(gi), 'nodes', String(ni), 'preview', 'assetId'],
-              'blueprint-preview',
+              n.aiTask.boundAssetId,
+              ['graphs', String(gi), 'nodes', String(ni), 'aiTask', 'boundAssetId'],
+              'blueprint-ai-asset',
               false,
             );
         }

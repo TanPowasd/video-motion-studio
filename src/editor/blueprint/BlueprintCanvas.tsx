@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Asset } from '../../core/model.js';
+import type { Asset, Scene } from '../../core/model.js';
 import {
   arePinsCompatible,
   resolveBlueprintNodePins,
-  type BlueprintComment,
   type BlueprintDocument,
   type BlueprintGraph,
   type BlueprintLink,
@@ -15,7 +14,6 @@ import { BlueprintContextMenu } from './BlueprintContextMenu.js';
 import { BlueprintNodeCard } from './BlueprintNodeCard.js';
 import {
   bezierWirePath,
-  commentToneVar,
   fallbackPinWorldPos,
   pinColorVar,
   type BlueprintPaletteAction,
@@ -29,15 +27,15 @@ export interface BlueprintCanvasProps {
   resolveExternal: (path: string) => BlueprintDocument | undefined;
   snapshotFiles: Record<string, string>;
   assets: Asset[];
+  scenes: Scene[];
   selectedNodeIds: string[];
   selectedCommentId?: string;
   executedNodeIds: Set<string>;
-  cachedNodeIds: Set<string>;
   fitTrigger: number;
   onSelectNodes: (ids: string[], commentId?: string) => void;
   onMutateGraph: (mutator: (graph: BlueprintGraph) => BlueprintGraph) => void;
   onOpenMacro: (macroGraphId: string) => void;
-  onAddCommentForSelection: () => void;
+  onDispatchAiNode: (nodeId: string) => void;
 }
 
 interface MarqueeBox {
@@ -53,20 +51,19 @@ export function BlueprintCanvas({
   resolveExternal,
   snapshotFiles,
   assets,
+  scenes,
   selectedNodeIds,
   selectedCommentId,
   executedNodeIds,
-  cachedNodeIds,
   fitTrigger,
   onSelectNodes,
   onMutateGraph,
   onOpenMacro,
-  onAddCommentForSelection,
+  onDispatchAiNode,
 }: BlueprintCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [camera, setCamera] = useState({ panX: 60, panY: 50, zoom: 0.92 });
   const [livePositions, setLivePositions] = useState<Record<string, { x: number; y: number }>>({});
-  const [liveCommentPos, setLiveCommentPos] = useState<Record<string, { x: number; y: number }>>({});
   const [dragPin, setDragPin] = useState<DragPinState | null>(null);
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -87,15 +84,6 @@ export function BlueprintCanvas({
         startClientX: number;
         startClientY: number;
         nodeStarts: Array<{ id: string; x: number; y: number }>;
-        moved: boolean;
-      }
-    | {
-        kind: 'comment';
-        commentId: string;
-        startClientX: number;
-        startClientY: number;
-        commentStart: { x: number; y: number };
-        enclosedNodes: Array<{ id: string; x: number; y: number }>;
         moved: boolean;
       }
     | {
@@ -136,12 +124,6 @@ export function BlueprintCanvas({
       maxX = Math.max(maxX, n.x + 290);
       maxY = Math.max(maxY, n.y + 230);
     }
-    for (const c of activeGraph.comments) {
-      minX = Math.min(minX, c.x);
-      minY = Math.min(minY, c.y);
-      maxX = Math.max(maxX, c.x + c.width);
-      maxY = Math.max(maxY, c.y + c.height);
-    }
     const contentW = Math.max(320, maxX - minX);
     const contentH = Math.max(240, maxY - minY);
     const zoom = Math.max(
@@ -160,14 +142,6 @@ export function BlueprintCanvas({
         livePositions[n.id] ? { ...n, x: livePositions[n.id].x, y: livePositions[n.id].y } : n,
       ),
     [activeGraph.nodes, livePositions],
-  );
-
-  const displayedComments = useMemo(
-    () =>
-      activeGraph.comments.map((c) =>
-        liveCommentPos[c.id] ? { ...c, x: liveCommentPos[c.id].x, y: liveCommentPos[c.id].y } : c,
-      ),
-    [activeGraph.comments, liveCommentPos],
   );
 
   useLayoutEffect(() => {
@@ -306,7 +280,7 @@ export function BlueprintCanvas({
         onMutateGraph((g) => {
           const protectedIds = new Set(
             g.nodes
-              .filter((n) => n.type === 'macro.entry' || n.type === 'event.buildFilm' || n.type === 'event.construct')
+              .filter((n) => n.type === 'macro.entry' || n.type === 'event.buildTimeline')
               .map((n) => n.id),
           );
           const toDelete = new Set(selectedNodeIds.filter((id) => !protectedIds.has(id)));
@@ -318,14 +292,11 @@ export function BlueprintCanvas({
           };
         });
         onSelectNodes([], undefined);
-      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        onAddCommentForSelection();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedNodeIds, selectedCommentId, contextMenu, onMutateGraph, onSelectNodes, onAddCommentForSelection]);
+  }, [selectedNodeIds, selectedCommentId, contextMenu, onMutateGraph, onSelectNodes]);
 
   // Global pointer tracking for active canvas gestures
   useEffect(() => {
@@ -358,22 +329,6 @@ export function BlueprintCanvas({
             };
           }
           setLivePositions(next);
-        }
-      } else if (g.kind === 'comment') {
-        const dx = (e.clientX - g.startClientX) / camera.zoom;
-        const dy = (e.clientY - g.startClientY) / camera.zoom;
-        if (Math.hypot(dx, dy) > 2) g.moved = true;
-        if (g.moved) {
-          const snapDx = Math.round(dx / 8) * 8;
-          const snapDy = Math.round(dy / 8) * 8;
-          setLiveCommentPos({
-            [g.commentId]: { x: g.commentStart.x + snapDx, y: g.commentStart.y + snapDy },
-          });
-          const nextNodes: Record<string, { x: number; y: number }> = {};
-          for (const n of g.enclosedNodes) {
-            nextNodes[n.id] = { x: n.x + snapDx, y: n.y + snapDy };
-          }
-          setLivePositions(nextNodes);
         }
       } else if (g.kind === 'marquee') {
         const w = screenToWorld(e.clientX, e.clientY);
@@ -429,18 +384,6 @@ export function BlueprintCanvas({
           ...gr,
           nodes: gr.nodes.map((n) => (latest[n.id] ? { ...n, x: latest[n.id].x, y: latest[n.id].y } : n)),
         }));
-      } else if (g.kind === 'comment' && g.moved) {
-        const latestC = liveCommentPos;
-        const latestN = livePositions;
-        setLiveCommentPos({});
-        setLivePositions({});
-        onMutateGraph((gr) => ({
-          ...gr,
-          comments: gr.comments.map((c) =>
-            latestC[c.id] ? { ...c, x: latestC[c.id].x, y: latestC[c.id].y } : c,
-          ),
-          nodes: gr.nodes.map((n) => (latestN[n.id] ? { ...n, x: latestN[n.id].x, y: latestN[n.id].y } : n)),
-        }));
       } else if (g.kind === 'marquee') {
         if (marquee && (marquee.x1 - marquee.x0 > 6 || marquee.y1 - marquee.y0 > 6)) {
           const hits = activeGraph.nodes
@@ -473,7 +416,6 @@ export function BlueprintCanvas({
     dragPin,
     camera.zoom,
     livePositions,
-    liveCommentPos,
     marquee,
     activeGraph.nodes,
     selectedNodeIds,
@@ -714,48 +656,6 @@ export function BlueprintCanvas({
           transform: `translate(${camera.panX}px, ${camera.panY}px) scale(${camera.zoom})`,
         }}
       >
-        {/* Comment Boxes Layer (behind wires & nodes) */}
-        {displayedComments.map((cmt: BlueprintComment) => {
-          const isSel = selectedCommentId === cmt.id;
-          return (
-            <div
-              key={cmt.id}
-              className={`bp-comment-box ${isSel ? 'selected' : ''}`}
-              style={{
-                transform: `translate(${cmt.x}px, ${cmt.y}px)`,
-                width: `${cmt.width}px`,
-                height: `${cmt.height}px`,
-                '--bp-cmt-color': commentToneVar(cmt.tone),
-              } as React.CSSProperties}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                e.stopPropagation();
-                onSelectNodes([], cmt.id);
-                const enclosed = activeGraph.nodes
-                  .filter(
-                    (n) =>
-                      n.x >= cmt.x &&
-                      n.y >= cmt.y &&
-                      n.x + 180 <= cmt.x + cmt.width &&
-                      n.y + 80 <= cmt.y + cmt.height,
-                  )
-                  .map((n) => ({ id: n.id, x: n.x, y: n.y }));
-                gestureRef.current = {
-                  kind: 'comment',
-                  commentId: cmt.id,
-                  startClientX: e.clientX,
-                  startClientY: e.clientY,
-                  commentStart: { x: cmt.x, y: cmt.y },
-                  enclosedNodes: enclosed,
-                  moved: false,
-                };
-              }}
-            >
-              <div className="bp-comment-header">{cmt.title}</div>
-            </div>
-          );
-        })}
-
         {/* SVG Cubic Bezier Wires Layer */}
         <svg className="bp-wires-svg" width="8000" height="8000" viewBox="-2000 -2000 8000 8000">
           <g>
@@ -841,9 +741,9 @@ export function BlueprintCanvas({
             graph={activeGraph}
             resolveExternal={resolveExternal}
             assets={assets}
+            scenes={scenes}
             selected={selectedNodeIds.includes(node.id)}
             executed={executedNodeIds.has(node.id)}
-            cachedHit={cachedNodeIds.has(node.id)}
             connectedInPins={inConnectedByNode.get(node.id) ?? new Set()}
             connectedOutPins={outConnectedByNode.get(node.id) ?? new Set()}
             compatibleTargetPins={compatibleByNode.get(node.id)}
@@ -859,18 +759,13 @@ export function BlueprintCanvas({
                 ),
               }));
             }}
-            onToggleCollapsePreview={(nodeId, collapsed) => {
-              onMutateGraph((g) => ({
-                ...g,
-                nodes: g.nodes.map((n) => (n.id === nodeId ? { ...n, collapsed } : n)),
-              }));
-            }}
             onChangeSequenceCount={(nodeId, nextCount) => {
               onMutateGraph((g) => ({
                 ...g,
                 nodes: g.nodes.map((n) => (n.id === nodeId ? { ...n, sequenceCount: nextCount } : n)),
               }));
             }}
+            onDispatchAiNode={onDispatchAiNode}
           />
         ))}
       </div>
@@ -878,10 +773,10 @@ export function BlueprintCanvas({
       {/* Bottom-Left UE5 Graph Watermark & Controls Hint */}
       <div className="bp-canvas-hud-left" aria-hidden="true">
         <span className="bp-watermark">
-          {activeGraph.kind === 'macro' ? 'MACRO GRAPH' : doc.scope === 'film' ? 'FILM BLUEPRINT' : 'COMPONENT BLUEPRINT'}
+          {activeGraph.kind === 'macro' ? 'MACRO GRAPH' : 'TIMELINE BLUEPRINT'}
         </span>
         <span className="bp-hud-hints">
-          缩放 {Math.round(camera.zoom * 100)}% · 右键搜索节点 · 右键拖拽平移 · 拖拽引脚连线 · Alt+点击断线 · C 注释框
+          缩放 {Math.round(camera.zoom * 100)}% · 右键搜索节点 · 右键拖拽平移 · 拖拽引脚连线 · Alt+点击断线
         </span>
       </div>
 
@@ -908,18 +803,6 @@ export function BlueprintCanvas({
           }}
         >
           <svg viewBox={`${minimapData.minX} ${minimapData.minY} ${minimapData.spanX} ${minimapData.spanY}`}>
-            {displayedComments.map((c) => (
-              <rect
-                key={c.id}
-                x={c.x}
-                y={c.y}
-                width={c.width}
-                height={c.height}
-                rx={12}
-                fill={commentToneVar(c.tone)}
-                fillOpacity={0.18}
-              />
-            ))}
             {displayedNodes.map((n) => {
               const resolved = resolveBlueprintNodePins(n, doc, activeGraph, resolveExternal);
               const toneVar = `var(--vm-bp-hdr-${resolved.headerTone}-a)`;
@@ -947,6 +830,7 @@ export function BlueprintCanvas({
           doc={doc}
           activeGraph={activeGraph}
           snapshotFiles={snapshotFiles}
+          scenes={scenes}
           onSelectAction={handleContextAction}
           onClose={() => setContextMenu(null)}
         />

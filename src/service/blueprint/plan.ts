@@ -3,31 +3,27 @@ import path from 'node:path';
 import { z } from 'zod';
 import { VmotionError, type Operation, type Snapshot } from '../../core/model.js';
 import {
+  blueprintAiTaskSchema,
   blueprintCommentSchema,
   blueprintDocumentSchema,
   blueprintLinkSchema,
-  blueprintNodeBackendSchema,
   blueprintNodeSchema,
   blueprintScopes,
   blueprintVariableSchema,
   collapseNodesToMacro,
   compileBlueprint,
-  createStarterComponentBlueprint,
-  createStarterFilmBlueprint,
+  createStarterTimelineBlueprint,
   isBlueprintPath,
+  resolveBlueprintNodePins,
   type BlueprintDocument,
 } from '../../core/blueprint/index.js';
 import { hash, safePath } from '../../platform/project-files.js';
 import { builtinCandidate } from '../agent-plans.js';
 import { applyOperations } from '../operations.js';
-import { blueprintCacheStats, clearBlueprintCache } from './cache.js';
+import { inspectBlueprintAiTasks } from './ai-tasks.js';
+import { decomposeSequenceToBlueprint } from './decompose.js';
 import { exportBlueprintPack, importBlueprintPack, inspectBlueprintPack } from './pack.js';
-import {
-  localProvidersConfigSchema,
-  readLocalProviders,
-  saveLocalProviders,
-} from './providers.js';
-import { runFilmBlueprint } from './runner.js';
+import { runTimelineBlueprint } from './runner.js';
 
 const bpFileSchema = z
   .string()
@@ -42,7 +38,7 @@ export const blueprintInspectSchema = z
     file: bpFileSchema.optional(),
     scope: z.enum(blueprintScopes).optional(),
     includeDocument: z.boolean().default(false),
-    includeProviders: z.boolean().default(false),
+    includeAiTasks: z.boolean().default(true),
     includeTemplates: z.boolean().default(false),
     offset: z.number().int().nonnegative().default(0),
     limit: z.number().int().min(1).max(100).default(24),
@@ -53,7 +49,14 @@ export const blueprintPlanActionSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('createStarter'),
-      scope: z.enum(['film', 'component']).default('film'),
+      id: z.string().min(1).max(120).optional(),
+      name: z.string().min(1).max(200).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('decomposeTimeline'),
+      sequenceId: z.string().min(1).max(200).optional(),
       id: z.string().min(1).max(120).optional(),
       name: z.string().min(1).max(200).optional(),
     })
@@ -91,6 +94,15 @@ export const blueprintPlanActionSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('insertAfterNode'),
+      graphId: z.string().min(1).max(200).optional(),
+      afterNodeId: z.string().min(1).max(200),
+      afterClipPin: z.string().min(1).max(120).optional(),
+      node: blueprintNodeSchema,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('updateNode'),
       graphId: z.string().min(1).max(200).optional(),
       nodeId: z.string().min(1).max(200),
@@ -102,7 +114,7 @@ export const blueprintPlanActionSchema = z.discriminatedUnion('type', [
           collapsed: z.boolean().optional(),
           sequenceCount: z.number().int().min(1).max(12).optional(),
           pinDefaults: z.record(z.unknown()).optional(),
-          backend: blueprintNodeBackendSchema.optional(),
+          aiTask: blueprintAiTaskSchema.optional(),
         })
         .strict(),
     })
@@ -167,8 +179,6 @@ export const blueprintRunSchema = z
     file: bpFileSchema,
     mode: z.enum(['apply', 'plan']).default('apply'),
     instanceOverrides: z.record(z.unknown()).optional(),
-    bypassCache: z.boolean().default(false),
-    clearCacheFirst: z.boolean().default(false),
     targetSequenceId: z.string().min(1).max(200).optional(),
   })
   .strict();
@@ -191,13 +201,11 @@ export const blueprintPackImportSchema = z
   })
   .strict();
 
-export const blueprintProvidersUpdateSchema = z
-  .object({
-    providers: localProvidersConfigSchema.shape.providers,
-  })
-  .strict();
-
-function discoverBlueprintFiles(snapshot: Snapshot): Array<{ file: string; doc: BlueprintDocument; rawHash: string }> {
+function discoverBlueprintFiles(snapshot: Snapshot): Array<{
+  file: string;
+  doc: BlueprintDocument;
+  rawHash: string;
+}> {
   const list: Array<{ file: string; doc: BlueprintDocument; rawHash: string }> = [];
   for (const [file, text] of Object.entries(snapshot.files)) {
     if (!file.startsWith('components/') || !file.endsWith('.json')) continue;
@@ -230,8 +238,6 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
     }
   };
 
-  const cache = await blueprintCacheStats(root);
-  const providers = req.includeProviders ? (await readLocalProviders(root)).providers : undefined;
   let templates: string[] | undefined;
   if (req.includeTemplates) {
     try {
@@ -250,6 +256,7 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
     }
     const doc = blueprintDocumentSchema.parse(JSON.parse(text));
     const compile = compileBlueprint(doc, resolveExt);
+    const aiTasks = req.includeAiTasks ? inspectBlueprintAiTasks(snapshot, req.file, doc) : undefined;
     return {
       revision: snapshot.revision,
       file: req.file,
@@ -257,6 +264,7 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
       id: doc.id,
       name: doc.name,
       scope: doc.scope,
+      targetSequenceId: doc.targetSequenceId ?? snapshot.project.activeSequence,
       compile,
       variables: doc.variables,
       instanceValues: doc.instanceValues,
@@ -268,9 +276,8 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
         linkCount: g.links.length,
         commentCount: g.comments.length,
       })),
-      cache,
+      ...(aiTasks ? { aiTasks } : {}),
       ...(req.includeDocument ? { document: doc } : {}),
-      ...(providers ? { providers } : {}),
       ...(templates ? { templates } : {}),
     };
   }
@@ -285,9 +292,9 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
     total: all.length,
     offset: req.offset,
     nextOffset: req.offset + req.limit < all.length ? req.offset + req.limit : null,
-    cache,
     items: slice.map(({ file, doc, rawHash }) => {
       const compiled = compileBlueprint(doc, resolveExt);
+      const tasks = inspectBlueprintAiTasks(snapshot, file, doc);
       return {
         file,
         hash: rawHash,
@@ -298,30 +305,43 @@ export async function inspectBlueprints(root: string, snapshot: Snapshot, raw: u
         errors: compiled.diagnostics.filter((d) => d.severity === 'error').length,
         graphs: doc.graphs.length,
         nodes: compiled.stats.nodeCount,
+        aiTaskCounts: {
+          total: tasks.length,
+          pending: tasks.filter((t) => t.status === 'pending' || t.stale).length,
+          dispatched: tasks.filter((t) => t.status === 'dispatched' || t.status === 'claimed').length,
+          done: tasks.filter((t) => t.status === 'done' && !t.stale).length,
+        },
         publicVariables: doc.variables
           .filter((v) => v.instanceEditable)
           .map((v) => ({ name: v.name, label: v.label, type: v.type, isArray: v.isArray })),
       };
     }),
-    ...(providers ? { providers } : {}),
     ...(templates ? { templates } : {}),
   };
 }
 
 export function applyBlueprintActions(
+  snapshot: Snapshot,
   existing: BlueprintDocument | undefined,
   file: string,
   actions: Array<z.output<typeof blueprintPlanActionSchema>>,
 ): BlueprintDocument {
   let doc = existing ? structuredClone(existing) : undefined;
+  const sceneIds = snapshot.scenes.filter((s) => !s.still).map((s) => s.id);
 
   for (const action of actions) {
     if (action.type === 'createStarter') {
-      const defaultId = path.basename(file, '.json').replace(/\.bp$/, '') || 'bp-main';
-      doc =
-        action.scope === 'component'
-          ? createStarterComponentBlueprint(action.id ?? defaultId, action.name)
-          : createStarterFilmBlueprint(action.id ?? defaultId, action.name);
+      const defaultId = path.basename(file, '.json').replace(/\.bp$/, '') || 'bp-timeline';
+      doc = createStarterTimelineBlueprint(action.id ?? defaultId, action.name, sceneIds);
+      continue;
+    }
+    if (action.type === 'decomposeTimeline') {
+      const defaultId = path.basename(file, '.json').replace(/\.bp$/, '') || 'bp-decomposed';
+      doc = decomposeSequenceToBlueprint(snapshot, {
+        id: action.id ?? defaultId,
+        name: action.name,
+        sequenceId: action.sequenceId,
+      });
       continue;
     }
     if (action.type === 'replaceDocument') {
@@ -331,7 +351,7 @@ export function applyBlueprintActions(
     if (!doc) {
       throw new VmotionError(
         'BLUEPRINT_NOT_FOUND',
-        `蓝图 "${file}" 尚不存在，请先使用 createStarter 或 replaceDocument 创建`,
+        `蓝图 "${file}" 尚不存在，请先使用 createStarter 或 decomposeTimeline 创建`,
       );
     }
 
@@ -345,7 +365,9 @@ export function applyBlueprintActions(
 
     switch (action.type) {
       case 'upsertVariable': {
-        const idx = doc.variables.findIndex((v) => v.name === action.variable.name || v.id === action.variable.id);
+        const idx = doc.variables.findIndex(
+          (v) => v.name === action.variable.name || v.id === action.variable.id,
+        );
         if (idx >= 0) doc.variables[idx] = action.variable;
         else doc.variables.push(action.variable);
         break;
@@ -364,6 +386,76 @@ export function applyBlueprintActions(
         g.nodes.push(action.node);
         break;
       }
+      case 'insertAfterNode': {
+        const g = pickGraph(action.graphId);
+        const afterNode = g.nodes.find((n) => n.id === action.afterNodeId);
+        if (!afterNode) {
+          throw new VmotionError('BLUEPRINT_NODE_MISSING', `找不到前置节点: ${action.afterNodeId}`);
+        }
+        const inserted = structuredClone(action.node);
+        inserted.x = afterNode.x + 290;
+        inserted.y = afterNode.y;
+        // Shift nodes to the right on the same row so inserted node has clean visual breathing room
+        for (const n of g.nodes) {
+          if (n.id !== afterNode.id && n.x >= afterNode.x + 220 && Math.abs(n.y - afterNode.y) < 180) {
+            n.x += 290;
+          }
+        }
+        g.nodes.push(inserted);
+
+        const afterPins = resolveBlueprintNodePins(afterNode, doc, g);
+        const newPins = resolveBlueprintNodePins(inserted, doc, g);
+
+        // 1. Splice execution wire (then -> exec -> then)
+        const execOutPin = afterPins.outputs.find((p) => p.type === 'exec')?.name;
+        const execInPin = newPins.inputs.find((p) => p.type === 'exec')?.name;
+        const newExecOutPin = newPins.outputs.find((p) => p.type === 'exec')?.name;
+        if (execOutPin && execInPin) {
+          const oldExecIdx = g.links.findIndex(
+            (l) => l.fromNodeId === afterNode.id && l.fromPin === execOutPin,
+          );
+          if (oldExecIdx >= 0 && newExecOutPin) {
+            const oldTarget = g.links[oldExecIdx];
+            g.links[oldExecIdx] = {
+              ...oldTarget,
+              fromNodeId: inserted.id,
+              fromPin: newExecOutPin,
+            };
+          }
+          g.links.push({
+            id: `l-ins-exec-${inserted.id}`,
+            fromNodeId: afterNode.id,
+            fromPin: execOutPin,
+            toNodeId: inserted.id,
+            toPin: execInPin,
+          });
+        }
+
+        // 2. Splice clip data wire (clip/firstClip/tailClip -> clip/inputClip/baseClip -> clip)
+        const srcClipPin =
+          action.afterClipPin ??
+          afterPins.outputs.find((p) => p.type === 'clip')?.name;
+        const dstClipInPin = newPins.inputs.find((p) => p.type === 'clip')?.name;
+        const dstClipOutPin = newPins.outputs.find((p) => p.type === 'clip')?.name;
+        if (srcClipPin && dstClipInPin) {
+          if (dstClipOutPin) {
+            for (const link of g.links) {
+              if (link.fromNodeId === afterNode.id && link.fromPin === srcClipPin) {
+                link.fromNodeId = inserted.id;
+                link.fromPin = dstClipOutPin;
+              }
+            }
+          }
+          g.links.push({
+            id: `l-ins-clip-${inserted.id}`,
+            fromNodeId: afterNode.id,
+            fromPin: srcClipPin,
+            toNodeId: inserted.id,
+            toPin: dstClipInPin,
+          });
+        }
+        break;
+      }
       case 'updateNode': {
         const g = pickGraph(action.graphId);
         const target = g.nodes.find((n) => n.id === action.nodeId);
@@ -376,8 +468,8 @@ export function applyBlueprintActions(
         if (action.patch.pinDefaults) {
           target.pinDefaults = { ...target.pinDefaults, ...action.patch.pinDefaults };
         }
-        if (action.patch.backend) {
-          target.backend = { ...(target.backend ?? { mode: 'auto' }), ...(action.patch.backend as any) };
+        if (action.patch.aiTask) {
+          target.aiTask = { ...target.aiTask, ...action.patch.aiTask };
         }
         break;
       }
@@ -390,9 +482,13 @@ export function applyBlueprintActions(
       }
       case 'addLink': {
         const g = pickGraph(action.graphId);
-        // Replace existing incoming link on data pin automatically (UE style)
         g.links = g.links.filter(
-          (l) => !(l.toNodeId === action.link.toNodeId && l.toPin === action.link.toPin && action.link.toPin !== 'exec'),
+          (l) =>
+            !(
+              l.toNodeId === action.link.toNodeId &&
+              l.toPin === action.link.toPin &&
+              action.link.toPin !== 'exec'
+            ),
         );
         g.links.push(action.link);
         break;
@@ -428,7 +524,7 @@ export async function planBlueprint(root: string, snapshot: Snapshot, raw: unkno
   const req = blueprintPlanSchema.parse(omitRpcEnvelope(raw));
   const existingRaw = snapshot.files[req.file];
   const existingDoc = existingRaw ? blueprintDocumentSchema.parse(JSON.parse(existingRaw)) : undefined;
-  const nextDoc = applyBlueprintActions(existingDoc, req.file, req.actions);
+  const nextDoc = applyBlueprintActions(snapshot, existingDoc, req.file, req.actions);
 
   const operations: Operation[] = [
     {
@@ -442,6 +538,7 @@ export async function planBlueprint(root: string, snapshot: Snapshot, raw: unkno
     const r = candidate.files[ext];
     return r ? blueprintDocumentSchema.parse(JSON.parse(r)) : undefined;
   });
+  const aiTasks = inspectBlueprintAiTasks(candidate, req.file, nextDoc);
 
   const input = {
     revision: req.revision ?? snapshot.revision,
@@ -452,6 +549,7 @@ export async function planBlueprint(root: string, snapshot: Snapshot, raw: unkno
     file: req.file,
     scope: nextDoc.scope,
     compile: compiled,
+    aiTaskCount: aiTasks.length,
   });
 }
 
@@ -462,45 +560,38 @@ export async function executeBlueprintRun(
   transact: (ops: Operation[], rev?: string) => Promise<Record<string, unknown>>,
 ) {
   const req = blueprintRunSchema.parse(omitRpcEnvelope(raw));
-  if (req.clearCacheFirst) await clearBlueprintCache(root);
-
-  const runResult = await runFilmBlueprint(root, snapshot, req.file, {
+  const runResult = await runTimelineBlueprint(root, snapshot, req.file, {
     instanceOverrides: req.instanceOverrides,
-    bypassCache: req.bypassCache,
     targetSequenceId: req.targetSequenceId,
   });
 
-  const totalCacheHits = runResult.traces.reduce((s, t) => s + t.cacheHits, 0);
+  const fps = snapshot.project.fps.num / snapshot.project.fps.den;
   const blueprintSummary = {
     file: req.file,
     sequenceId: runResult.sequenceId,
     durationFrames: runResult.durationFrames,
-    durationSec: runResult.durationSec,
-    clipCount: runResult.clipCount,
+    durationSec: Math.round((runResult.durationFrames / fps) * 100) / 100,
+    placedClips: runResult.placedClips,
     createdScenes: runResult.createdScenes,
-    generatedAssets: runResult.generatedAssets,
-    executedNodes: runResult.executedNodeIds.length,
-    executedNodeIds: runResult.executedNodeIds,
-    cachedNodeIds: runResult.cachedNodeIds,
-    cacheHits: totalCacheHits,
-    traces: runResult.traces,
+    transitionsCreated: runResult.transitionsCreated,
+    pendingAiTasks: runResult.pendingAiTasks,
   };
 
   if (req.mode === 'plan') {
-    const candidate = applyOperations(root, snapshot, runResult.operations);
     const input = {
       revision: req.revision ?? snapshot.revision,
       operations: runResult.operations,
       visual: false,
     };
-    return builtinCandidate(root, input, candidate.revision, 'stored', {
+    return builtinCandidate(root, input, runResult.candidate.revision, 'stored', {
       blueprint: blueprintSummary,
     });
   }
 
-  const committed = await transact(runResult.operations, req.revision ?? snapshot.revision);
+  const committedState = await transact(runResult.operations, req.revision ?? snapshot.revision);
   return {
-    ...committed,
+    ...committedState,
+    committed: true,
     blueprint: blueprintSummary,
   };
 }
@@ -562,5 +653,3 @@ export async function planBlueprintPackImport(root: string, snapshot: Snapshot, 
     },
   });
 }
-
-export { saveLocalProviders, readLocalProviders };

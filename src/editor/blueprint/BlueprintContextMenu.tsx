@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { Scene } from '../../core/model.js';
 import type { BlueprintDocument, BlueprintGraph } from '../../core/blueprint/index.js';
 import { Icon } from '../Icons.js';
 import {
@@ -15,6 +16,7 @@ export interface BlueprintContextMenuProps {
   doc: BlueprintDocument;
   activeGraph: BlueprintGraph;
   snapshotFiles: Record<string, string>;
+  scenes: Scene[];
   onSelectAction: (action: BlueprintPaletteAction) => void;
   onClose: () => void;
 }
@@ -24,6 +26,7 @@ export function BlueprintContextMenu({
   doc,
   activeGraph,
   snapshotFiles,
+  scenes,
   onSelectAction,
   onClose,
 }: BlueprintContextMenuProps) {
@@ -58,8 +61,9 @@ export function BlueprintContextMenu({
         query,
         contextSensitive,
         fromPin: menu.fromPin,
+        scenes,
       }),
-    [doc, activeGraph, snapshotFiles, query, contextSensitive, menu.fromPin],
+    [doc, activeGraph, snapshotFiles, scenes, query, contextSensitive, menu.fromPin],
   );
 
   useEffect(() => {
@@ -122,7 +126,7 @@ export function BlueprintContextMenu({
             ref={inputRef}
             type="text"
             value={query}
-            placeholder="搜索节点、流程控制、变量、运算、生成接口…"
+            placeholder="搜索片段拆分、AI 要求节点、动效预设、运镜、滤镜、转场、变量…"
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>

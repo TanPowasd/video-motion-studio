@@ -88,7 +88,16 @@ describe('skills/vmotion', () => {
       plugin: ['pack', 'install'],
       inbox: ['list', 'get', 'wait', 'claim', 'done', 'ask'],
       slides: ['inspect', 'import', 'plan'],
-      blueprint: ['list', 'inspect', 'create', 'run', 'pack-export', 'pack-import'],
+      blueprint: [
+        'list',
+        'inspect',
+        'create',
+        'decompose',
+        'run',
+        'ai-task',
+        'pack-export',
+        'pack-import',
+      ],
       history: ['log', 'show', 'diff', 'checkout', 'revert'],
       remote: [
         'serve',

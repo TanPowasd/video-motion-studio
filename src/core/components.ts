@@ -19,14 +19,6 @@ import {
 import { evaluateNode } from './time.js';
 import { PluginRegistry } from './plugins.js';
 import { lintJsxSource } from './jsx-lint.js';
-import {
-  blueprintDocumentSchema,
-  blueprintParameters,
-  compileBlueprint,
-  evaluateComponentBlueprint,
-  isBlueprintPath,
-  type BlueprintDocument,
-} from './blueprint/index.js';
 const canonical = (value: any): string =>
   JSON.stringify(value, (_key, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -403,88 +395,7 @@ export class ComponentHost {
       throw e;
     }
   }
-  private isBlueprintSource(snapshot: Snapshot, source: string): boolean {
-    if (!source.endsWith('.json')) return false;
-    if (isBlueprintPath(source)) return true;
-    const raw = snapshot.files[source];
-    return typeof raw === 'string' && raw.includes('"blueprint"') && raw.includes('"kind"');
-  }
-  private loadBlueprintComponent(snapshot: Snapshot, source: string) {
-    safePath(this.root, source);
-    const raw = snapshot.files[source];
-    if (!raw) throw new VmotionError('MISSING_COMPONENT', `Component not found: ${source}`);
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(raw);
-    } catch (e) {
-      throw new VmotionError('COMPONENT_COMPILE', `Invalid Blueprint JSON: ${(e as Error).message}`, {
-        file: source,
-      });
-    }
-    let doc: BlueprintDocument;
-    try {
-      doc = blueprintDocumentSchema.parse(parsedJson);
-    } catch (e) {
-      throw new VmotionError('COMPONENT_COMPILE', `Invalid Blueprint schema: ${(e as Error).message}`, {
-        file: source,
-      });
-    }
-    if (doc.scope !== 'component') {
-      throw new VmotionError(
-        'BLUEPRINT_SCOPE',
-        `Blueprint "${doc.name}" has scope "${doc.scope}" and cannot be mounted directly as a scene component layer`,
-        { file: source },
-      );
-    }
-    const resolveExternal = (extPath: string): BlueprintDocument | undefined => {
-      const extRaw = snapshot.files[extPath];
-      if (!extRaw) return undefined;
-      try {
-        return blueprintDocumentSchema.parse(JSON.parse(extRaw));
-      } catch {
-        return undefined;
-      }
-    };
-    const compiled = compileBlueprint(doc, resolveExternal);
-    const firstErr = compiled.diagnostics.find((d) => d.severity === 'error');
-    if (firstErr) {
-      throw new VmotionError('BLUEPRINT_COMPILE', firstErr.message, { file: source });
-    }
-    let parameters: Record<string, Parameter>;
-    try {
-      parameters = validateParameterDefinitions(blueprintParameters(doc));
-    } catch (e) {
-      if (e instanceof ParameterError)
-        throw new VmotionError(e.code, e.message, { file: source, path: e.path });
-      throw e;
-    }
-    return {
-      doc,
-      parameters,
-      dependencies: [source, ...compiled.dependencies.filter((f) => snapshot.files[f] !== undefined)],
-      resolveExternal,
-    };
-  }
   async describe(snapshot: Snapshot, source: string, options: { schema?: boolean } = {}) {
-    if (this.isBlueprintSource(snapshot, source)) {
-      const bp = this.loadBlueprintComponent(snapshot, source);
-      const parameters = bp.parameters;
-      return {
-        name: bp.doc.name,
-        parameters,
-        defaults: resolveParameters(parameters, {}),
-        jsonSchema:
-          options.schema === false
-            ? undefined
-            : {
-                type: 'object',
-                properties: Object.fromEntries(
-                  Object.entries(parameters).map(([key, spec]) => [key, parameterJsonSchema(spec)]),
-                ),
-                additionalProperties: false,
-              },
-      };
-    }
     const metadata = (await this.load(snapshot, source)).metadata,
       parameters = metadata.parameters ?? {};
     return {
@@ -528,9 +439,6 @@ export class ComponentHost {
     });
   }
   async sourceDependencies(snapshot: Snapshot, source: string) {
-    if (this.isBlueprintSource(snapshot, source)) {
-      return this.loadBlueprintComponent(snapshot, source).dependencies;
-    }
     await this.load(snapshot, source);
     const record = (this.moduleDependencies.get(source) ?? []).find((r) =>
       this.matches(snapshot, r.probes),
@@ -539,32 +447,6 @@ export class ComponentHost {
   }
   async render(snapshot: Snapshot, node: Node, context: ComponentContext) {
     this.stats.renderCalls++;
-    if (this.isBlueprintSource(snapshot, node.component!)) {
-      const bp = this.loadBlueprintComponent(snapshot, node.component!);
-      let params: Record<string, unknown>;
-      try {
-        params = resolveParameters(bp.parameters, node.params);
-      } catch (e) {
-        if (e instanceof ParameterError)
-          throw new VmotionError(e.code, e.message, {
-            file: node.component,
-            path: e.path,
-            nodeId: node.id,
-          });
-        throw e;
-      }
-      const hostScene = snapshot.scenes.find((s) => s.nodes.some((n) => n.id === node.id));
-      const durationFrames =
-        node.end !== undefined
-          ? Math.max(1, node.end - (node.start ?? 0))
-          : (hostScene?.duration ?? Math.max(1, Math.round(context.fps * 4)));
-      return evaluateComponentBlueprint(
-        bp.doc,
-        { ...context, durationFrames },
-        params,
-        { resolveBlueprint: bp.resolveExternal },
-      );
-    }
     const loaded = await this.load(snapshot, node.component!);
     let params: Record<string, unknown>;
     try {

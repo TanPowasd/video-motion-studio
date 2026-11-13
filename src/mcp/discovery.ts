@@ -43,7 +43,7 @@ const categoryAliases: Record<ToolCategory, string> = {
     '远程 网络 协同 同步 拉取 推送 锁 租约 冲突 多机 远程渲染 域名 端口 remote network sync pull push lock lease peer collaborate domain',
   glyphs: '字形 字形库 偏旁 部件 拼字 造字 IDS 笔画 无字体 glyph radical component typeface stroke',
   blueprint:
-    '蓝图 UE 节点图 执行流 引脚 变量 公开参数 宏 子图 折叠 系列母版 填参 vmbp blueprint graph node pin macro',
+    '蓝图 UE 时间线拆解 节点图 要求节点 ai提示词 动效 运镜 滤镜 转场 拆分 引脚 变量 公开参数 宏 填参 vmbp blueprint graph node pin macro',
 };
 const defaultToolAnnotations = {
   readOnlyHint: false,

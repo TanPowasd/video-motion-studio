@@ -1,8 +1,7 @@
+import type { Scene } from '../../core/model.js';
 import {
   arePinsCompatible,
   BLUEPRINT_NODE_CATALOG,
-  blueprintDocumentSchema,
-  isBlueprintPath,
   resolveBlueprintNodePins,
   type BlueprintDocument,
   type BlueprintGraph,
@@ -85,12 +84,8 @@ export function pinTypeLabel(type: BlueprintPinType, isArray?: boolean): string 
     color: '颜色 (Color)',
     vec2: '二维向量 (Vec2)',
     asset: '素材引用 (Asset)',
-    image: '图像 (Image)',
-    video: '视频 (Video)',
-    audio: '音频 (Audio)',
     scene: '场景 (Scene)',
     clip: '轨道片段 (Clip)',
-    layer: '画面图层 (Layer)',
     struct: '结构体 (Struct)',
     any: '通配 (Wildcard)',
   };
@@ -128,7 +123,7 @@ export function fallbackPinWorldPos(
   const resolved = resolveBlueprintNodePins(node, doc, graph, resolveExternal);
   const list = direction === 'in' ? resolved.inputs : resolved.outputs;
   const idx = Math.max(0, list.findIndex((p) => p.name === pinName));
-  const width = resolved.hasMediaPreview ? 276 : resolved.headerTone === 'pure' ? 216 : 248;
+  const width = resolved.isAiRequirement ? 286 : resolved.headerTone === 'pure' ? 216 : 248;
   const headerH = resolved.headerTone === 'pure' ? 28 : 34;
   return {
     x: direction === 'in' ? node.x + 14 : node.x + width - 14,
@@ -158,7 +153,8 @@ function matchCompatiblePin(
 
 /**
  * Builds the context-sensitive UE Blueprint action menu items for a given graph scope,
- * including builtin nodes, Get/Set Variable nodes, local Macro calls, and project Component Blueprints.
+ * including builtin Timeline/Motion/FX/AI Requirement nodes, Get/Set Variable nodes,
+ * local Macro calls, and project Scene / TSX Component quick-pickers.
  */
 export function buildBlueprintContextActions(
   doc: BlueprintDocument,
@@ -168,6 +164,7 @@ export function buildBlueprintContextActions(
     query?: string;
     contextSensitive?: boolean;
     fromPin?: ContextMenuState['fromPin'];
+    scenes?: Scene[];
   } = {},
 ): BlueprintPaletteAction[] {
   const effectiveScope: BlueprintScope = activeGraph.kind === 'macro' ? 'macro' : doc.scope;
@@ -187,7 +184,6 @@ export function buildBlueprintContextActions(
     }
     if (!spec.scopes.includes(effectiveScope)) continue;
     if (spec.headerTone === 'event') {
-      // Only allow 1 entry event per EventGraph
       if (activeGraph.nodes.some((n) => n.type === spec.type)) continue;
     }
     rawActions.push({
@@ -205,6 +201,9 @@ export function buildBlueprintContextActions(
         x: Math.round(x),
         y: Math.round(y),
         pinDefaults: {},
+        ...(spec.type === 'ai.requirement'
+          ? { aiTask: { status: 'pending' as const, deliverable: 'modify-scene' as const } }
+          : {}),
       }),
     });
   }
@@ -282,38 +281,69 @@ export function buildBlueprintContextActions(
     });
   }
 
-  // Project Component Blueprints quick-spawn in Film Blueprints!
-  if (effectiveScope === 'film') {
-    for (const [file, content] of Object.entries(snapshotFiles)) {
-      if (!isBlueprintPath(file)) continue;
-      try {
-        const parsed = blueprintDocumentSchema.parse(JSON.parse(content));
-        if (parsed.scope !== 'component') continue;
-        const spawnSpec = BLUEPRINT_NODE_CATALOG.find((s) => s.type === 'film.spawnComponentScene');
-        if (!spawnSpec) continue;
-        rawActions.push({
-          id: `spawn-comp:${file}`,
-          title: `实例化组件蓝图 · ${parsed.name}`,
-          subtitle: file.split('/').at(-1),
-          category: '工程组件蓝图 (Component Blueprints)',
-          headerTone: 'action',
-          keywords: `spawn component blueprint 组件蓝图 包装 ${parsed.name} ${file}`,
-          inputs: spawnSpec.inputs,
-          outputs: spawnSpec.outputs,
-          createNode: (id, x, y) => ({
-            id,
-            type: 'film.spawnComponentScene',
-            title: `组件包装 · ${parsed.name}`,
-            x: Math.round(x),
-            y: Math.round(y),
-            pinDefaults: {
-              sceneName: parsed.name,
-              componentPath: file,
-              durationSec: 4,
-            },
-          }),
-        });
-      } catch {}
+  // Project Scenes quick-segment actions
+  const segSpec = BLUEPRINT_NODE_CATALOG.find((s) => s.type === 'timeline.sceneSegment');
+  if (segSpec && options.scenes?.length) {
+    for (const scn of options.scenes.filter((s) => !s.still).slice(0, 16)) {
+      rawActions.push({
+        id: `scene-seg:${scn.id}`,
+        title: `取出场景片段 · ${scn.name}`,
+        subtitle: `${scn.id} (${scn.duration}F)`,
+        category: '工程已有场景 (Project Scenes)',
+        headerTone: 'action',
+        keywords: `scene segment 取出 场景 片段 ${scn.name} ${scn.id}`,
+        inputs: segSpec.inputs,
+        outputs: segSpec.outputs,
+        createNode: (id, x, y) => ({
+          id,
+          type: 'timeline.sceneSegment',
+          title: `场景片段 · ${scn.name}`,
+          x: Math.round(x),
+          y: Math.round(y),
+          pinDefaults: {
+            sceneId: scn.id,
+            durationFrames: scn.duration,
+            sourceIn: 0,
+            label: scn.name,
+          },
+        }),
+      });
+    }
+  }
+
+  // Project TSX Components quick-overlay actions
+  const ovSpec = BLUEPRINT_NODE_CATALOG.find((s) => s.type === 'timeline.overlayLayer');
+  if (ovSpec) {
+    for (const file of Object.keys(snapshotFiles).sort()) {
+      if (!file.startsWith('components/') || (!file.endsWith('.tsx') && !file.endsWith('.ts'))) {
+        continue;
+      }
+      if (file.includes('/transitions/')) continue;
+      const base = file.split('/').at(-1) ?? file;
+      rawActions.push({
+        id: `tsx-ov:${file}`,
+        title: `叠加 TSX 组件 · ${base}`,
+        subtitle: file,
+        category: '工程代码组件 (TSX Overlays)',
+        headerTone: 'action',
+        keywords: `overlay tsx component 叠加 包装 组件 ${base} ${file}`,
+        inputs: ovSpec.inputs,
+        outputs: ovSpec.outputs,
+        createNode: (id, x, y) => ({
+          id,
+          type: 'timeline.overlayLayer',
+          title: `叠加组件 · ${base}`,
+          x: Math.round(x),
+          y: Math.round(y),
+          pinDefaults: {
+            componentPath: file,
+            x: 0,
+            y: 0,
+            scale: 1,
+            opacity: 1,
+          },
+        }),
+      });
     }
   }
 
@@ -346,4 +376,85 @@ export function buildBlueprintContextActions(
   }
 
   return filtered;
+}
+
+/**
+ * Pure graph wire-splicer: inserts `insertedNode` immediately after `afterNodeId`,
+ * splicing both the outgoing `exec` wire (`then -> exec -> then`) and the primary `clip`
+ * wire (`clip/firstClip/tailClip -> clip/inputClip/baseClip -> clip/firstClip/tailClip`),
+ * shifting downstream nodes on the same horizontal lane for clean visual spacing.
+ */
+export function spliceNodeAfterInGraph(
+  doc: BlueprintDocument,
+  graph: BlueprintGraph,
+  afterNodeId: string,
+  insertedNode: BlueprintNode,
+  resolveExternal?: (p: string) => BlueprintDocument | undefined,
+): BlueprintGraph {
+  const next = structuredClone(graph);
+  const afterNode = next.nodes.find((n) => n.id === afterNodeId);
+  if (!afterNode) return next;
+
+  const inserted = structuredClone(insertedNode);
+  inserted.x = afterNode.x + 296;
+  inserted.y = afterNode.y;
+
+  for (const n of next.nodes) {
+    if (n.id !== afterNode.id && n.x >= afterNode.x + 220 && Math.abs(n.y - afterNode.y) < 180) {
+      n.x += 296;
+    }
+  }
+  next.nodes.push(inserted);
+
+  const afterPins = resolveBlueprintNodePins(afterNode, doc, next, resolveExternal);
+  const newPins = resolveBlueprintNodePins(inserted, doc, next, resolveExternal);
+
+  const execOutPin = afterPins.outputs.find((p) => p.type === 'exec')?.name;
+  const execInPin = newPins.inputs.find((p) => p.type === 'exec')?.name;
+  const newExecOutPin = newPins.outputs.find((p) => p.type === 'exec')?.name;
+
+  if (execOutPin && execInPin) {
+    const oldExecIdx = next.links.findIndex(
+      (l) => l.fromNodeId === afterNode.id && l.fromPin === execOutPin,
+    );
+    if (oldExecIdx >= 0 && newExecOutPin) {
+      const oldTarget = next.links[oldExecIdx];
+      next.links[oldExecIdx] = {
+        ...oldTarget,
+        fromNodeId: inserted.id,
+        fromPin: newExecOutPin,
+      };
+    }
+    next.links.push({
+      id: `lnk-${crypto.randomUUID().slice(0, 8)}`,
+      fromNodeId: afterNode.id,
+      fromPin: execOutPin,
+      toNodeId: inserted.id,
+      toPin: execInPin,
+    });
+  }
+
+  const clipOutPin = afterPins.outputs.find((p) => p.type === 'clip')?.name;
+  const clipInPin = newPins.inputs.find((p) => p.type === 'clip')?.name;
+  const newClipOutPin = newPins.outputs.find((p) => p.type === 'clip')?.name;
+
+  if (clipOutPin && clipInPin) {
+    if (newClipOutPin) {
+      for (const link of next.links) {
+        if (link.fromNodeId === afterNode.id && link.fromPin === clipOutPin) {
+          link.fromNodeId = inserted.id;
+          link.fromPin = newClipOutPin;
+        }
+      }
+    }
+    next.links.push({
+      id: `lnk-${crypto.randomUUID().slice(0, 8)}`,
+      fromNodeId: afterNode.id,
+      fromPin: clipOutPin,
+      toNodeId: inserted.id,
+      toPin: clipInPin,
+    });
+  }
+
+  return next;
 }

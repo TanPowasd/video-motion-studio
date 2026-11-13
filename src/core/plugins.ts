@@ -26,7 +26,7 @@ export const builtinPluginNames: Record<string, string> = Object.fromEntries(
     cache: '缓存与空间管理',
     review: '画面检查与修复',
     organization: '工程引用、素材与镜头组织',
-    blueprint: 'UE 蓝图编排、组件蓝图与系列模板包',
+    blueprint: 'UE 时间线拆解、动效编排与 MCP 要求蓝图',
   }).map(([id, name]) => ['vmotion.' + id, name]),
 );
 export const builtinPluginVersions: Record<string, string> = Object.fromEntries(

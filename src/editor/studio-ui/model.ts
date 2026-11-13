@@ -12,7 +12,7 @@ export interface ModeInfo {
 }
 export const MODES: ModeInfo[] = [
   { id: 'edit', name: '剪辑', icon: 'film', keys: 'Ctrl+1', hint: '素材库、代理与多轨时间线' },
-  { id: 'blueprint', name: '蓝图', icon: 'blueprint', keys: 'Ctrl+2', hint: 'UE 式全片与组件蓝图、连线编排与实例填参' },
+  { id: 'blueprint', name: '蓝图', icon: 'blueprint', keys: 'Ctrl+2', hint: 'UE 时间线拆解、动效转场串联与 MCP 要求节点' },
   { id: 'motion', name: '动效', icon: 'layers', keys: 'Ctrl+3', hint: '关键帧、曲线、动画层与动作模板' },
   { id: 'effects', name: '特效', icon: 'sparkles', keys: 'Ctrl+4', hint: '效果堆栈、节点图、粒子、抠像与转场' },
   { id: 'music', name: '音乐', icon: 'music', keys: 'Ctrl+5', hint: '编曲、通道架、钢琴卷帘、合成器与混音' },

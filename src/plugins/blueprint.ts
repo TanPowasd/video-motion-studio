@@ -1,33 +1,33 @@
 import type { ToolDefinition } from '../mcp/tool-definition.js';
 import {
+  blueprintAiTaskActionSchema,
   blueprintInspectSchema,
   blueprintPackExportSchema,
   blueprintPackImportSchema,
   blueprintPlanSchema,
-  blueprintProvidersUpdateSchema,
   blueprintRunSchema,
+  executeBlueprintAiTask,
   executeBlueprintPackExport,
   executeBlueprintRun,
   inspectBlueprints,
   planBlueprint,
   planBlueprintPackImport,
-  saveLocalProviders,
 } from '../service/blueprint/index.js';
 import { defineRpcHandler, inlineRpcSchema, invokeRpcHandler } from './rpc-handler.js';
 import type { BuiltinPluginHost, BuiltinPluginModule } from './types.js';
 
 export const blueprintPlugin: BuiltinPluginModule = {
   id: 'vmotion.blueprint',
-  name: 'UE 蓝图编排、组件蓝图与系列模板包',
+  name: 'UE 时间线蓝图拆解、动效串联与 MCP 要求节点',
   version: '1.0.0',
   dependencies: { 'vmotion.editing': '^1.0.0', 'vmotion.composition': '^1.0.0' },
   methods: new Set([
     'blueprintInspect',
     'blueprintPlan',
     'blueprintRun',
+    'blueprintAiTask',
     'blueprintPackExport',
     'blueprintPackImport',
-    'blueprintProviders',
   ]),
   tools(): ToolDefinition[] {
     return (
@@ -38,9 +38,10 @@ export const blueprintPlugin: BuiltinPluginModule = {
           schema: blueprintInspectSchema.shape,
           effect: 'read',
           description:
-            'List or inspect UE-style Film & Component Blueprints (.bp.json): compile diagnostics, public eye-enabled variables, instance values, subgraph counts, content-hash cache stats, and local providers.',
-          categories: ['blueprint', 'editing', 'composition'],
-          keywords: '蓝图 UE blueprint 节点图 变量 公开参数 宏 子图 编译 检查 系列模板',
+            'List or inspect UE-style Timeline Blueprints (.bp.json): compile diagnostics, public eye-enabled variables, instance values, MCP AI requirement nodes with resolved upstream/downstream segment context, and template packs.',
+          categories: ['blueprint', 'editing', 'animation'],
+          keywords:
+            '蓝图 UE blueprint 时间线拆解 节点图 要求节点 ai提示词 变量 公开参数 宏 编译 检查',
           annotations: {
             readOnlyHint: true,
             destructiveHint: false,
@@ -54,9 +55,10 @@ export const blueprintPlugin: BuiltinPluginModule = {
           schema: blueprintPlanSchema.shape,
           effect: 'plan',
           description:
-            'Create or edit a Film or Component Blueprint (.bp.json): createStarter, upsert/remove typed variables with public eye toggle, setInstanceValues for series episodes, add/update/remove UE nodes, links, comment boxes, or collapse selected nodes into a reusable Macro subgraph. Returns a stored candidate plan.',
-          categories: ['blueprint', 'editing', 'composition'],
-          keywords: '蓝图 编辑 创建 连线 引脚 变量 折叠宏 子图 实例填参 候选 plan',
+            'Create, decompose, or edit a Timeline Blueprint (.bp.json): decomposeTimeline from an existing Sequence, createStarter, insertAfterNode wire splicing, AI requirement nodes, motion/camera/filter/transition nodes, public variables, or collapseToMacro. Returns a stored candidate plan.',
+          categories: ['blueprint', 'editing', 'animation'],
+          keywords:
+            '蓝图 拆解时间线 编辑 创建 串入节点 连线 要求节点 动效 转场 变量 折叠宏 plan',
           annotations: {
             readOnlyHint: true,
             destructiveHint: false,
@@ -70,14 +72,32 @@ export const blueprintPlugin: BuiltinPluginModule = {
           schema: blueprintRunSchema.shape,
           effect: 'write',
           description:
-            'Execute a Film Blueprint (Event Build Film ▷): runs control-flow loops/branches/macros, generative/HTTP nodes (with automatic SHA-256 content-hash caching), spawns Component Blueprint scenes, and assembles multi-track Sequence clips & subtitles in one undoable transaction (or mode="plan" candidate).',
-          categories: ['blueprint', 'editing'],
-          keywords: '运行蓝图 执行 成片 循环 配音 生图 缓存 序列 组装 run film blueprint',
+            'Execute a Timeline Blueprint (Event Build Timeline ▷): evaluates control flow, segment splits/trims, native motion cues/springs/camera moves/filters, bound AI requirement nodes, and sceneTransition chains into multi-track Sequence clips & captions in one undoable transaction (or mode="plan" candidate).',
+          categories: ['blueprint', 'editing', 'animation'],
+          keywords:
+            '运行蓝图 应用到时间线 同步 片段 动效 运镜 滤镜 转场 字幕 序列 run timeline blueprint',
           annotations: {
             readOnlyHint: false,
             destructiveHint: false,
             idempotentHint: false,
-            openWorldHint: true,
+            openWorldHint: false,
+          },
+        },
+        {
+          name: 'blueprint_ai_task',
+          method: 'blueprintAiTask',
+          schema: blueprintAiTaskActionSchema.shape,
+          effect: 'write',
+          description:
+            'Manage MCP AI Requirement Nodes (ai.requirement) inside a Blueprint: dispatch pending requirement nodes with upstream clip/scene context into .vmotion/requests/ Inbox, claim, complete by binding boundSceneId/boundComponentPath/boundAssetId + summary, or reset.',
+          categories: ['blueprint', 'editing'],
+          keywords:
+            '蓝图 AI要求节点 ai提示词 派发 认领 完成 绑定场景 收件箱 requirement inbox task',
+          annotations: {
+            readOnlyHint: false,
+            destructiveHint: false,
+            idempotentHint: false,
+            openWorldHint: false,
           },
         },
         {
@@ -86,7 +106,7 @@ export const blueprintPlugin: BuiltinPluginModule = {
           schema: blueprintPackExportSchema.shape,
           effect: 'write',
           description:
-            'Export a portable deterministic .vmbp Blueprint Pack ZIP bundling the Blueprint, referenced sub-macros, Component Blueprints, and locked style/brand assets while stripping local caches and private endpoints.',
+            'Export a portable deterministic .vmbp Blueprint Pack ZIP bundling the Timeline Blueprint, referenced sub-macros, TSX overlay components, and locked style/brand assets while stripping ephemeral request IDs.',
           categories: ['blueprint'],
           keywords: '导出 蓝图包 vmbp 母版 系列模板 复用 打包 export pack',
           annotations: {
@@ -107,22 +127,6 @@ export const blueprintPlugin: BuiltinPluginModule = {
           keywords: '导入 蓝图包 vmbp 母版 系列模板 安装 import pack',
           annotations: {
             readOnlyHint: true,
-            destructiveHint: false,
-            idempotentHint: true,
-            openWorldHint: false,
-          },
-        },
-        {
-          name: 'blueprint_providers',
-          method: 'blueprintProviders',
-          schema: blueprintProvidersUpdateSchema.shape,
-          effect: 'write',
-          description:
-            'Save local/LAN HTTP or custom workflow provider endpoints in git-ignored .vmotion/providers.local.json without exposing keys in project files.',
-          categories: ['blueprint'],
-          keywords: '本地模型 接口 端点 provider http tts 生图 配置',
-          annotations: {
-            readOnlyHint: false,
             destructiveHint: false,
             idempotentHint: true,
             openWorldHint: false,
@@ -163,6 +167,21 @@ export const blueprintRpcHandlers = {
       );
     },
   ),
+  blueprintAiTask: defineRpcHandler(
+    inlineRpcSchema(blueprintAiTaskActionSchema),
+    async (host, params) => {
+      return executeBlueprintAiTask(
+        {
+          root: host.root,
+          snapshot: host.snapshot,
+          inbox: host.inbox,
+          transact: (ops, rev) => host.transact(ops, rev),
+          frame: host.frame,
+        },
+        params,
+      );
+    },
+  ),
   blueprintPackExport: defineRpcHandler(
     inlineRpcSchema(blueprintPackExportSchema),
     async (host, params) => {
@@ -173,25 +192,6 @@ export const blueprintRpcHandlers = {
     inlineRpcSchema(blueprintPackImportSchema),
     async (host, params) => {
       return planBlueprintPackImport(host.root, structuredClone(host.snapshot), params);
-    },
-  ),
-  blueprintProviders: defineRpcHandler(
-    inlineRpcSchema(blueprintProvidersUpdateSchema),
-    async (host, params) => {
-      const saved = await saveLocalProviders(host.root, {
-        version: 1,
-        providers: params.providers,
-      });
-      return {
-        committed: false,
-        providersCount: saved.providers.length,
-        providers: saved.providers.map((p) => ({
-          id: p.id,
-          name: p.name,
-          kind: p.kind,
-          baseUrl: p.baseUrl,
-        })),
-      };
     },
   ),
 };

@@ -173,9 +173,9 @@ it('gives every public builtin tool one matching module handler, preserving cate
       'blueprint_inspect',
       'blueprint_plan',
       'blueprint_run',
+      'blueprint_ai_task',
       'blueprint_pack_export',
       'blueprint_pack_import',
-      'blueprint_providers',
     ]),
   );
   expect(builtinPlugins.status('vmotion.blueprint', names('vmotion.blueprint'))).toMatchObject({

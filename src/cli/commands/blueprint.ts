@@ -6,25 +6,25 @@ export function registerBlueprintCommands(program: Command) {
   const bp = program
     .command('blueprint')
     .description(
-      'Author, compile, run and package UE-style Film & Component Blueprints (.bp.json / .vmbp)',
+      'Decompose Sequences, wire motion/transitions/MCP AI requirement nodes, sync to Timeline, and package UE-style Blueprints (.bp.json / .vmbp)',
     );
 
   bp.command('list')
-    .description('List all Blueprints in the project with compile health and public variables')
+    .description('List all Blueprints in the project with compile health, AI requirement tasks, and public variables')
     .option('-p, --project <directory>', 'Project directory', '.')
-    .option('--scope <scope>', 'film | component | macro')
+    .option('--scope <scope>', 'timeline | macro')
     .action(async (o) =>
       output(
         await withProject(o.project, 'blueprintInspect', {
           ...(o.scope ? { scope: o.scope } : {}),
-          includeProviders: true,
+          includeAiTasks: true,
           includeTemplates: true,
         }),
       ),
     );
 
   bp.command('inspect <file>')
-    .description('Inspect one Blueprint file (.bp.json), its variables, graphs and compile diagnostics')
+    .description('Inspect one Blueprint file (.bp.json), its AI requirement tasks, variables, graphs and compile diagnostics')
     .option('-p, --project <directory>', 'Project directory', '.')
     .option('--document', 'Include full Blueprint JSON document', false)
     .action(async (file: string, o) =>
@@ -32,14 +32,14 @@ export function registerBlueprintCommands(program: Command) {
         await withProject(o.project, 'blueprintInspect', {
           file,
           includeDocument: !!o.document,
+          includeAiTasks: true,
         }),
       ),
     );
 
   bp.command('create <file>')
-    .description('Create a starter Film or Component Blueprint and apply it to the project')
+    .description('Create a starter Timeline Blueprint and apply it to the project')
     .option('-p, --project <directory>', 'Project directory', '.')
-    .option('--scope <scope>', 'film | component', 'film')
     .option('--name <name>', 'Display name of the Blueprint')
     .action(async (file: string, o) => {
       const planned: any = await withProject(o.project, 'blueprintPlan', {
@@ -47,7 +47,6 @@ export function registerBlueprintCommands(program: Command) {
         actions: [
           {
             type: 'createStarter',
-            scope: o.scope === 'component' ? 'component' : 'film',
             ...(o.name ? { name: o.name } : {}),
           },
         ],
@@ -57,17 +56,40 @@ export function registerBlueprintCommands(program: Command) {
         expectedCandidateRevision: planned.candidateRevision,
         visual: false,
       });
-      output({ created: file, scope: o.scope, ...applied });
+      output({ created: file, ...applied });
+    });
+
+  bp.command('decompose <file>')
+    .description('Decompose an existing Sequence timeline into a connected UE Blueprint graph')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--sequence <id>', 'Sequence ID to decompose (defaults to active sequence)')
+    .option('--name <name>', 'Display name of the Blueprint')
+    .action(async (file: string, o) => {
+      const planned: any = await withProject(o.project, 'blueprintPlan', {
+        file,
+        actions: [
+          {
+            type: 'decomposeTimeline',
+            ...(o.sequence ? { sequenceId: o.sequence } : {}),
+            ...(o.name ? { name: o.name } : {}),
+          },
+        ],
+      });
+      const applied = await withProject(o.project, 'projectApply', {
+        planId: planned.plan.planId,
+        expectedCandidateRevision: planned.candidateRevision,
+        visual: false,
+      });
+      output({ decomposed: file, ...applied });
     });
 
   bp.command('run <file>')
-    .description('Execute a Film Blueprint (Event Build Film ▷) and assemble Sequence clips')
+    .description('Execute a Timeline Blueprint (Event Build Timeline ▷) and sync clips/motions/transitions to Sequence')
     .option('-p, --project <directory>', 'Project directory', '.')
     .option('--vars <json>', 'JSON object of public instance variable overrides')
     .option('--vars-file <path>', 'Path to JSON file with public instance variable overrides')
+    .option('--sequence <id>', 'Target sequence ID override')
     .option('--plan', 'Return stored candidate plan without committing', false)
-    .option('--bypass-cache', 'Bypass SHA-256 content-hash node cache', false)
-    .option('--clear-cache', 'Clear Blueprint cache before running', false)
     .action(async (file: string, o) => {
       let overrides: Record<string, unknown> | undefined;
       if (o.varsFile) {
@@ -80,8 +102,29 @@ export function registerBlueprintCommands(program: Command) {
           file,
           mode: o.plan ? 'plan' : 'apply',
           ...(overrides ? { instanceOverrides: overrides } : {}),
-          bypassCache: !!o.bypassCache,
-          clearCacheFirst: !!o.clearCache,
+          ...(o.sequence ? { targetSequenceId: o.sequence } : {}),
+        }),
+      );
+    });
+
+  bp.command('ai-task <action> <file>')
+    .description('Manage MCP AI requirement nodes: dispatch | claim | complete | reset')
+    .option('-p, --project <directory>', 'Project directory', '.')
+    .option('--node <nodeId>', 'Specific ai.requirement node ID')
+    .option('--summary <text>', 'Completion summary written by external AI')
+    .option('--scene <sceneId>', 'Bound Scene ID produced by external AI')
+    .option('--component <path>', 'Bound TSX component path produced by external AI')
+    .option('--asset <assetId>', 'Bound Asset ID produced by external AI')
+    .action(async (action: string, file: string, o) => {
+      output(
+        await withProject(o.project, 'blueprintAiTask', {
+          file,
+          action,
+          ...(o.node ? { nodeId: o.node } : {}),
+          ...(o.summary ? { summary: o.summary } : {}),
+          ...(o.scene ? { boundSceneId: o.scene } : {}),
+          ...(o.component ? { boundComponentPath: o.component } : {}),
+          ...(o.asset ? { boundAssetId: o.asset } : {}),
         }),
       );
     });

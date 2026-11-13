@@ -37,9 +37,12 @@ export function blueprintExternalDependencies(doc: BlueprintDocument): string[] 
   for (const graph of doc.graphs) {
     for (const node of graph.nodes) {
       if (node.macroSource) deps.add(node.macroSource);
-      if (node.type === 'layer.addComponent' || node.type === 'film.spawnComponentScene') {
+      if (node.type === 'timeline.overlayLayer') {
         const compPath = node.pinDefaults.componentPath;
         if (typeof compPath === 'string' && compPath.trim()) deps.add(compPath.trim());
+      }
+      if (node.aiTask?.boundComponentPath) {
+        deps.add(node.aiTask.boundComponentPath);
       }
     }
   }
@@ -86,16 +89,12 @@ export function compileBlueprint(
         message: '蓝图缺少主事件图 (EventGraph)',
       });
     } else {
-      const expectedEvent = doc.scope === 'film' ? 'event.buildFilm' : 'event.construct';
-      const entries = eventGraph.nodes.filter((n) => n.type === expectedEvent);
+      const entries = eventGraph.nodes.filter((n) => n.type === 'event.buildTimeline');
       if (entries.length === 0) {
         diagnostics.push({
           severity: 'error',
           code: 'MISSING_ENTRY_EVENT',
-          message:
-            doc.scope === 'film'
-              ? '全片蓝图需要至少一个 Event Build Film 入口节点'
-              : '组件蓝图需要至少一个 Event Construct 入口节点',
+          message: '时间线蓝图需要至少一个 Event Build Timeline 入口节点',
           graphId: eventGraph.id,
         });
       } else if (entries.length > 1) {

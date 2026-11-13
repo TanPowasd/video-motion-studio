@@ -336,9 +336,7 @@ export {
   searchBlueprintNodes,
   compileBlueprint,
   collapseNodesToMacro,
-  evaluateComponentBlueprint,
-  createStarterComponentBlueprint,
-  createStarterFilmBlueprint,
+  createStarterTimelineBlueprint,
 } from '../core/blueprint/index.js';
 export type {
   BlueprintDocument,
@@ -352,4 +350,7 @@ export type {
   BlueprintPinType,
   BlueprintScope,
   BlueprintHeaderTone,
+  BlueprintAiTask,
+  BlueprintAiStatus,
+  BlueprintAiDeliverable,
 } from '../core/blueprint/index.js';

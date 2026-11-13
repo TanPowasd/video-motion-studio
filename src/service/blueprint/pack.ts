@@ -27,7 +27,7 @@ export const vmbpManifestSchema = z
     name: z.string().min(1).max(200),
     description: z.string().max(1000).optional(),
     entryBlueprint: z.string().min(1).max(320),
-    scope: z.enum(['film', 'component', 'macro']),
+    scope: z.enum(['timeline', 'macro']),
     publicVariables: z.array(
       z
         .object({
@@ -68,19 +68,15 @@ export const vmbpManifestSchema = z
 
 export type VmbpManifest = z.infer<typeof vmbpManifestSchema>;
 
-function sanitizeBlueprintForExport(
-  doc: BlueprintDocument,
-  lockedIds: Set<string>,
-): BlueprintDocument {
+function sanitizeBlueprintForExport(doc: BlueprintDocument): BlueprintDocument {
   const clean = structuredClone(doc);
   for (const g of clean.graphs) {
     for (const n of g.nodes) {
-      if (n.backend?.providerId) {
-        // Strip local machine provider IDs while keeping backend mode & pinBindings portable
-        delete n.backend.providerId;
-      }
-      if (n.preview && (!n.preview.assetId || !lockedIds.has(n.preview.assetId))) {
-        delete n.preview;
+      if (n.aiTask?.inboxRequestId) {
+        delete n.aiTask.inboxRequestId;
+        if (n.aiTask.status === 'dispatched' || n.aiTask.status === 'claimed') {
+          n.aiTask.status = 'pending';
+        }
       }
     }
   }
@@ -127,7 +123,7 @@ export async function exportBlueprintPack(
     if (relFile.endsWith('.json')) {
       try {
         const bp = blueprintDocumentSchema.parse(JSON.parse(text));
-        text = JSON.stringify(sanitizeBlueprintForExport(bp, lockedAssetIds), null, 2) + '\n';
+        text = JSON.stringify(sanitizeBlueprintForExport(bp), null, 2) + '\n';
       } catch {}
     }
     const bytes = strToU8(text);

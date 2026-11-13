@@ -1,8 +1,9 @@
 import React from 'react';
-import type { Asset } from '../../core/model.js';
+import type { Asset, Scene } from '../../core/model.js';
 import {
   defaultPinValue,
   resolveBlueprintNodePins,
+  type BlueprintAiStatus,
   type BlueprintDocument,
   type BlueprintGraph,
   type BlueprintHeaderTone,
@@ -107,14 +108,27 @@ function ToneIcon({ tone }: { tone: BlueprintHeaderTone }) {
           <path d="M4.8 7h4.4M7 4.8v4.4" strokeLinecap="round" />
         </svg>
       );
-    case 'async':
+    case 'ai':
       return (
         <svg width={13} height={13} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <path d="M7.8 1.5 3.2 7.6h3.4L5.8 12.5 10.8 6.4H7.4Z" fill="currentColor" fillOpacity="0.28" strokeLinejoin="round" />
+          <path d="M7 1.4 8.6 5.4 12.6 7 8.6 8.6 7 12.6 5.4 8.6 1.4 7 5.4 5.4Z" fill="currentColor" fillOpacity="0.28" strokeLinejoin="round" />
         </svg>
       );
     default:
       return <span className="bp-fn-glyph" aria-hidden="true">f</span>;
+  }
+}
+
+function aiStatusLabel(status: BlueprintAiStatus): string {
+  switch (status) {
+    case 'dispatched':
+      return '已派发 MCP';
+    case 'claimed':
+      return 'AI 处理中';
+    case 'done':
+      return '✓ AI 已完成';
+    default:
+      return '待派发给 AI';
   }
 }
 
@@ -124,9 +138,9 @@ export interface BlueprintNodeCardProps {
   graph: BlueprintGraph;
   resolveExternal: (path: string) => BlueprintDocument | undefined;
   assets: Asset[];
+  scenes: Scene[];
   selected: boolean;
   executed: boolean;
-  cachedHit: boolean;
   connectedInPins: Set<string>;
   connectedOutPins: Set<string>;
   compatibleTargetPins?: Set<string>;
@@ -145,8 +159,8 @@ export interface BlueprintNodeCardProps {
     direction: 'in' | 'out',
   ) => void;
   onUpdatePinDefault: (nodeId: string, pinName: string, value: unknown) => void;
-  onToggleCollapsePreview: (nodeId: string, collapsed: boolean) => void;
   onChangeSequenceCount?: (nodeId: string, nextCount: number) => void;
+  onDispatchAiNode?: (nodeId: string) => void;
 }
 
 export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
@@ -155,9 +169,9 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
   graph,
   resolveExternal,
   assets,
+  scenes,
   selected,
   executed,
-  cachedHit,
   connectedInPins,
   connectedOutPins,
   compatibleTargetPins,
@@ -166,15 +180,13 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
   onPinPointerDown,
   onPinPointerUp,
   onUpdatePinDefault,
-  onToggleCollapsePreview,
   onChangeSequenceCount,
+  onDispatchAiNode,
 }: BlueprintNodeCardProps) {
   const resolved = resolveBlueprintNodePins(node, doc, graph, resolveExternal);
-  const { inputs, outputs, title, subtitle, headerTone, hasMediaPreview } = resolved;
+  const { inputs, outputs, title, subtitle, headerTone, isAiRequirement } = resolved;
   const isCompactVarGet = node.type === 'var.get' && inputs.length === 0 && outputs.length === 1;
   const maxRows = Math.max(inputs.length, outputs.length);
-  const backendMode = node.backend?.mode ?? 'auto';
-  const showBackendChip = headerTone === 'async' || (backendMode && backendMode !== 'auto');
 
   if (isCompactVarGet) {
     const outPin = outputs[0];
@@ -215,9 +227,7 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
       pin.type === 'exec' ||
       pin.isArray ||
       pin.type === 'struct' ||
-      pin.type === 'layer' ||
-      pin.type === 'clip' ||
-      pin.type === 'scene'
+      pin.type === 'clip'
     ) {
       return null;
     }
@@ -227,6 +237,26 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
         : pin.defaultValue !== undefined
           ? pin.defaultValue
           : defaultPinValue(pin.type, pin.isArray);
+
+    if (pin.type === 'scene') {
+      return (
+        <select
+          className="bp-inline-select"
+          value={String(rawVal ?? '')}
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => onUpdatePinDefault(node.id, pin.name, e.target.value)}
+        >
+          <option value="">（自动场景）</option>
+          {scenes
+            .filter((s) => !s.still)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+      );
+    }
 
     if (pin.type === 'boolean') {
       return (
@@ -258,7 +288,7 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
     }
 
     if (pin.type === 'color') {
-      const hexVal = typeof rawVal === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawVal) ? rawVal : '#38bdf8';
+      const hexVal = typeof rawVal === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawVal) ? rawVal : '#38bdf8'; // theme-ok
       return (
         <input
           type="color"
@@ -312,7 +342,7 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
           type="text"
           className="bp-inline-text"
           value={String(rawVal ?? '')}
-          placeholder={pin.multiline ? '多行文本…' : '文本…'}
+          placeholder={pin.multiline ? '在右侧输入多行提示词…' : '文本…'}
           onPointerDown={(e) => e.stopPropagation()}
           onChange={(e) => onUpdatePinDefault(node.id, pin.name, e.target.value)}
         />
@@ -322,8 +352,22 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
     return null;
   };
 
-  const preview = node.preview;
-  const hasPreviewStrip = Boolean(hasMediaPreview || preview);
+  const aiStatus: BlueprintAiStatus = node.aiTask?.status ?? 'pending';
+  const aiReqText = (() => {
+    const direct = String(node.pinDefaults.requirement ?? '').trim();
+    if (direct) return direct;
+    if (!isAiRequirement) return '';
+    const link = graph.links.find((l) => l.toNodeId === node.id && l.toPin === 'requirement');
+    const src = link ? graph.nodes.find((n) => n.id === link.fromNodeId) : undefined;
+    if (src?.type === 'var.get' && src.variableName) {
+      if (Object.hasOwn(doc.instanceValues, src.variableName)) {
+        return String(doc.instanceValues[src.variableName] ?? '').trim();
+      }
+      const v = doc.variables.find((item) => item.name === src.variableName);
+      return String(v?.defaultValue ?? '').trim();
+    }
+    return '';
+  })();
 
   return (
     <div
@@ -331,8 +375,7 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
         'bp-node',
         selected ? 'selected' : '',
         executed ? 'executed' : '',
-        cachedHit ? 'cached' : '',
-        hasMediaPreview ? 'bp-node-wide' : '',
+        isAiRequirement ? 'bp-node-wide bp-node-ai' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -355,20 +398,9 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
           <strong className="bp-node-title">{title}</strong>
           {subtitle && <span className="bp-node-subtitle">{subtitle}</span>}
         </div>
-        {showBackendChip && (
-          <span className="bp-backend-chip" title={`执行后端模式: ${backendMode}`}>
-            {backendMode === 'workflow-json'
-              ? 'WORKFLOW'
-              : backendMode === 'local-http'
-                ? 'HTTP'
-                : backendMode === 'mcp-agent'
-                  ? 'MCP'
-                  : 'AUTO'}
-          </span>
-        )}
-        {cachedHit && (
-          <span className="bp-cache-badge" title="内容哈希缓存直接命中 (< 1ms)">
-            缓存命中
+        {isAiRequirement && (
+          <span className={`bp-ai-chip ${aiStatus}`} title="外部 MCP AI 要求节点状态">
+            {aiStatusLabel(aiStatus)}
           </span>
         )}
       </header>
@@ -453,51 +485,30 @@ export const BlueprintNodeCard = React.memo(function BlueprintNodeCard({
           <div className="bp-macro-hint">双击进入宏子图编辑</div>
         )}
 
-        {hasPreviewStrip && (
-          <div className="bp-node-preview" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="bp-node-preview-bar">
-              <span className="bp-node-preview-status">
-                {preview
-                  ? preview.cached
-                    ? '已缓存输出预览'
-                    : '最新运行预览'
-                  : '运行蓝图后内联显示生成预览'}
+        {isAiRequirement && (
+          <div className="bp-ai-footer" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="bp-ai-prompt-snippet">
+              {aiReqText || '供外部 MCP AI 读取：在右侧细节面板填写具体画面/动效要求…'}
+            </div>
+            <div className="bp-ai-footer-bar">
+              <span className="bp-ai-target">
+                {node.aiTask?.boundSceneId
+                  ? `已绑定场景: ${node.aiTask.boundSceneId}`
+                  : node.aiTask?.boundComponentPath
+                    ? `已绑定组件: ${node.aiTask.boundComponentPath.split('/').at(-1)}`
+                    : `交付类型: ${String(node.pinDefaults.deliverable ?? node.aiTask?.deliverable ?? 'modify-scene')}`}
               </span>
-              {preview && (
+              {onDispatchAiNode && aiStatus !== 'done' && (
                 <button
                   type="button"
-                  className="bp-preview-toggle"
-                  onClick={() => onToggleCollapsePreview(node.id, !node.collapsed)}
+                  className="bp-ai-dispatch-btn"
+                  title="将此要求节点连同上下游片段上下文一键派发至 .vmotion/requests/ 供 MCP AI 读取"
+                  onClick={() => onDispatchAiNode(node.id)}
                 >
-                  {node.collapsed ? '展开' : '收起'}
+                  {aiStatus === 'pending' ? '派发给 MCP' : '重新派发'}
                 </button>
               )}
             </div>
-            {preview && !node.collapsed && (
-              <div className="bp-node-preview-content">
-                {preview.mediaType === 'image' && preview.assetId && (
-                  <img
-                    className="bp-preview-img"
-                    src={`/api/asset-thumbnail?id=${encodeURIComponent(preview.assetId)}&width=320&height=180`}
-                    alt={preview.summary ?? '节点图像预览'}
-                    loading="lazy"
-                  />
-                )}
-                {preview.mediaType === 'audio' && preview.assetId && (
-                  <div className="bp-preview-audio">
-                    <audio
-                      controls
-                      preload="metadata"
-                      src={`/api/asset-media?id=${encodeURIComponent(preview.assetId)}`}
-                    />
-                    {preview.summary && <span className="bp-preview-caption">{preview.summary}</span>}
-                  </div>
-                )}
-                {(preview.mediaType === 'text' || (!preview.assetId && preview.summary)) && (
-                  <div className="bp-preview-text">{preview.summary}</div>
-                )}
-              </div>
-            )}
           </div>
         )}
       </div>

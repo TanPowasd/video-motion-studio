@@ -15,7 +15,7 @@
 
 MCP 默认以 10 个入口提供按需发现：tools_search 搜索能力，tool_schema 读取一个接口，tool_call 调用全部 169 项内置能力及启用的项目插件，tools_load 按任务加载直接工具。写操作返回精简版本/诊断，完整源码与传统目录可显式请求。详见 [按需工具发现](AGENT-DISCOVERY.md)。
 
-UE 蓝图视觉编排与系列模板包（`Vmotion Blueprint`）：统一支持「组件蓝图」（`scope:"component"`，`Event Construct ▷` 确定性随机拖拽逐帧求值，公开眼睛变量直接映射为场景组件参数，与 `.tsx` 组件平权互调）与「全片编排蓝图」（`scope:"film"`，`Event Build Film ▷` 执行流驱动 `Sequence / Branch / ForEachLoop / ForLoop / Macro`、生图/生视频/TTS/LLM/HTTP 节点自动内容哈希缓存、组件场景实例化与多轨字幕序列组装，一步原子提交与一键撤销）。支持导出/导入确定性 `.vmbp` 蓝图母版包（自动剥离本地缓存与私有端点，携带蓝图、子图宏、组件蓝图与锁死风格素材），下期仅需在「实例填参页」填入公开变量即可一键出片。CLI `vmotion blueprint list|inspect|create|run|pack-export|pack-import` 与 MCP `blueprint_*` 共用同一服务。
+UE 蓝图时间线编排与 MCP AI 要求节点（`Vmotion Blueprint`）：支持将现有时间线序列一键拆解为连线节点链（`decomposeTimeline`），或在 UE5 风格画布中从零搭建（`Event Build Timeline ▷`），在任意片段之间串入一拆二拆分、动效预设/弹簧曲线/逐字动画、镜头推拉摇移、视觉滤镜、智能转场桥接与局部宏子图（`Collapse to Macro`），并一键同步回时间线并支持单步原子撤销。内置非生成式的「AI 要求节点（MCP）」（`ai.requirement`）：程序自身不调用任何 AI 模型，而是自动打包上下游片段/场景/帧区间与公开变量上下文，一键派发至 `.vmotion/requests/` 收件箱供外部 MCP Agent 读取、编写 TSX/场景代码并回写绑定状态（`pending → dispatched → claimed → done` 及提示词变更 `stale` 检测）。支持公开眼睛变量（`instanceEditable`）与确定性 `.vmbp` 蓝图模板包导出/导入（自动剥离临时收件箱请求 ID）。CLI `vmotion blueprint list|inspect|create|decompose|run|ai-task|pack-export|pack-import` 与 MCP `blueprint_*` 共用同一服务。
 
 画布指令：人在画布上选中对象或用「画笔圈选」涂抹局部遮罩区域（自动计算 `boundingBox`、命中图层 `hitNodeIds` 与 `maskDataUrl`），按 Ctrl+Enter（或选区工具条“问 AI”、Ctrl+K）输入一句话，Vmotion 把指令连同截图、遮罩、组件 .tsx 行号与当前属性存入 .vmotion/requests，外部 AI 经 MCP inbox_* 或 `vmotion inbox` 认领、提问、完成；改动关联回指令，可一键撤销。Vmotion 本身不调用模型。详见 [画布指令](CANVAS-INBOX.md)。
 

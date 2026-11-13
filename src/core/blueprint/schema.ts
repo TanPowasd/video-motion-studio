@@ -17,12 +17,8 @@ export const blueprintPinTypes = [
   'color',
   'vec2',
   'asset',
-  'image',
-  'video',
-  'audio',
   'scene',
   'clip',
-  'layer',
   'struct',
   'any',
 ] as const;
@@ -36,18 +32,16 @@ export const blueprintVariableTypes = [
   'color',
   'vec2',
   'asset',
-  'image',
-  'video',
-  'audio',
   'scene',
+  'clip',
   'struct',
 ] as const;
 export type BlueprintVariableType = (typeof blueprintVariableTypes)[number];
 
-export const blueprintScopes = ['film', 'component', 'macro'] as const;
+export const blueprintScopes = ['timeline', 'macro'] as const;
 export type BlueprintScope = (typeof blueprintScopes)[number];
 
-export const blueprintHeaderTones = ['event', 'flow', 'action', 'pure', 'async'] as const;
+export const blueprintHeaderTones = ['event', 'flow', 'action', 'pure', 'ai'] as const;
 export type BlueprintHeaderTone = (typeof blueprintHeaderTones)[number];
 
 export const blueprintCommentTones = [
@@ -60,14 +54,16 @@ export const blueprintCommentTones = [
 ] as const;
 export type BlueprintCommentTone = (typeof blueprintCommentTones)[number];
 
-export const blueprintBackendModes = [
-  'auto',
-  'local-http',
-  'workflow-json',
-  'mcp-agent',
-  'mock-placeholder',
+export const blueprintAiStatuses = ['pending', 'dispatched', 'claimed', 'done'] as const;
+export type BlueprintAiStatus = (typeof blueprintAiStatuses)[number];
+
+export const blueprintAiDeliverables = [
+  'modify-scene',
+  'tsx-component',
+  'keyframes',
+  'new-scene',
 ] as const;
-export type BlueprintBackendMode = (typeof blueprintBackendModes)[number];
+export type BlueprintAiDeliverable = (typeof blueprintAiDeliverables)[number];
 
 export interface BlueprintPinSpec {
   name: string;
@@ -99,21 +95,16 @@ export interface BlueprintVariable {
   options?: string[];
 }
 
-export interface BlueprintNodeBackend {
-  mode: BlueprintBackendMode;
-  providerId?: string;
-  endpointPath?: string;
-  workflowTemplate?: Record<string, unknown>;
-  pinBindings?: Record<string, string>;
-  cachePolicy?: 'content-hash' | 'bypass';
-}
-
-export interface BlueprintNodePreview {
-  mediaType: 'image' | 'video' | 'audio' | 'text';
-  assetId?: string;
-  path?: string;
+export interface BlueprintAiTask {
+  status: BlueprintAiStatus;
+  deliverable: BlueprintAiDeliverable;
+  inboxRequestId?: string;
+  boundSceneId?: string;
+  boundComponentPath?: string;
+  boundAssetId?: string;
   summary?: string;
-  cached?: boolean;
+  promptHash?: string;
+  updatedAt?: string;
 }
 
 export interface BlueprintNode {
@@ -129,8 +120,7 @@ export interface BlueprintNode {
   sequenceCount?: number;
   pinDefaults: Record<string, unknown>;
   customPins?: BlueprintPinSpec[];
-  backend?: BlueprintNodeBackend;
-  preview?: BlueprintNodePreview;
+  aiTask?: BlueprintAiTask;
 }
 
 export interface BlueprintLink {
@@ -230,27 +220,18 @@ export const blueprintVariableSchema = collapseZodType(
     .strict(),
 );
 
-export const blueprintNodeBackendSchema = collapseZodType(
+export const blueprintAiTaskSchema = collapseZodType(
   z
     .object({
-      mode: z.enum(blueprintBackendModes).default('auto'),
-      providerId: z.string().max(160).optional(),
-      endpointPath: z.string().max(400).optional(),
-      workflowTemplate: z.record(z.unknown()).optional(),
-      pinBindings: z.record(z.string().max(240)).optional(),
-      cachePolicy: z.enum(['content-hash', 'bypass']).optional(),
-    })
-    .strict(),
-);
-
-export const blueprintNodePreviewSchema = collapseZodType(
-  z
-    .object({
-      mediaType: z.enum(['image', 'video', 'audio', 'text']),
-      assetId: z.string().max(200).optional(),
-      path: z.string().max(400).optional(),
-      summary: z.string().max(500).optional(),
-      cached: z.boolean().optional(),
+      status: z.enum(blueprintAiStatuses).default('pending'),
+      deliverable: z.enum(blueprintAiDeliverables).default('modify-scene'),
+      inboxRequestId: z.string().max(200).optional(),
+      boundSceneId: z.string().max(200).optional(),
+      boundComponentPath: z.string().max(320).optional(),
+      boundAssetId: z.string().max(200).optional(),
+      summary: z.string().max(1000).optional(),
+      promptHash: z.string().max(128).optional(),
+      updatedAt: z.string().max(80).optional(),
     })
     .strict(),
 );
@@ -270,8 +251,7 @@ export const blueprintNodeSchema = collapseZodType(
       sequenceCount: z.number().int().min(1).max(12).optional(),
       pinDefaults: z.record(z.unknown()).default({}),
       customPins: z.array(blueprintPinSpecSchema).max(32).optional(),
-      backend: blueprintNodeBackendSchema.optional(),
-      preview: blueprintNodePreviewSchema.optional(),
+      aiTask: blueprintAiTaskSchema.optional(),
     })
     .strict(),
 );
@@ -348,7 +328,7 @@ export const blueprintDocumentSchema = collapseZodType(
       id: idSchema,
       name: z.string().min(1).max(200),
       description: z.string().max(1000).optional(),
-      scope: z.enum(blueprintScopes).default('film'),
+      scope: z.enum(blueprintScopes).default('timeline'),
       parentBlueprint: z.string().max(320).optional(),
       targetSequenceId: idSchema.optional(),
       variables: z.array(blueprintVariableSchema).max(256).default([]),
@@ -409,16 +389,12 @@ export function defaultPinValue(type: BlueprintPinType, isArray = false): unknow
   }
 }
 
-const mediaScalarTypes = new Set<BlueprintPinType>(['asset', 'image', 'video', 'audio']);
 const stringConvertibleTypes = new Set<BlueprintPinType>([
   'int',
   'float',
   'boolean',
   'color',
   'asset',
-  'image',
-  'video',
-  'audio',
   'scene',
 ]);
 
@@ -435,8 +411,8 @@ export function arePinsCompatible(
   if (from.type === to.type) return true;
   if (from.type === 'any' || to.type === 'any') return true;
   if (from.type === 'int' && to.type === 'float') return true;
+  if (from.type === 'scene' && to.type === 'clip') return true;
   if (!fromArr && to.type === 'string' && stringConvertibleTypes.has(from.type)) return true;
-  if (mediaScalarTypes.has(from.type) && mediaScalarTypes.has(to.type)) return true;
   return false;
 }
 
@@ -527,8 +503,7 @@ function scalarVariableParameter(v: BlueprintVariable): Parameter {
 
 /**
  * Converts eye-enabled (`instanceEditable: true`) Blueprint variables into standard Vmotion
- * `ParameterDefinitions` so Component Blueprints work seamlessly with `ComponentHost`, `Scene`
- * component instances, and `ParameterInspector`.
+ * `ParameterDefinitions` for Instance Sheet validation and MCP parameter inspection.
  */
 export function blueprintParameters(doc: BlueprintDocument): ParameterDefinitions {
   const specs: ParameterDefinitions = {};

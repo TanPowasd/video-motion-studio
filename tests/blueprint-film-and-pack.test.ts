@@ -1,235 +1,328 @@
 import { createCanvas } from '@napi-rs/canvas';
-import { createServer } from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Application } from '../src/service/application.js';
 import { initProject } from '../src/service/template.js';
 
-describe('UE Film Blueprint Runner, Content-Hash Cache, Local Workflow JSON & .vmbp Packs', () => {
-  it('executes Film Blueprints with content-hash caching, updates node previews, and supports 1-step undo', async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-film-'));
+describe('UE Timeline Blueprint Decomposition, Runner, MCP AI Tasks & .vmbp Packs', () => {
+  it('runs a Timeline Blueprint, decomposes the resulting Sequence round-trip, splices AI/motion nodes, and supports 1-step undo', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-timeline-'));
     const app = new Application(dir);
     try {
-      await initProject(dir, 'Blueprint Film Test');
+      await initProject(dir, 'Blueprint Timeline Sync Test');
       await app.open(false);
 
-      const filmFile = 'components/blueprints/series-main.bp.json';
-      const planRes: any = await app.dispatch('blueprintPlan', {
-        file: filmFile,
-        actions: [{ type: 'createStarter', scope: 'film', name: '科技周刊母版蓝图' }],
+      // 1. Create & run the Starter Timeline Blueprint (tests 1->2 split, presets, cameraMove, visualFilter, smart-chained transitions & captions)
+      const starterFile = 'components/blueprints/starter-timeline.bp.json';
+      const starterPlan: any = await app.dispatch('blueprintPlan', {
+        file: starterFile,
+        actions: [{ type: 'createStarter', name: '全套分段与动效验证蓝图' }],
       });
-      expect(planRes.compile.ok).toBe(true);
+      expect(starterPlan.compile.ok).toBe(true);
       await app.dispatch('projectApply', {
-        planId: planRes.plan.planId,
-        expectedCandidateRevision: planRes.candidateRevision,
+        planId: starterPlan.plan.planId,
+        expectedCandidateRevision: starterPlan.candidateRevision,
         visual: false,
       });
 
       const revBeforeRun = app.service.state().snapshot.revision;
-
-      // 1st Run: 3 lines -> 3 images + 3 TTS audio clips, 0 cache hits
-      const run1: any = await app.dispatch('blueprintRun', {
-        file: filmFile,
+      const runRes: any = await app.dispatch('blueprintRun', {
+        file: starterFile,
         mode: 'apply',
       });
-      expect(run1.blueprint.clipCount).toBe(9); // 3 video + 3 voice + 3 subtitle clips
-      expect(run1.blueprint.cacheHits).toBe(0);
-      expect(run1.blueprint.generatedAssets).toHaveLength(6);
+      expect(runRes.committed).toBe(true);
+      // 3 main segments (seg1 + split first + split second) + 2 sceneTransition bridges + 3 caption clips = 8 clips (zero duplicated chain clips!)
+      expect(runRes.blueprint.placedClips).toBe(8);
+      expect(runRes.blueprint.transitionsCreated).toBe(2);
+      expect(runRes.blueprint.pendingAiTasks).toHaveLength(1);
 
-      // Verify inline preview metadata was written onto gen.image and gen.speech nodes
-      const inspected: any = await app.dispatch('blueprintInspect', {
-        file: filmFile,
+      // Single-step undo restores exact revision before blueprintRun, then re-run to test round-trip decomposition
+      const undone = await app.service.undo();
+      expect(undone.snapshot.revision).toBe(revBeforeRun);
+
+      await app.dispatch('blueprintRun', {
+        file: starterFile,
+        mode: 'apply',
+      });
+      const seq = app.service.snapshot.sequences[0];
+      await app.service.transact([
+        {
+          type: 'updateSequence',
+          sequenceId: seq.id,
+          patch: {
+            markers: [{ id: 'mk-beat', frame: 75, label: '转场卡点', kind: 'beat' }],
+          },
+        },
+      ]);
+
+      // 2. Decompose the populated multi-track Sequence back into a connected UE Blueprint
+      const decomposedFile = 'components/blueprints/decomposed-main.bp.json';
+      const decPlan: any = await app.dispatch('blueprintPlan', {
+        file: decomposedFile,
+        actions: [{ type: 'decomposeTimeline', sequenceId: seq.id, name: '拆解自当前时间线' }],
+      });
+      expect(decPlan.compile.ok).toBe(true);
+      await app.dispatch('projectApply', {
+        planId: decPlan.plan.planId,
+        expectedCandidateRevision: decPlan.candidateRevision,
+        visual: false,
+      });
+
+      const inspectedDec: any = await app.dispatch('blueprintInspect', {
+        file: decomposedFile,
         includeDocument: true,
       });
-      const imgNode = inspected.document.graphs[0].nodes.find((n: any) => n.id === 'n-img');
-      const ttsNode = inspected.document.graphs[0].nodes.find((n: any) => n.id === 'n-tts');
-      expect(imgNode.preview?.mediaType).toBe('image');
-      expect(ttsNode.preview?.mediaType).toBe('audio');
+      const decNodes = inspectedDec.document.graphs[0].nodes;
+      const segNodes = decNodes.filter((n: any) => n.type === 'timeline.sceneSegment');
+      expect(segNodes.length).toBeGreaterThanOrEqual(3);
+      expect(decNodes.some((n: any) => n.type === 'fx.transition')).toBe(true);
+      expect(decNodes.some((n: any) => n.type === 'timeline.addMarker')).toBe(true);
 
-      // 2nd Run: keep Shots 1 & 2 identical, change only Shot 3 -> 4 cache hits (2 img + 2 tts)!
-      const run2: any = await app.dispatch('blueprintRun', {
-        file: filmFile,
-        mode: 'apply',
-        instanceOverrides: {
-          narrationScript:
-            '第一镜：确定统一视觉母版与公开变量，后续每期只换文案。\n第二镜：执行流驱动 ForEachLoop 循环生成配图与口播音频。\n第三镜（已更新）：全新结尾总结，仅重算改动镜头！',
-        },
+      // 3. Splice an MCP AI Requirement node and a Spring Curve node right after the first decomposed segment
+      const splicePlan: any = await app.dispatch('blueprintPlan', {
+        file: decomposedFile,
+        actions: [
+          {
+            type: 'insertAfterNode',
+            afterNodeId: segNodes[0].id,
+            node: {
+              id: 'n-spliced-ai',
+              type: 'ai.requirement',
+              x: 0,
+              y: 0,
+              pinDefaults: {
+                requirement: '为第一幕开场添加玻璃拟态角标与右侧关键指标动效',
+                deliverable: 'tsx-component',
+                durationFrames: 90,
+                styleNotes: '科技感冷色系，右上角对齐',
+              },
+              aiTask: { status: 'pending', deliverable: 'tsx-component' },
+            },
+          },
+          {
+            type: 'insertAfterNode',
+            afterNodeId: 'n-spliced-ai',
+            node: {
+              id: 'n-spliced-spring',
+              type: 'motion.springCurve',
+              x: 0,
+              y: 0,
+              pinDefaults: {
+                property: 'scale',
+                fromValue: 0.9,
+                toValue: 1,
+                easing: 'overshoot',
+                startOffset: 0,
+                durationFrames: 24,
+              },
+            },
+          },
+        ],
       });
-      expect(run2.blueprint.cacheHits).toBe(4);
-      expect(run2.blueprint.clipCount).toBe(9);
-
-      // Undo run2, then undo run1 -> back to revBeforeRun cleanly!
-      await app.service.undo();
-      const afterUndoBoth = await app.service.undo();
-      expect(afterUndoBoth.snapshot.revision).toBe(revBeforeRun);
+      expect(splicePlan.compile.ok).toBe(true);
+      await app.dispatch('projectApply', {
+        planId: splicePlan.plan.planId,
+        expectedCandidateRevision: splicePlan.candidateRevision,
+        visual: false,
+      });
     } finally {
       await app.close();
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  it('injects Blueprint pins into custom workflow JSON templates over local HTTP and exports/imports clean .vmbp packs', async () => {
-    const srcDir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-pack-src-'));
-    const dstDir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-pack-dst-'));
-
-    let capturedBody: any = null;
-    const tinyPngB64 = createCanvas(320, 180).toBuffer('image/png').toString('base64');
-    const server = createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on('data', (c) => chunks.push(c));
-      req.on('end', () => {
-        capturedBody = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ images: [tinyPngB64] }));
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = (server.address() as { port: number }).port;
-
+  it('tracks MCP AI Requirement lifecycle (dispatch -> InboxStore -> claim -> complete -> TSX mount -> stale detection) and exports clean .vmbp packs', async () => {
+    const srcDir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-mcp-src-'));
+    const dstDir = await mkdtemp(path.join(os.tmpdir(), 'vmotion-bp-mcp-dst-'));
     const srcApp = new Application(srcDir);
     const dstApp = new Application(dstDir);
+
     try {
-      await initProject(srcDir, 'Source Series Master');
-      await initProject(dstDir, 'Episode 02 Workspace');
+      await initProject(srcDir, 'MCP AI Requirement Source');
+      await initProject(dstDir, 'MCP AI Requirement Target');
       await srcApp.open(false);
       await dstApp.open(false);
 
-      // Configure private local endpoint in .vmotion/providers.local.json
-      await srcApp.dispatch('blueprintProviders', {
-        providers: [
-          {
-            id: 'local-sd-box',
-            name: 'Local Image Box',
-            kind: 'workflow',
-            baseUrl: `http://127.0.0.1:${port}/sdapi/v1/txt2img`,
-            apiKey: 'local-secret-never-exported',
-          },
-        ],
+      // Import a locked reference visual asset
+      const refPng = path.join(srcDir, 'hud-ref.png');
+      await writeFile(refPng, createCanvas(160, 90).toBuffer('image/png'));
+      const imported = await srcApp.service.importAsset(refPng, 'image', true, {
+        label: 'HUD 风格参考图',
       });
+      const refAssetId = imported.importedAsset!.id;
 
-      // Import a locked brand logo asset in srcApp
-      const logoDiskPath = path.join(srcDir, 'brand-logo.png');
-      await writeFile(logoDiskPath, createCanvas(128, 128).toBuffer('image/png'));
-      const importedLogo = await srcApp.service.importAsset(logoDiskPath, 'image', true, {
-        label: '栏目固定台标',
-      });
-      const logoAssetId = importedLogo.importedAsset!.id;
-
-      // Author Component Blueprint + Film Blueprint referencing it & locked logo
-      const compFile = 'components/blueprints/brand-badge.bp.json';
-      const compPlan: any = await srcApp.dispatch('blueprintPlan', {
-        file: compFile,
-        actions: [{ type: 'createStarter', scope: 'component', name: '栏目固定角标蓝图' }],
-      });
-      await srcApp.dispatch('projectApply', {
-        planId: compPlan.plan.planId,
-        expectedCandidateRevision: compPlan.candidateRevision,
-        visual: false,
-      });
-
-      const filmFile = 'components/blueprints/master-episode.bp.json';
-      const filmPlan: any = await srcApp.dispatch('blueprintPlan', {
-        file: filmFile,
+      // Author starter Timeline Blueprint
+      const bpFile = 'components/blueprints/episode-master.bp.json';
+      const created: any = await srcApp.dispatch('blueprintPlan', {
+        file: bpFile,
         actions: [
-          { type: 'createStarter', scope: 'film', name: '系列母版全片蓝图' },
+          { type: 'createStarter', name: '栏目分段与 MCP 协作母版' },
           {
             type: 'updateNode',
-            nodeId: 'n-img',
+            nodeId: 'n-ai-req',
             patch: {
-              backend: {
-                mode: 'workflow-json',
-                providerId: 'local-sd-box',
-                workflowTemplate: {
-                  '3': { class_type: 'KSampler', inputs: { seed: 0 } },
-                  '6': { class_type: 'CLIPTextEncode', inputs: { text: '' } },
-                },
-                pinBindings: {
-                  prompt: '/6/inputs/text',
-                  seed: '/3/inputs/seed',
-                },
+              pinDefaults: {
+                referenceAsset: refAssetId,
+                requirement: '',
+                deliverable: 'tsx-component',
+                durationFrames: 75,
+                styleNotes: '霓虹蓝细线边框 + 等宽数字跳动',
               },
             },
           },
         ],
       });
       await srcApp.dispatch('projectApply', {
-        planId: filmPlan.plan.planId,
-        expectedCandidateRevision: filmPlan.candidateRevision,
+        planId: created.plan.planId,
+        expectedCandidateRevision: created.candidateRevision,
         visual: false,
       });
 
-      // Lock brand logo + reference Component Blueprint in Film Blueprint
-      const rawDoc = JSON.parse(srcApp.service.snapshot.files[filmFile]);
-      rawDoc.lockedAssetIds = [logoAssetId];
-      rawDoc.graphs[0].nodes.push({
-        id: 'n-unused-ref',
-        type: 'film.spawnComponentScene',
-        x: 360,
-        y: 520,
-        pinDefaults: {
-          sceneName: '角标包装',
-          componentPath: compFile,
-          backgroundMedia: '',
-          durationSec: 3,
-          params: {},
-        },
+      // Lock the reference asset on the Blueprint document for .vmbp packaging
+      const docJson = JSON.parse(srcApp.service.snapshot.files[bpFile]);
+      docJson.lockedAssetIds = [refAssetId];
+      const lockPlan: any = await srcApp.dispatch('blueprintPlan', {
+        file: bpFile,
+        actions: [{ type: 'replaceDocument', document: docJson }],
       });
+      await srcApp.dispatch('projectApply', {
+        planId: lockPlan.plan.planId,
+        expectedCandidateRevision: lockPlan.candidateRevision,
+        visual: false,
+      });
+
+      // 1. Dispatch AI Requirement node to `.vmotion/requests/` InboxStore
+      const dispatched: any = await srcApp.dispatch('blueprintAiTask', {
+        file: bpFile,
+        action: 'dispatch',
+        nodeId: 'n-ai-req',
+        captureFrame: false,
+      });
+      expect(dispatched.committed).toBe(true);
+      expect(dispatched.updatedCount).toBe(1);
+      const inboxId = dispatched.tasks[0].inboxRequestId;
+      expect(typeof inboxId).toBe('string');
+
+      const inboxPayload = JSON.parse(
+        await readFile(path.join(srcDir, '.vmotion/requests', `${inboxId}.json`), 'utf8'),
+      );
+      expect(inboxPayload.text).toContain('[蓝图 AI 要求节点]');
+      expect(inboxPayload.text).toContain('firstClip');
+      expect(inboxPayload.text).toContain(refAssetId);
+
+      // 2. External MCP agent claims the task, writes a TSX component, and marks complete!
+      await srcApp.dispatch('blueprintAiTask', {
+        file: bpFile,
+        action: 'claim',
+        nodeId: 'n-ai-req',
+      });
+
+      const aiCompPath = 'components/AiMetricsOverlay.tsx';
       await srcApp.service.transact([
-        { type: 'writeSource', path: filmFile, content: JSON.stringify(rawDoc, null, 2) + '\n' },
+        {
+          type: 'editFiles',
+          edits: [
+            {
+              path: aiCompPath,
+              type: 'replace',
+              expectedHash: null,
+              content: `import { defineComponent, remap } from '@vmotion/sdk';
+export default defineComponent({
+  name: 'AiMetricsOverlay',
+  parameters: {},
+  render(ctx) {
+    const opacity = remap(ctx.frame, [0, 18], [0, 1], { clamp: true });
+    return (
+      <group id="hud" x={1360} y={120} opacity={opacity}>
+        <rect id="bg" width={460} height={96} radius={16} fill="#0f172a" stroke="#38bdf8" strokeWidth={2} />
+        <text id="label" x={28} y={30} fontSize={32} fontWeight={700} fill="#f8fafc">MCP AI BOUND HUD</text>
+      </group>
+    );
+  },
+});
+`,
+            },
+          ],
+        },
       ]);
 
-      // Run against local workflow HTTP server
-      await srcApp.dispatch('blueprintRun', {
-        file: filmFile,
-        mode: 'apply',
-        instanceOverrides: { narrationScript: '单句工作流映射测试' },
+      const completed: any = await srcApp.dispatch('blueprintAiTask', {
+        file: bpFile,
+        action: 'complete',
+        nodeId: 'n-ai-req',
+        boundComponentPath: aiCompPath,
+        summary: '已完成右侧科技感指标 HUD 组件并绑定至中段前分支',
       });
-      expect(capturedBody?.['6']?.inputs?.text).toContain('单句工作流映射测试');
-      expect(capturedBody?.['3']?.inputs?.seed).toBe(1024);
+      expect(completed.committed).toBe(true);
+      expect(completed.tasks[0].status).toBe('done');
+      expect(completed.tasks[0].boundComponentPath).toBe(aiCompPath);
 
-      // Export portable .vmbp archive
-      const packPath = path.join(srcDir, 'exports/series-master.vmbp');
+      const inspectedDone: any = await srcApp.dispatch('blueprintInspect', { file: bpFile });
+      expect(inspectedDone.aiTasks[0].status).toBe('done');
+      expect(inspectedDone.aiTasks[0].stale).toBe(false);
+
+      // 3. Sync Blueprint to Timeline -> verify AI-bound TSX component was mounted onto the generated segment scene!
+      const synced: any = await srcApp.dispatch('blueprintRun', {
+        file: bpFile,
+        mode: 'apply',
+      });
+      expect(synced.blueprint.pendingAiTasks).toHaveLength(0);
+      const hasMountedAiHud = srcApp.service.snapshot.scenes.some((scn) =>
+        JSON.stringify(scn.nodes).includes(aiCompPath),
+      );
+      expect(hasMountedAiHud).toBe(true);
+
+      // 4. Export portable .vmbp archive -> verify AI component + locked asset are bundled and ephemeral inboxRequestId is stripped
+      const packPath = path.join(srcDir, 'exports/episode-master.vmbp');
       const exported: any = await srcApp.dispatch('blueprintPackExport', {
-        file: filmFile,
+        file: bpFile,
         outputPath: packPath,
       });
-      expect(exported.pack.files).toBe(2); // Film Blueprint + referenced Component Blueprint!
+      expect(exported.pack.files).toBe(2); // Blueprint + AiMetricsOverlay.tsx
       expect(exported.pack.lockedAssets).toBe(1);
 
-      // Import .vmbp into clean dstApp, verify providerId & secret never leaked
-      const importPlan: any = await dstApp.dispatch('blueprintPackImport', {
+      const importedPack: any = await dstApp.dispatch('blueprintPackImport', {
         archivePath: packPath,
       });
       await dstApp.dispatch('projectApply', {
-        planId: importPlan.plan.planId,
-        expectedCandidateRevision: importPlan.candidateRevision,
+        planId: importedPack.plan.planId,
+        expectedCandidateRevision: importedPack.candidateRevision,
         visual: false,
       });
 
-      const importedFilmText = dstApp.service.snapshot.files[filmFile];
-      expect(importedFilmText).toBeTruthy();
-      expect(importedFilmText).not.toContain('local-secret-never-exported');
-      expect(importedFilmText).not.toContain('local-sd-box');
-      expect(dstApp.service.snapshot.files[compFile]).toBeTruthy();
-      expect(dstApp.service.snapshot.project.assets.some((a) => a.id === logoAssetId)).toBe(true);
+      const dstBpText = dstApp.service.snapshot.files[bpFile];
+      expect(dstBpText).toBeTruthy();
+      expect(dstBpText).not.toContain(inboxId);
+      expect(dstApp.service.snapshot.files[aiCompPath]).toBeTruthy();
+      expect(dstApp.service.snapshot.project.assets.some((a) => a.id === refAssetId)).toBe(true);
 
-      // Run Episode 02 in dstApp offline via Instance Overrides!
-      const ep2Run: any = await dstApp.dispatch('blueprintRun', {
-        file: filmFile,
-        mode: 'apply',
-        instanceOverrides: {
-          episodeTitle: '第 02 期：跨工程母版一键换稿出片',
-          narrationScript: '第一镜：导入 vmbp 蓝图母版。\n第二镜：实例填参一键生成全片序列。',
-        },
+      // 5. Mutate public prompt variable in srcApp -> verify promptHash staleness detection triggers!
+      const promptPlan: any = await srcApp.dispatch('blueprintPlan', {
+        file: bpFile,
+        actions: [
+          {
+            type: 'setInstanceValues',
+            values: { coreAiPrompt: '全新需求：改为底部双栏实时波形对比条' },
+          },
+        ],
       });
-      expect(ep2Run.blueprint.clipCount).toBe(6);
+      await srcApp.dispatch('projectApply', {
+        planId: promptPlan.plan.planId,
+        expectedCandidateRevision: promptPlan.candidateRevision,
+        visual: false,
+      });
+      const afterMutate: any = await srcApp.dispatch('blueprintInspect', {
+        file: bpFile,
+      });
+      expect(afterMutate.aiTasks[0].status).toBe('done');
+      expect(afterMutate.aiTasks[0].stale).toBe(true);
     } finally {
-      server.close();
       await srcApp.close();
       await dstApp.close();
       await rm(srcDir, { recursive: true, force: true });
+      await rm(dstDir, { recursive: true, force: true });
     }
   });
 });

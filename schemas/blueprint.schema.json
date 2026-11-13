@@ -30,11 +30,10 @@
         "scope": {
           "type": "string",
           "enum": [
-            "film",
-            "component",
+            "timeline",
             "macro"
           ],
-          "default": "film"
+          "default": "timeline"
         },
         "parentBlueprint": {
           "type": "string",
@@ -71,10 +70,8 @@
                   "color",
                   "vec2",
                   "asset",
-                  "image",
-                  "video",
-                  "audio",
                   "scene",
+                  "clip",
                   "struct"
                 ]
               },
@@ -183,12 +180,8 @@
                         "color",
                         "vec2",
                         "asset",
-                        "image",
-                        "video",
-                        "audio",
                         "scene",
                         "clip",
-                        "layer",
                         "struct",
                         "any"
                       ]
@@ -297,80 +290,58 @@
                       },
                       "maxItems": 32
                     },
-                    "backend": {
+                    "aiTask": {
                       "type": "object",
                       "properties": {
-                        "mode": {
+                        "status": {
                           "type": "string",
                           "enum": [
-                            "auto",
-                            "local-http",
-                            "workflow-json",
-                            "mcp-agent",
-                            "mock-placeholder"
+                            "pending",
+                            "dispatched",
+                            "claimed",
+                            "done"
                           ],
-                          "default": "auto"
+                          "default": "pending"
                         },
-                        "providerId": {
-                          "type": "string",
-                          "maxLength": 160
-                        },
-                        "endpointPath": {
-                          "type": "string",
-                          "maxLength": 400
-                        },
-                        "workflowTemplate": {
-                          "type": "object",
-                          "additionalProperties": {}
-                        },
-                        "pinBindings": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "maxLength": 240
-                          }
-                        },
-                        "cachePolicy": {
+                        "deliverable": {
                           "type": "string",
                           "enum": [
-                            "content-hash",
-                            "bypass"
-                          ]
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "preview": {
-                      "type": "object",
-                      "properties": {
-                        "mediaType": {
-                          "type": "string",
-                          "enum": [
-                            "image",
-                            "video",
-                            "audio",
-                            "text"
-                          ]
+                            "modify-scene",
+                            "tsx-component",
+                            "keyframes",
+                            "new-scene"
+                          ],
+                          "default": "modify-scene"
                         },
-                        "assetId": {
+                        "inboxRequestId": {
                           "type": "string",
                           "maxLength": 200
                         },
-                        "path": {
+                        "boundSceneId": {
                           "type": "string",
-                          "maxLength": 400
+                          "maxLength": 200
+                        },
+                        "boundComponentPath": {
+                          "type": "string",
+                          "maxLength": 320
+                        },
+                        "boundAssetId": {
+                          "type": "string",
+                          "maxLength": 200
                         },
                         "summary": {
                           "type": "string",
-                          "maxLength": 500
+                          "maxLength": 1000
                         },
-                        "cached": {
-                          "type": "boolean"
+                        "promptHash": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "maxLength": 80
                         }
                       },
-                      "required": [
-                        "mediaType"
-                      ],
                       "additionalProperties": false
                     }
                   },
