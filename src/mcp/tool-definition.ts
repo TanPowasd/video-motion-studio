@@ -18,6 +18,7 @@ export const categorySchema = z.enum([
   'glyphs',
   'inbox',
   'remote',
+  'blueprint',
 ]);
 export type ToolCategory = z.infer<typeof categorySchema>;
 
@@ -76,6 +77,7 @@ const plannerNames = new Set([
   'scene3d_materials',
   'plugins_install',
   'slides_import',
+  'blueprint_pack_import',
 ]);
 /** Direct writes whose handler commits exactly one host transaction; mode=plan captures it. */
 export const capturedPlanTools = new Set([
@@ -118,7 +120,9 @@ export function normalizeToolDefinition(
   if (
     effect === 'write' &&
     Object.hasOwn(schema, 'mode') &&
-    (tool.name === 'composition_edit_layers' || tool.name === 'remote_sync')
+    (tool.name === 'composition_edit_layers' ||
+      tool.name === 'remote_sync' ||
+      tool.name === 'blueprint_run')
   )
     planMode = 'native';
   else if (

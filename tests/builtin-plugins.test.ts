@@ -168,8 +168,23 @@ it('gives every public builtin tool one matching module handler, preserving cate
     moduleTools: 9,
     hostTools: 0,
   });
+  expect(names('vmotion.blueprint')).toEqual(
+    expect.arrayContaining([
+      'blueprint_inspect',
+      'blueprint_plan',
+      'blueprint_run',
+      'blueprint_pack_export',
+      'blueprint_pack_import',
+      'blueprint_providers',
+    ]),
+  );
+  expect(builtinPlugins.status('vmotion.blueprint', names('vmotion.blueprint'))).toMatchObject({
+    runtime: 'module',
+    moduleTools: 6,
+    hostTools: 0,
+  });
   expect(definitions).toHaveLength(builtinPlugins.tools.length);
-  expect(new Set(definitions.map((t) => t.plugin!.id)).size).toBe(18);
+  expect(new Set(definitions.map((t) => t.plugin!.id)).size).toBe(19);
   for (const id of new Set(definitions.map((t) => t.plugin!.id))) {
     expect(builtinPlugins.status(id, names(id))).toMatchObject({
       runtime: 'module',

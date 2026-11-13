@@ -1,5 +1,6 @@
 import { animationRpcHandlers } from './animation.js';
 import { audioRpcHandlers } from './audio.js';
+import { blueprintRpcHandlers } from './blueprint.js';
 import { cacheRpcHandlers } from './cache.js';
 import { compositionRpcHandlers } from './composition.js';
 import { coreRpcHandlers } from './core.js';
@@ -19,6 +20,7 @@ import { visualRpcHandlers } from './visual.js';
 
 export type AnimationH = typeof animationRpcHandlers;
 export type AudioH = typeof audioRpcHandlers;
+export type BlueprintH = typeof blueprintRpcHandlers;
 export type CacheH = typeof cacheRpcHandlers;
 export type CompositionH = typeof compositionRpcHandlers;
 export type CoreH = typeof coreRpcHandlers;
@@ -39,6 +41,7 @@ export type VisualH = typeof visualRpcHandlers;
 export interface BuiltinRpcHandlers
   extends AnimationH,
     AudioH,
+    BlueprintH,
     CacheH,
     CompositionH,
     CoreH,
@@ -59,6 +62,7 @@ export interface BuiltinRpcHandlers
 export const builtinRpcHandlers: BuiltinRpcHandlers = {
   ...animationRpcHandlers,
   ...audioRpcHandlers,
+  ...blueprintRpcHandlers,
   ...cacheRpcHandlers,
   ...compositionRpcHandlers,
   ...coreRpcHandlers,

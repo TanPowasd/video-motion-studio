@@ -208,6 +208,13 @@ fire on frames that are actually rendered. A project with duplicate ids passes `
 - The human can pause external AI edits; MCP writes then fail with `AGENT_ON_HOLD` and file reloads are deferred until
   they resume. Wait; do not work around it.
 
+## UE-style Blueprints (全片与组件蓝图)
+
+`components/blueprints/*.bp.json` (`kind: "blueprint"`) provides Unreal Engine Blueprint visual scripting across two unified scopes:
+- **Component Blueprints** (`scope: "component"`, `Event Construct ▷`): deterministic per-frame layer builders mounted like `.tsx` components (`"component": "components/blueprints/lower-third.bp.json"`). Eye-enabled (`instanceEditable: true`) variables become typed component parameters.
+- **Film Blueprints** (`scope: "film"`, `Event Build Film ▷`): control-flow graphs (`Sequence`, `Branch`, `ForEachLoop`, `ForLoop`, local/external `Macro` subgraphs) driving generative/HTTP nodes (with SHA-256 content-hash caching), Component Blueprint instantiation, and multi-track Sequence assembly.
+- CLI: `vmotion blueprint list`, `vmotion blueprint create components/blueprints/main.bp.json --scope film`, `vmotion blueprint run components/blueprints/main.bp.json`, and portable `.vmbp` series templates via `vmotion blueprint pack-export` / `vmotion blueprint pack-import`.
+
 ## Canvas requests (画布指令)
 
 The person can select things on the canvas and type an instruction for you. It is stored in

@@ -18,11 +18,31 @@ export const agentGuideSchema = z
         'recovery',
         'plugins',
         'inbox',
+        'blueprint',
       ])
       .default('overview'),
   })
   .strict();
 const workflows = {
+  blueprint: {
+    tools: [
+      'blueprint_inspect',
+      'blueprint_plan',
+      'blueprint_run',
+      'blueprint_pack_export',
+      'blueprint_pack_import',
+      'blueprint_providers',
+      'project_preflight',
+      'project_apply',
+    ],
+    steps: [
+      'Author UE-style Blueprints as JSON files under components/blueprints/*.bp.json (query project_schema name="blueprint"), or use blueprint_plan for createStarter, typed variables with instanceEditable eye toggles, node/pin wiring, and collapseToMacro subgraphs.',
+      'Dual-layer unified architecture: Component Blueprints (scope="component", Event Construct ▷) evaluate deterministically per frame inside ComponentHost/Renderer with zero worker overhead and expose instanceEditable variables as standard Vmotion component parameters. Film Blueprints (scope="film", Event Build Film ▷) drive Sequence/Branch/ForEachLoop/Macro flows, generative/HTTP nodes, Component Blueprint instantiation, and multi-track Sequence assembly.',
+      'blueprint_run executes a Film Blueprint with automatic SHA-256 content-hash caching on slow nodes (.vmotion/blueprint-cache/) and commits one undoable transaction (or mode="plan" stored candidate). Configure local HTTP/workflow endpoints in .vmotion/providers.local.json via blueprint_providers.',
+      'Export/import portable series video templates as deterministic .vmbp archives (blueprint_pack_export / blueprint_pack_import), bundling Blueprints, macros, Component Blueprints and locked style/brand assets while stripping local caches and private endpoints.',
+    ],
+    reference: 'docs/FEATURES.md',
+  },
   inbox: {
     tools: ['inbox_wait', 'inbox_get', 'inbox_ask', 'inbox_done', 'inbox_list', 'inbox_claim'],
     steps: [
@@ -109,7 +129,7 @@ const workflows = {
       'Discover plugin.<id>.<tool> with tools_search pluginId; schema/call/load dynamically follows enabled manifests. Typed tool parameters must match definePluginTool exports. Query context is explicit and bounded; plan tools return deterministic operations/files, never directly commit creative edits.',
       'Preflight sampled native pictures and apply unchanged. Component/effect/motion/theme/sound/template resource contributions keep ordinary editable project formats. Disabling/removing a library does not delete its sources or break independent references.',
       'Local TypeScript runs as user-trusted code in bounded workers, not a security sandbox. Native/UI/audio ABI hooks remain future work. See docs/PLUGINS.md.',
-      'Eighteen builtin modules dispatch all 161 capabilities through one registry, including core transactions/recovery/cache/review. plugins_inspect reports moduleTools/hostTools. Shared service/task managers stay host-owned; project plugins receive only bounded query context and candidate interfaces. Package probes reuse a bounded cache; pin=false releases both manifest/content protection in the exact candidate.',
+      'Nineteen builtin modules dispatch all 169 capabilities through one registry, including core transactions/recovery/cache/review/blueprint. plugins_inspect reports moduleTools/hostTools. Shared service/task managers stay host-owned; project plugins receive only bounded query context and candidate interfaces. Package probes reuse a bounded cache; pin=false releases both manifest/content protection in the exact candidate.',
       'Use assets_query for 24-item filtered registered metadata, then media_status/inspect for actual source evidence. drawing_query pages layer/stroke IDs and only the requested point ranges; drawing_get is full, drawing_frame is native pixel evidence. Query errors never mutate history. Edit/publish/import/place through their original shared commands.',
     ],
     reference: 'docs/PLUGINS.md',
@@ -394,7 +414,7 @@ export function agentGuide(raw: unknown = {}) {
     },
     discovery: {
       initialTools: 10,
-      availableCapabilities: 163,
+      availableCapabilities: 169,
       search:
         'tools_search returns paginated capability summaries; tool_schema returns one exact interface.',
       invoke:

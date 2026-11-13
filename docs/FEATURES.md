@@ -13,7 +13,9 @@
 
 外部 agent 可先查询摘要与源码片段，再对候选代码/JSON 预检类型、运行错误和画面，最后原子提交；错误文件仍保留最后有效预览。详见 [agent 代码创作流程](AGENT-WORKFLOW.md)。
 
-MCP 默认以 10 个入口提供按需发现：tools_search 搜索能力，tool_schema 读取一个接口，tool_call 调用全部 163 项内置能力及启用的项目插件，tools_load 按任务加载直接工具。写操作返回精简版本/诊断，完整源码与传统目录可显式请求。详见 [按需工具发现](AGENT-DISCOVERY.md)。
+MCP 默认以 10 个入口提供按需发现：tools_search 搜索能力，tool_schema 读取一个接口，tool_call 调用全部 169 项内置能力及启用的项目插件，tools_load 按任务加载直接工具。写操作返回精简版本/诊断，完整源码与传统目录可显式请求。详见 [按需工具发现](AGENT-DISCOVERY.md)。
+
+UE 蓝图视觉编排与系列模板包（`Vmotion Blueprint`）：统一支持「组件蓝图」（`scope:"component"`，`Event Construct ▷` 确定性随机拖拽逐帧求值，公开眼睛变量直接映射为场景组件参数，与 `.tsx` 组件平权互调）与「全片编排蓝图」（`scope:"film"`，`Event Build Film ▷` 执行流驱动 `Sequence / Branch / ForEachLoop / ForLoop / Macro`、生图/生视频/TTS/LLM/HTTP 节点自动内容哈希缓存、组件场景实例化与多轨字幕序列组装，一步原子提交与一键撤销）。支持导出/导入确定性 `.vmbp` 蓝图母版包（自动剥离本地缓存与私有端点，携带蓝图、子图宏、组件蓝图与锁死风格素材），下期仅需在「实例填参页」填入公开变量即可一键出片。CLI `vmotion blueprint list|inspect|create|run|pack-export|pack-import` 与 MCP `blueprint_*` 共用同一服务。
 
 画布指令：人在画布上选中对象或用「画笔圈选」涂抹局部遮罩区域（自动计算 `boundingBox`、命中图层 `hitNodeIds` 与 `maskDataUrl`），按 Ctrl+Enter（或选区工具条“问 AI”、Ctrl+K）输入一句话，Vmotion 把指令连同截图、遮罩、组件 .tsx 行号与当前属性存入 .vmotion/requests，外部 AI 经 MCP inbox_* 或 `vmotion inbox` 认领、提问、完成；改动关联回指令，可一键撤销。Vmotion 本身不调用模型。详见 [画布指令](CANVAS-INBOX.md)。
 

@@ -1,6 +1,6 @@
 # Agent 按需工具发现
 
-默认 `vmotion mcp --project ...` 使用 compact 模式，只暴露 10 个常用入口：agent_guide、project_context、project_file_read、project_preflight、project_apply、frame_capture，以及 tools_search、tool_schema、tool_call、tools_load。163 项内置能力（含 6 项画布指令收件箱、3 项演示文稿、4 项网络远程协调与 2 项版本历史工具）全部仍可使用；启用的项目插件增加 namespaced 能力，不增加默认入口。完整模式 `--tools all` 返回 167 个内置直接工具/发现入口及启用的插件工具，兼容原有直接调用与结果形状。
+默认 `vmotion mcp --project ...` 使用 compact 模式，只暴露 10 个常用入口：agent_guide、project_context、project_file_read、project_preflight、project_apply、frame_capture，以及 tools_search、tool_schema、tool_call、tools_load。169 项内置能力（含 6 项 UE 蓝图编排与 .vmbp 模板包、6 项画布指令收件箱、3 项演示文稿、4 项网络远程协调与 2 项版本历史工具）全部仍可使用；启用的项目插件增加 namespaced 能力，不增加默认入口。完整模式 `--tools all` 返回 173 个内置直接工具/发现入口及启用的插件工具，兼容原有直接调用与结果形状。
 
 ## 统一 Agent 契约
 

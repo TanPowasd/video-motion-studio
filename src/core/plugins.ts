@@ -26,6 +26,7 @@ export const builtinPluginNames: Record<string, string> = Object.fromEntries(
     cache: '缓存与空间管理',
     review: '画面检查与修复',
     organization: '工程引用、素材与镜头组织',
+    blueprint: 'UE 蓝图编排、组件蓝图与系列模板包',
   }).map(([id, name]) => ['vmotion.' + id, name]),
 );
 export const builtinPluginVersions: Record<string, string> = Object.fromEntries(
@@ -48,6 +49,7 @@ export const builtinPluginVersions: Record<string, string> = Object.fromEntries(
     'cache',
     'review',
     'organization',
+    'blueprint',
   ].map((id) => ['vmotion.' + id, '1.0.0']),
 );
 export function pluginVersionMatches(version: string, range: string) {

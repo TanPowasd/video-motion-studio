@@ -1,5 +1,6 @@
 import { animationPlugin } from './animation.js';
 import { audioPlugin } from './audio.js';
+import { blueprintPlugin } from './blueprint.js';
 import { cachePlugin } from './cache.js';
 import { compositionPlugin } from './composition.js';
 import { corePlugin } from './core.js';
@@ -37,4 +38,5 @@ export const builtinPlugins = new BuiltinPluginRegistry([
   cachePlugin,
   reviewPlugin,
   organizationPlugin,
+  blueprintPlugin,
 ]);
