@@ -42,10 +42,12 @@ import {
   soundInstrumentSchema,
   soundEffectSchema,
 } from '../core/sound-schema.js';
+import { blueprintDocumentSchema } from '../core/blueprint/index.js';
 const schemas = {
   // Native keyframe channel formats (node.animations[] and its keys[]), as animation_edit accepts.
   animation: animationSchema,
   keyframe: keyframeSchema,
+  blueprint: blueprintDocumentSchema,
   renderProgram: renderProgramSchema,
   animationLayer: animationLayerSchema,
   animationLayers: animationLayersSchema,

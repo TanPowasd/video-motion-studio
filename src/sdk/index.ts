@@ -326,3 +326,30 @@ export { GlyphComposer, isGlyphProblem } from '../core/glyphs/compose.js';
 export type { ComposedGlyph, GlyphProblem } from '../core/glyphs/compose.js';
 export { builtinGlyphSet, builtinGlyphSetIds } from '../core/glyphs/glyph-resources.js';
 export { drawComposedGlyph } from '../core/glyphs/glyph-draw.js';
+export {
+  blueprintDocumentSchema,
+  blueprintParameters,
+  arePinsCompatible,
+  BLUEPRINT_NODE_CATALOG,
+  getBlueprintNodeSpec,
+  resolveBlueprintNodePins,
+  searchBlueprintNodes,
+  compileBlueprint,
+  collapseNodesToMacro,
+  evaluateComponentBlueprint,
+  createStarterComponentBlueprint,
+  createStarterFilmBlueprint,
+} from '../core/blueprint/index.js';
+export type {
+  BlueprintDocument,
+  BlueprintDocumentInput,
+  BlueprintGraph,
+  BlueprintNode,
+  BlueprintLink,
+  BlueprintComment,
+  BlueprintVariable,
+  BlueprintPinSpec,
+  BlueprintPinType,
+  BlueprintScope,
+  BlueprintHeaderTone,
+} from '../core/blueprint/index.js';

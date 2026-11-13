@@ -41,6 +41,11 @@ import { TemplateResolver } from '../core/template-resource.js';
 import { templateDocumentSchema } from '../core/template-schema.js';
 import { validateThemeColors } from './themes.js';
 import {
+  blueprintDocumentSchema,
+  compileBlueprint,
+  type BlueprintDocument,
+} from '../core/blueprint/index.js';
+import {
   compileEffectGraph,
   effectGraphResource,
   resolveEffectGraph,
@@ -307,6 +312,31 @@ export async function validateSnapshot(root: string, snapshot: Snapshot): Promis
         compileEffectGraph(effectGraphSchema.parse(value), {}, (file) =>
           effectGraphResource(snapshot, file),
         );
+      if (
+        value?.kind === 'blueprint' ||
+        file.endsWith('.bp.json') ||
+        file.startsWith('components/blueprints/')
+      ) {
+        const bpDoc = blueprintDocumentSchema.parse(value);
+        const resolveExt = (extFile: string): BlueprintDocument | undefined => {
+          const rawExt = snapshot.files[extFile];
+          if (!rawExt) return undefined;
+          try {
+            return blueprintDocumentSchema.parse(JSON.parse(rawExt));
+          } catch {
+            return undefined;
+          }
+        };
+        const bpCheck = compileBlueprint(bpDoc, resolveExt);
+        for (const diag of bpCheck.diagnostics) {
+          issues.push({
+            severity: diag.severity,
+            code: diag.code,
+            message: diag.message,
+            file,
+          });
+        }
+      }
     } catch (e) {
       error(
         file.startsWith('components/meshes/') ? 'MESH3D_DOCUMENT' : 'SOURCE_JSON',

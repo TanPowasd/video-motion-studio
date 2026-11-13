@@ -55,6 +55,7 @@ const declaredKinds = new Set([
   'storyboard',
   'tracking',
   'mesh',
+  'blueprint',
 ]);
 export class ProjectReferences {
   private scans = new GeometryCache<{ text: string; role: string; data: Scan }>(
@@ -583,6 +584,42 @@ export class ProjectReferences {
         );
       for (const [i, f] of (doc.files ?? []).entries())
         edge('file', f.path, ['files', String(i), 'path'], 'plugin-pin', false);
+    } else if (doc.kind === 'blueprint') {
+      edge('file', doc.parentBlueprint, ['parentBlueprint'], 'blueprint-parent', true);
+      edge('sequence', doc.targetSequenceId, ['targetSequenceId'], 'blueprint-sequence', true);
+      for (const [i, id] of (doc.lockedAssetIds ?? []).entries())
+        edge('asset', id, ['lockedAssetIds', String(i)], 'blueprint-locked-asset', true);
+      for (const [gi, g] of (doc.graphs ?? []).entries())
+        for (const [ni, n] of (g.nodes ?? []).entries()) {
+          edge(
+            'file',
+            n.macroSource,
+            ['graphs', String(gi), 'nodes', String(ni), 'macroSource'],
+            'blueprint-macro',
+            true,
+          );
+          if (
+            (n.type === 'layer.addComponent' || n.type === 'film.spawnComponentScene') &&
+            typeof n.pinDefaults?.componentPath === 'string' &&
+            n.pinDefaults.componentPath
+          ) {
+            edge(
+              'file',
+              n.pinDefaults.componentPath,
+              ['graphs', String(gi), 'nodes', String(ni), 'pinDefaults', 'componentPath'],
+              'blueprint-component',
+              true,
+            );
+          }
+          if (n.preview?.assetId)
+            edge(
+              'asset',
+              n.preview.assetId,
+              ['graphs', String(gi), 'nodes', String(ni), 'preview', 'assetId'],
+              'blueprint-preview',
+              false,
+            );
+        }
     } else if ((!doc.kind || !declaredKinds.has(doc.kind)) && doc.kind !== 'motion-template')
       data.uncertainties.push({
         file,

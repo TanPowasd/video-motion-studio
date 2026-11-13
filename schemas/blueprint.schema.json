@@ -1,0 +1,516 @@
+{
+  "$ref": "#/definitions/blueprint",
+  "definitions": {
+    "blueprint": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "blueprint"
+        },
+        "version": {
+          "type": "number",
+          "const": 1,
+          "default": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "film",
+            "component",
+            "macro"
+          ],
+          "default": "film"
+        },
+        "parentBlueprint": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "targetSequenceId": {
+          "$ref": "#/definitions/blueprint/properties/id"
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/blueprint/properties/id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[a-zA-Z][\\w-]*$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "boolean",
+                  "int",
+                  "float",
+                  "string",
+                  "color",
+                  "vec2",
+                  "asset",
+                  "image",
+                  "video",
+                  "audio",
+                  "scene",
+                  "struct"
+                ]
+              },
+              "isArray": {
+                "type": "boolean",
+                "default": false
+              },
+              "defaultValue": {},
+              "instanceEditable": {
+                "type": "boolean",
+                "default": false
+              },
+              "category": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 256,
+          "default": []
+        },
+        "instanceValues": {
+          "type": "object",
+          "additionalProperties": {},
+          "default": {}
+        },
+        "lockedAssetIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/blueprint/properties/id"
+          },
+          "maxItems": 512,
+          "default": []
+        },
+        "graphs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/blueprint/properties/id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "eventGraph",
+                  "macro"
+                ],
+                "default": "eventGraph"
+              },
+              "inputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/name"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "exec",
+                        "boolean",
+                        "int",
+                        "float",
+                        "string",
+                        "color",
+                        "vec2",
+                        "asset",
+                        "image",
+                        "video",
+                        "audio",
+                        "scene",
+                        "clip",
+                        "layer",
+                        "struct",
+                        "any"
+                      ]
+                    },
+                    "isArray": {
+                      "type": "boolean"
+                    },
+                    "defaultValue": {},
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "maxItems": 64
+                    },
+                    "min": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                    },
+                    "max": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                    },
+                    "step": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "multiline": {
+                      "type": "boolean"
+                    },
+                    "description": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "label",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "default": []
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/blueprint/properties/graphs/items/properties/inputs/items"
+                },
+                "maxItems": 32,
+                "default": []
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "x": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min",
+                      "default": 0
+                    },
+                    "y": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min",
+                      "default": 0
+                    },
+                    "collapsed": {
+                      "type": "boolean"
+                    },
+                    "variableName": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/name"
+                    },
+                    "macroGraphId": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "macroSource": {
+                      "type": "string",
+                      "maxLength": 320
+                    },
+                    "sequenceCount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "pinDefaults": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "default": {}
+                    },
+                    "customPins": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/blueprint/properties/graphs/items/properties/inputs/items"
+                      },
+                      "maxItems": 32
+                    },
+                    "backend": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "local-http",
+                            "workflow-json",
+                            "mcp-agent",
+                            "mock-placeholder"
+                          ],
+                          "default": "auto"
+                        },
+                        "providerId": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "endpointPath": {
+                          "type": "string",
+                          "maxLength": 400
+                        },
+                        "workflowTemplate": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "pinBindings": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 240
+                          }
+                        },
+                        "cachePolicy": {
+                          "type": "string",
+                          "enum": [
+                            "content-hash",
+                            "bypass"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "preview": {
+                      "type": "object",
+                      "properties": {
+                        "mediaType": {
+                          "type": "string",
+                          "enum": [
+                            "image",
+                            "video",
+                            "audio",
+                            "text"
+                          ]
+                        },
+                        "assetId": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "path": {
+                          "type": "string",
+                          "maxLength": 400
+                        },
+                        "summary": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "cached": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "mediaType"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 4000,
+                "default": []
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "fromNodeId": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "fromPin": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/name"
+                    },
+                    "toNodeId": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "toPin": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/name"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "fromNodeId",
+                    "fromPin",
+                    "toNodeId",
+                    "toPin"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 8000,
+                "default": []
+              },
+              "comments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/definitions/blueprint/properties/id"
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 240,
+                      "default": "注释框"
+                    },
+                    "x": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                    },
+                    "y": {
+                      "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 80,
+                      "maximum": 20000
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 60,
+                      "maximum": 20000
+                    },
+                    "tone": {
+                      "type": "string",
+                      "enum": [
+                        "slate",
+                        "blue",
+                        "emerald",
+                        "amber",
+                        "purple",
+                        "rose"
+                      ],
+                      "default": "slate"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 500,
+                "default": []
+              },
+              "viewport": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                  },
+                  "y": {
+                    "$ref": "#/definitions/blueprint/properties/variables/items/properties/min"
+                  },
+                  "zoom": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 4
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "zoom"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "graphs"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

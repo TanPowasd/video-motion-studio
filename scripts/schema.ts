@@ -38,8 +38,10 @@ import {
   soundInstrumentSchema,
   soundEffectSchema,
 } from '../src/core/sound-schema.js';
+import { blueprintDocumentSchema } from '../src/core/blueprint/index.js';
 await mkdir('schemas', { recursive: true });
 for (const [name, schema] of Object.entries({
+  blueprint: blueprintDocumentSchema,
   renderProgram:renderProgramSchema,
   animationLayer: animationLayerSchema,
   animationLayers: animationLayersSchema,
