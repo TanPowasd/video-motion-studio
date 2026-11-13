@@ -38,15 +38,8 @@ import {
   soundInstrumentSchema,
   soundEffectSchema,
 } from '../src/core/sound-schema.js';
-import { flowDocumentSchema, flowNodeSchema } from '../src/core/flow-schema.js';
-import { pipelinePackManifestSchema } from '../src/core/pipeline-pack-schema.js';
-import { generativeWorkflowSchema } from '../src/core/workflow-schema.js';
 await mkdir('schemas', { recursive: true });
 for (const [name, schema] of Object.entries({
-  flow: flowDocumentSchema,
-  flowNode: flowNodeSchema,
-  pipelinePack: pipelinePackManifestSchema,
-  generativeWorkflow: generativeWorkflowSchema,
   renderProgram:renderProgramSchema,
   animationLayer: animationLayerSchema,
   animationLayers: animationLayersSchema,

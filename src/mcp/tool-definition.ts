@@ -18,7 +18,6 @@ export const categorySchema = z.enum([
   'glyphs',
   'inbox',
   'remote',
-  'workflow',
 ]);
 export type ToolCategory = z.infer<typeof categorySchema>;
 
@@ -77,7 +76,6 @@ const plannerNames = new Set([
   'scene3d_materials',
   'plugins_install',
   'slides_import',
-  'workflow_accept',
 ]);
 /** Direct writes whose handler commits exactly one host transaction; mode=plan captures it. */
 export const capturedPlanTools = new Set([

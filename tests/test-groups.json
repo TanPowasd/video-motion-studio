@@ -62,15 +62,7 @@
       "tests/heterogeneous-render.test.ts",
       "tests/net-address.test.ts",
       "tests/remote-concurrency.test.ts",
-      "tests/installer.test.ts",
-      "tests/flow-orchestration.test.ts",
-      "tests/flow-ui-inbox.test.ts",
-      "tests/comfyui-workflow.test.ts",
-      "tests/workflow-accept-modalities.test.ts",
-      "tests/pipeline-dag.test.ts",
-      "tests/pipeline-generative.test.ts",
-      "tests/pipeline-templates.test.ts",
-      "tests/pipeline-ui-canvas.test.ts"
+      "tests/installer.test.ts"
     ]
   },
   "integration": {

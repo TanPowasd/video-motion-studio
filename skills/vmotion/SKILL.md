@@ -208,15 +208,6 @@ fire on frames that are actually rendered. A project with duplicate ids passes `
 - The human can pause external AI edits; MCP writes then fail with `AGENT_ON_HOLD` and file reloads are deferred until
   they resume. Wait; do not work around it.
 
-## Split scene-flow & freeform whole-film pipeline (自由创作流水线与系列母版)
-
-For multi-shot films, tutorials, or multi-episode series with fixed visual/voice/brand style, use a split Flow (`components/flows/<id>/flow.json` + `components/flows/<id>/nodes/<nodeId>.json`) live-mounted onto `sequences/<seq>.json` via `"flowSource"`:
-
-- **2D Freeform Pipeline DAG + Batch List Streams:** connect `script-sheet` (`SHOT_SPEC[]`), `media-source`, locked style/voice/brand/BGM nodes (`style-card`, `voice-profile`, `brand-pack`, `sound-bed`), generative model nodes (`gen-image`, `gen-video`, `gen-tts`), programmable `scene-render` (Scene or `.tsx`), and `shot-compose` → `sequence-out` (`seg_1..seg_N`), or use linear capsules (`shot`, `transcript-cut`, `beat-cut`, `broll-overlay`). Compiles in `< 1 ms` to standard timeline tracks.
-- **Unified 3-backend generative nodes (zero cloud API keys):** each `gen-*` node supports `comfyui-recipe` (imported ComfyUI API/Web JSON or PNG with semantic `slotMap` — no manual KSampler wiring), `http-local` (CosyVoice / GPT-SoVITS / IndexTTS / custom HTTP), and `agent-inbox` (external AI handoff). Per-item `bakedItems` track `itemHash` so unchanged shots stay cached.
-- **Portable `.vmpack` series templates:** export a pipeline once (`vmotion flow template-export --project . -o cyber.vmpack`) to bundle all `locked: true` style reference images, voice clone WAVs, BGM, scenes, `.tsx` components and workflows while stripping episode bakes and private LAN URLs; import into Episode 2 (`vmotion flow template-import --project . --template <id> --apply`) or update episode scripts via `vmotion flow fill-episode --project . --request ep.json --apply`.
-- **CLI:** `vmotion flow outline --project .`, `vmotion flow focus --project . --node <id>`, `vmotion flow plan --project . --request req.json --apply`, `vmotion flow templates --project .`, `vmotion workflow run --project . --node <id> [--item s01 | --all-unbaked]`, and `vmotion workflow accept --project . --take <takeId> --node <id> [--item s01] --apply`.
-
 ## Canvas requests (画布指令)
 
 The person can select things on the canvas and type an instruction for you. It is stored in

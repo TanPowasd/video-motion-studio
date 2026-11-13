@@ -100,16 +100,10 @@ Render needs FFmpeg (bundled in the portable package; `VMOTION_FFMPEG`/`VMOTION_
 | `vmotion history log\|show\|diff\|checkout\|revert [ref] -p <dir>` | Persistent Git-like history in `.vmotion/history` (author, message, time, stable-ID changes); checkout/revert land as new undoable commits (`--paths`, `--dry-run`) |
 | `vmotion remote log\|show\|diff\|checkout\|revert [ref] -p <clone> [--url --token]` | Same commands against the coordinator's shared history (viewer tokens read only) |
 | `vmotion jsx-writeback -p <dir> --scene id --node componentLayerId [--ids a,b] [--props x,fill] [--apply]` | Fold visual overrides back into `.tsx` literals |
-| `vmotion flow outline -p <dir> [--flow path]` | Inspect freeform pipeline DAG / capsules, batch `bakeSummary` and mounted sequences |
-| `vmotion flow template-export -p <dir> [-o series.vmpack]` | Pack locked style/voice/brand/BGM assets + pipeline into deterministic `.vmpack` and local library |
-| `vmotion flow template-import -p <dir> --template <id> [--apply]` | Instantiate a series template in a new project (supports `--file`, `--remap-model`, `--episode`) |
-| `vmotion flow fill-episode -p <dir> --request ep.json [--apply]` | Replace only unlocked episode script rows while keeping all locked style/voice/brand nodes intact |
-| `vmotion workflow run -p <dir> --node <id> [--item s01 \| --all-unbaked]` | Execute single-item or batch unbaked generative jobs (`comfyui-recipe`, `http-local`, `agent-inbox`) |
-| `vmotion workflow accept -p <dir> --take <takeId> --node <id> [--item s01] [--apply]` | Bake staged image/video/TTS take into `bakedItems` with 1-step undo and timeline ripple |
 
 ## Any capability without MCP
 
-Every one of the ~177 built-in capabilities (and enabled plugin tools) is callable from the CLI with the same schema
+Every one of the ~163 built-in capabilities (and enabled plugin tools) is callable from the CLI with the same schema
 and compact results as MCP:
 
 ```

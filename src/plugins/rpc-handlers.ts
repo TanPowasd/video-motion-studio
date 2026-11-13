@@ -16,7 +16,6 @@ import { reviewRpcHandlers } from './review.js';
 import { scene3dRpcHandlers } from './scene3d.js';
 import { trackingRpcHandlers } from './tracking.js';
 import { visualRpcHandlers } from './visual.js';
-import { workflowRpcHandlers } from './workflow.js';
 
 export type AnimationH = typeof animationRpcHandlers;
 export type AudioH = typeof audioRpcHandlers;
@@ -36,7 +35,6 @@ export type ReviewH = typeof reviewRpcHandlers;
 export type Scene3dH = typeof scene3dRpcHandlers;
 export type TrackingH = typeof trackingRpcHandlers;
 export type VisualH = typeof visualRpcHandlers;
-export type WorkflowH = typeof workflowRpcHandlers;
 
 export interface BuiltinRpcHandlers
   extends AnimationH,
@@ -56,8 +54,7 @@ export interface BuiltinRpcHandlers
     ReviewH,
     Scene3dH,
     TrackingH,
-    VisualH,
-    WorkflowH {}
+    VisualH {}
 
 export const builtinRpcHandlers: BuiltinRpcHandlers = {
   ...animationRpcHandlers,
@@ -78,5 +75,4 @@ export const builtinRpcHandlers: BuiltinRpcHandlers = {
   ...scene3dRpcHandlers,
   ...trackingRpcHandlers,
   ...visualRpcHandlers,
-  ...workflowRpcHandlers,
 };

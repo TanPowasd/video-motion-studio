@@ -150,16 +150,12 @@ describe('Module size & facade invariants (R2 & R3)', () => {
       lineCounts.set(rel, lines);
     }
 
-    expect(lineCounts.get('service/workflow-runner.ts') ?? Infinity).toBeLessThanOrEqual(40);
     expect(lineCounts.get('cli/index.ts') ?? Infinity).toBeLessThanOrEqual(140);
-    expect(lineCounts.get('editor/studio/FlowPanel.tsx') ?? Infinity).toBeLessThanOrEqual(450);
 
     const submoduleViolations: Array<{ file: string; lines: number }> = [];
     for (const [rel, lines] of lineCounts) {
       if (
-        (rel.startsWith('service/workflow/') ||
-          rel.startsWith('cli/') ||
-          rel.startsWith('editor/studio/flow/') ||
+        (rel.startsWith('cli/') ||
           rel.startsWith('editor/panels/') ||
           rel === 'editor/project-actions.tsx' ||
           rel === 'editor/remote-indicator.tsx' ||

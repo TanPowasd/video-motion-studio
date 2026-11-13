@@ -4,7 +4,7 @@ import { fail } from './shared.js';
 import { packageVersion } from './version.js';
 import { registerProjectRenderCommands } from './commands/project-render.js';
 import { registerMediaCreativeCommands } from './commands/media-creative.js';
-import { registerFlowWorkflowCommands } from './commands/flow-workflow.js';
+import { registerInboxCommands } from './commands/inbox.js';
 import { registerHistoryRemoteCommands } from './commands/history-remote.js';
 
 const program = new Command()
@@ -14,7 +14,7 @@ const program = new Command()
 
 registerProjectRenderCommands(program);
 registerMediaCreativeCommands(program);
-registerFlowWorkflowCommands(program);
+registerInboxCommands(program);
 registerHistoryRemoteCommands(program);
 
 // The CLI always runs with Node-style argv, including Electron's ELECTRON_RUN_AS_NODE runtime.

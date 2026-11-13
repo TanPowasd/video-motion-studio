@@ -18,40 +18,11 @@ export const agentGuideSchema = z
         'recovery',
         'plugins',
         'inbox',
-        'workflow',
       ])
       .default('overview'),
   })
   .strict();
 const workflows = {
-  workflow: {
-    tools: [
-      'flow_outline',
-      'flow_focus',
-      'flow_plan',
-      'flow_preview_node',
-      'flow_template_inspect',
-      'flow_template_export',
-      'flow_template_plan',
-      'workflow_providers',
-      'workflow_nodes_query',
-      'workflow_inspect',
-      'workflow_plan',
-      'workflow_run',
-      'workflow_takes',
-      'workflow_accept',
-      'project_preflight',
-      'project_apply',
-    ],
-    steps: [
-      'Split scene-flow orchestration (components/flows/<id>/flow.json + nodes/<nodeId>.json) compiles in <1ms to standard timeline tracks via sequence.flowSource. Works 100% locally without generative AI.',
-      'Use flow_outline for compact topology, timing, contentHash and unbaked counts (~1KB); use flow_focus {nodeId | atSeconds | atFrame} to read a single ~25-line capsule and its neighbor boundaries.',
-      'For pinpoint edits, edit components/flows/<id>/nodes/<nodeId>.json directly (files first) without touching sequences/*.json, or call flow_plan -> project_preflight({planId}) -> project_apply({planId}). Use flow_preview_node {nodeId} for O(1) isolated single-shot verification.',
-      'For optional generative subgraphs (components/workflows/<id>.workflow.json), query ComfyUI /object_info + vmotion.* bridge nodes with workflow_nodes_query, create or import ComfyUI API/Web JSON or PNG metadata with workflow_plan, and configure local ComfyUI / HTTP TTS endpoints in .vmotion/providers.local.json via workflow_providers (never embed cloud API keys).',
-      'Run Image, Video (4n+1 aligned via vmotion.ShotContext) or TTS generation with workflow_run (stages takes in .vmotion/gen-takes/), inspect takes with workflow_takes, then promote the chosen take via workflow_accept -> project_preflight({planId}) -> project_apply({planId}) for 1-step undoable baking with automatic follow-voice/extend-shot timeline ripple.',
-    ],
-    reference: 'docs/PLAN-COMFYUI.md',
-  },
   inbox: {
     tools: ['inbox_wait', 'inbox_get', 'inbox_ask', 'inbox_done', 'inbox_list', 'inbox_claim'],
     steps: [
@@ -423,7 +394,7 @@ export function agentGuide(raw: unknown = {}) {
     },
     discovery: {
       initialTools: 10,
-      availableCapabilities: 177,
+      availableCapabilities: 163,
       search:
         'tools_search returns paginated capability summaries; tool_schema returns one exact interface.',
       invoke:
