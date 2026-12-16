@@ -4950,8 +4950,11 @@ dependencies = [
  "vmotion-core",
  "vmotion-gpu",
  "vmotion-media",
- "vmotion-native-cpp",
+ "vmotion-model3d",
+ "vmotion-music",
+ "vmotion-nle",
  "vmotion-project",
+ "vmotion-service",
  "wgpu",
  "winit",
 ]
