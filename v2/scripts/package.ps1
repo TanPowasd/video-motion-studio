@@ -32,6 +32,19 @@ function Join-PathParts {
     return $acc
 }
 
+function Test-PathSafe {
+    param([string]$Path)
+    if (-not $Path) {
+        return $false
+    }
+    try {
+        return [bool](Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Write-Step {
     param([string]$Message)
     Write-Host ""
@@ -246,12 +259,17 @@ else {
     }
     $dllSearchDirs.Add((Split-Path -Path $objdumpCmd.Source -Parent))
     foreach ($p in ($env:PATH -split ';')) {
-        if ($p -and (Test-Path -LiteralPath $p)) {
-            $lowerP = $p.ToLowerInvariant()
-            if ($lowerP -notlike 'c:\windows*') {
-                if (-not ($dllSearchDirs -contains $p)) {
-                    $dllSearchDirs.Add($p)
-                }
+        $cleanP = $p.Trim().Trim('"')
+        if (-not $cleanP) {
+            continue
+        }
+        $lowerP = $cleanP.ToLowerInvariant()
+        if (($lowerP -like 'c:\windows*') -or ($lowerP -like '*\windowsapps*')) {
+            continue
+        }
+        if (Test-PathSafe -Path $cleanP) {
+            if (-not ($dllSearchDirs -contains $cleanP)) {
+                $dllSearchDirs.Add($cleanP)
             }
         }
     }
@@ -277,7 +295,7 @@ else {
             $foundPath = $null
             foreach ($dir in $dllSearchDirs) {
                 $candidate = Join-Path -Path $dir -ChildPath $dll
-                if (Test-Path -LiteralPath $candidate) {
+                if (Test-PathSafe -Path $candidate) {
                     $foundPath = Resolve-RealFilePath -FilePath $candidate
                     break
                 }
@@ -291,7 +309,7 @@ else {
             }
             else {
                 $sys32 = Join-PathParts @($env:SystemRoot, 'System32', $dll)
-                if (Test-Path -LiteralPath $sys32) {
+                if (Test-PathSafe -Path $sys32) {
                     [void]$systemDlls.Add($dll)
                 }
                 else {
@@ -378,7 +396,7 @@ $fontCandidates.Add((Join-PathParts @($repoRoot, 'release', 'Vmotion', 'resource
 
 $bundledFonts = New-Object 'System.Collections.Generic.List[string]'
 foreach ($dir in $fontCandidates) {
-    if (-not $dir -or -not (Test-Path -LiteralPath $dir)) {
+    if (-not (Test-PathSafe -Path $dir)) {
         continue
     }
     $files = Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object {
@@ -404,11 +422,11 @@ $winFontDirs = @(
     (Join-PathParts @($env:LOCALAPPDATA, 'Microsoft', 'Windows', 'Fonts'))
 )
 foreach ($wDir in $winFontDirs) {
-    if (-not $wDir -or -not (Test-Path -LiteralPath $wDir)) { continue }
+    if (-not (Test-PathSafe -Path $wDir)) { continue }
     foreach ($pat in $monoPatterns) {
         $cand = Join-Path -Path $wDir -ChildPath $pat
         $dst = Join-Path -Path $fontsDest -ChildPath $pat
-        if ((Test-Path -LiteralPath $cand) -and (-not (Test-Path -LiteralPath $dst))) {
+        if ((Test-PathSafe -Path $cand) -and (-not (Test-PathSafe -Path $dst))) {
             Copy-Item -LiteralPath $cand -Destination $dst -Force
             $bundledFonts.Add($pat)
         }

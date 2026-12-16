@@ -34,6 +34,19 @@ function Join-PathParts {
     return $acc
 }
 
+function Test-PathSafe {
+    param([string]$Path)
+    if (-not $Path) {
+        return $false
+    }
+    try {
+        return [bool](Test-Path -LiteralPath $Path -ErrorAction SilentlyContinue)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Get-JsonProp {
     param(
         $Obj,
@@ -383,11 +396,12 @@ try {
     Write-Gate "Gate 3: Isolating PATH (stripping external FFmpeg/FFprobe)"
     $filteredPathEntries = New-Object 'System.Collections.Generic.List[string]'
     foreach ($entry in ($origPath -split ';')) {
-        if (-not $entry) { continue }
-        $hasExternalFf = (Test-Path -LiteralPath (Join-Path -Path $entry -ChildPath 'ffmpeg.exe')) -or
-                         (Test-Path -LiteralPath (Join-Path -Path $entry -ChildPath 'ffprobe.exe'))
+        $cleanEntry = $entry.Trim().Trim('"')
+        if (-not $cleanEntry) { continue }
+        $hasExternalFf = (Test-PathSafe -Path (Join-Path -Path $cleanEntry -ChildPath 'ffmpeg.exe')) -or
+                         (Test-PathSafe -Path (Join-Path -Path $cleanEntry -ChildPath 'ffprobe.exe'))
         if (-not $hasExternalFf) {
-            $filteredPathEntries.Add($entry)
+            $filteredPathEntries.Add($cleanEntry)
         }
     }
     $env:PATH = ($filteredPathEntries -join ';')
