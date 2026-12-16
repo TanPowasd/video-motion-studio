@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
-use vmotion_gpu::{GpuPreference, GpuRenderer};
+use vmotion_gpu::{GpuPreference, GpuRenderer, ViewportPresentOptions};
 use vmotion_media::write_png;
 use vmotion_project::{PreparedProject, load_project};
 use winit::application::ApplicationHandler;
@@ -140,15 +140,18 @@ impl PreviewApp {
         let Ok(base) = self.prepared.base_clock() else {
             return;
         };
-        let mut clk = base.at_frame(self.cur_frame);
-        clk.width = cfg.width.max(2);
-        clk.height = cfg.height.max(2);
+        let clk = base.at_frame(self.cur_frame);
         let audio = *self.prepared.audio_timeline.frame_at(self.cur_frame);
         let plan = self.prepared.eval_frame(clk);
 
-        let _ = self
-            .renderer
-            .render_frame_to_view(&view, non_srgb_fmt, clk, &audio, &plan);
+        let _ = self.renderer.render_frame_to_view(
+            &view,
+            non_srgb_fmt,
+            Some(ViewportPresentOptions::full_surface(cfg.width, cfg.height)),
+            clk,
+            &audio,
+            &plan,
+        );
         self.renderer.ctx.queue.present(frame_tex);
 
         self.fps_frames += 1;

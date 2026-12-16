@@ -8,13 +8,14 @@
 //! - Emits `vmotion_core::ImageAsset` with `version = source_frame_idx + 1` so `vmotion-gpu` skips
 //!   redundant VRAM uploads whenever a slow-mo frame repeats!
 
+use crate::encoder::{hidden_command, resolve_ffmpeg_path, resolve_ffprobe_path};
 use crate::error::MediaError;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 use vmotion_core::{ImageAsset, Rational};
 use vmotion_native_cpp::diff_rgba8;
 
@@ -46,14 +47,6 @@ pub struct SceneCut {
     pub score: f32,
 }
 
-fn ffprobe_bin() -> String {
-    std::env::var("VMOTION_FFPROBE").unwrap_or_else(|_| "ffprobe".to_owned())
-}
-
-fn ffmpeg_bin() -> String {
-    std::env::var("VMOTION_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_owned())
-}
-
 /// Inspect a local video file's exact dimensions, frame rate, codec, and duration via `ffprobe`.
 pub fn probe_video(path: impl AsRef<Path>) -> Result<VideoMetadata, MediaError> {
     let path = path.as_ref();
@@ -63,7 +56,7 @@ pub fn probe_video(path: impl AsRef<Path>) -> Result<VideoMetadata, MediaError> 
             path.display()
         )));
     }
-    let out = Command::new(ffprobe_bin())
+    let out = hidden_command(resolve_ffprobe_path())
         .args([
             "-v",
             "error",
@@ -73,6 +66,7 @@ pub fn probe_video(path: impl AsRef<Path>) -> Result<VideoMetadata, MediaError> 
             "-show_streams",
         ])
         .arg(path)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
@@ -255,23 +249,23 @@ impl VideoClipDecoder {
         let frame_bytes = (self.out_width as usize) * (self.out_height as usize) * 4;
         let mut decoded_frame: Option<Vec<u8>> = None;
 
-        if let Some(pipe) = st.pipe.as_mut() {
-            if pipe.next_frame_idx <= target_frame {
-                let mut buf = vec![0u8; frame_bytes];
-                while pipe.next_frame_idx <= target_frame {
-                    match pipe.reader.read_exact(&mut buf) {
-                        Ok(()) => {
-                            let cur_idx = pipe.next_frame_idx;
-                            pipe.next_frame_idx += 1;
-                            if cur_idx == target_frame {
-                                decoded_frame = Some(buf);
-                                break;
-                            }
-                        }
-                        Err(_) => {
-                            // EOF near clip tail: break cleanly and hold last decoded frame
+        if let Some(pipe) = st.pipe.as_mut()
+            && pipe.next_frame_idx <= target_frame
+        {
+            let mut buf = vec![0u8; frame_bytes];
+            while pipe.next_frame_idx <= target_frame {
+                match pipe.reader.read_exact(&mut buf) {
+                    Ok(()) => {
+                        let cur_idx = pipe.next_frame_idx;
+                        pipe.next_frame_idx += 1;
+                        if cur_idx == target_frame {
+                            decoded_frame = Some(buf);
                             break;
                         }
+                    }
+                    Err(_) => {
+                        // EOF near clip tail: break cleanly and hold last decoded frame
+                        break;
                     }
                 }
             }
@@ -311,7 +305,7 @@ impl VideoClipDecoder {
     }
 
     fn spawn_pipe(&self, seek_sec: f64, start_frame_idx: u64) -> Result<ActivePipe, MediaError> {
-        let mut cmd = Command::new(ffmpeg_bin());
+        let mut cmd = hidden_command(resolve_ffmpeg_path());
         cmd.args(["-hide_banner", "-loglevel", "error"]);
         if seek_sec > 0.001 {
             cmd.args(["-ss", &format!("{seek_sec:.6}")]);
@@ -369,7 +363,7 @@ pub fn detect_scene_cuts(
     let h = 90usize;
     let frame_bytes = w * h * 4;
 
-    let mut child = Command::new(ffmpeg_bin())
+    let mut child = hidden_command(resolve_ffmpeg_path())
         .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(path.as_ref())
         .args([

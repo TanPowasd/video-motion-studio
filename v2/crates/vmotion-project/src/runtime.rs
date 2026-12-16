@@ -1773,6 +1773,7 @@ impl SceneProducer for PreparedProject {
                 ..Default::default()
             },
             grade,
+            ..Default::default()
         }
     }
 }

@@ -4,11 +4,15 @@ pub mod analyzer;
 pub mod lyrics;
 pub mod mixer;
 pub mod pcm;
+pub mod player;
 
 pub use analyzer::{AudioTimeline, BeatPeak};
 pub use lyrics::{LyricCue, LyricsTrack};
 pub use mixer::{AudioClip, AudioMixer, MixLoudnessReport, measure_integrated_lufs};
 pub use pcm::{AudioError, AudioTrack};
+pub use player::{
+    AudioMasterClock, MICRO_FADE_MS, RealtimeAudioPlayer, render_pcm_frames, resample_audio_track,
+};
 
 #[cfg(test)]
 mod tests {

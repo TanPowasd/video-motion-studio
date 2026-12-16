@@ -1,0 +1,19 @@
+[package]
+name = "vmotion-model3d"
+description = "Layer 1: AI-native 3D parametric + smooth SDF sculpting, auto-skinning rig/IK/morph animation, and lossless Blender .glb exporter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+glam.workspace = true
+gltf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+vmotion-core.workspace = true

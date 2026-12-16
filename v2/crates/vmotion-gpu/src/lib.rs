@@ -8,12 +8,16 @@ pub mod pool;
 pub mod readback;
 pub(crate) mod geom2d_gpu;
 pub(crate) mod mesh_raster;
+pub(crate) mod nle;
 pub(crate) mod rt;
 pub(crate) mod text_image;
 
 pub use context::{AdapterReport, GpuContext, GpuPreference};
 pub use error::GpuError;
-pub use graph::{CustomGraphPass, GpuRenderer, GraphPassContext};
+pub use graph::{
+    CustomGraphPass, GpuRenderer, GraphPassContext, ViewportPresentOptions,
+    compute_letterbox_viewport,
+};
 pub use vmotion_core::{Nv12FrameSink, RenderedNv12Frame};
 
 #[cfg(test)]
@@ -940,5 +944,317 @@ fn fs_main(in: FsIn) -> @location(0) vec4<f32> {
             .max()
             .unwrap_or(0);
         assert!(max_y <= 2 && max_uv <= 2, "2D geom NV12 mismatch: y={max_y} uv={max_uv}");
+    }
+
+    #[test]
+    fn gpu_linear_blend_skinning_and_morph_targets_deform_deterministically() {
+        use vmotion_core::{
+            MeshBatch3D, MeshInstance3D, MeshMaterial3D, MeshSkinData, MorphTarget3D,
+            RasterScene3D, SceneLight3D, SkinnedVertexExt, apply_morph_targets,
+        };
+
+        let mut renderer = GpuRenderer::new(GpuPreference::HighPerformance).unwrap();
+        let clock = FrameClock::new(8, 120, Rational::FPS_60, 320, 180, 303).unwrap();
+        let audio = AudioGpuFrame::default();
+
+        // Tall column box spanning y in [-1, 1]; bottom half bound to bone 0, top half bound to bone 1!
+        let base_mesh = RtMesh::box_mesh(9101, Vec3::new(0.35, 1.0, 0.35));
+        let morph = MorphTarget3D {
+            name: "widen".into(),
+            position_deltas: base_mesh
+                .vertices
+                .iter()
+                .map(|v| [v.position[0] * 0.25, 0.0, 0.0])
+                .collect(),
+            normal_deltas: Vec::new(),
+        };
+        let morphed = apply_morph_targets(&base_mesh, &[morph], &[0.5], 2);
+        assert_eq!(morphed.version, 2);
+
+        let skin_verts: Vec<SkinnedVertexExt> = morphed
+            .vertices
+            .iter()
+            .map(|v| {
+                let top_w = ((v.position[1] + 1.0) * 0.5).clamp(0.0, 1.0);
+                SkinnedVertexExt::from_u16([0, 1, 0, 0], [1.0 - top_w, top_w, 0.0, 0.0])
+            })
+            .collect();
+
+        let make_plan = |bone1: Mat4| FramePlan {
+            camera: Camera3D {
+                eye: Vec3::new(0.0, 0.4, 4.2),
+                target: Vec3::ZERO,
+                ..Default::default()
+            },
+            clear_color: HdrColor::new(0.02, 0.02, 0.03, 1.0),
+            raster_3d: Some(RasterScene3D {
+                meshes: vec![morphed.clone(), RtMesh::plane_xz(9102, 5.0, 5.0)],
+                materials: vec![
+                    MeshMaterial3D::clay(HdrColor::new(0.9, 0.9, 0.92, 1.0), 0.45),
+                    MeshMaterial3D::clay(HdrColor::new(0.25, 0.28, 0.32, 1.0), 0.7),
+                ],
+                batches: vec![
+                    MeshBatch3D {
+                        mesh_id: 9101,
+                        mesh_version: 2,
+                        instances: vec![MeshInstance3D::new(Mat4::IDENTITY, 0).with_skin_palette(0)],
+                    },
+                    MeshBatch3D {
+                        mesh_id: 9102,
+                        mesh_version: 1,
+                        instances: vec![MeshInstance3D::new(
+                            Mat4::from_translation(Vec3::new(0.0, -1.05, 0.0)),
+                            1,
+                        )],
+                    },
+                ],
+                lights: vec![SceneLight3D::directional(
+                    Vec3::new(0.6, 0.85, 0.5),
+                    HdrColor::WHITE,
+                    2.2,
+                )],
+                skin_meshes: vec![MeshSkinData {
+                    mesh_id: 9101,
+                    mesh_version: 2,
+                    vertices: skin_verts.clone(),
+                }],
+                bone_matrices: vec![
+                    Mat4::IDENTITY.to_cols_array_2d(),
+                    bone1.to_cols_array_2d(),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let rest_plan = make_plan(Mat4::IDENTITY);
+        let bent_plan = make_plan(
+            Mat4::from_translation(Vec3::new(0.65, 0.0, 0.0)) * Mat4::from_rotation_z(-0.55),
+        );
+
+        let rest = renderer.render_frame(clock, &audio, &rest_plan).unwrap();
+        let bent_a = renderer.render_frame(clock, &audio, &bent_plan).unwrap();
+        let bent_b = renderer.render_frame(clock, &audio, &bent_plan).unwrap();
+
+        assert_eq!(
+            diff_rgba8(&bent_a.rgba8, &bent_b.rgba8)
+                .unwrap()
+                .max_channel_diff,
+            0,
+            "GPU linear-blend skinning must be bit-exact deterministic"
+        );
+        let pose_diff = diff_rgba8(&rest.rgba8, &bent_a.rgba8).unwrap();
+        assert!(
+            pose_diff.max_channel_diff > 40,
+            "bending bone 1 must visibly deform skinned mesh (got max_diff={})",
+            pose_diff.max_channel_diff
+        );
+    }
+
+    #[test]
+    fn gpu_nle_composite_chroma_key_mask_curves_hsl_is_deterministic() {
+        use vmotion_core::{
+            ChromaKeySettings, CurveLut256, HslQualifierSettings, NleClipEffect,
+            VectorMaskSettings, VectorMaskShape,
+        };
+
+        let mut renderer = GpuRenderer::new(GpuPreference::HighPerformance).unwrap();
+        let clock = FrameClock::new(14, 120, Rational::FPS_60, 320, 180, 404).unwrap();
+        let audio = AudioGpuFrame::default();
+
+        // Foreground image: studio green screen border with a bright red/orange subject rectangle in center
+        let mut fg_rgba = Vec::with_capacity(64 * 36 * 4);
+        for y in 0..36u32 {
+            for x in 0..64u32 {
+                let in_subject = (20..44).contains(&x) && (8..28).contains(&y);
+                if in_subject {
+                    fg_rgba.extend_from_slice(&[230, 70, 45, 255]);
+                } else {
+                    fg_rgba.extend_from_slice(&[10, 215, 38, 255]); // Green screen!
+                }
+            }
+        }
+        let fg_img = ImageAsset {
+            id: 7701,
+            version: 1,
+            width: 64,
+            height: 36,
+            rgba8: fg_rgba,
+        };
+
+        let luma_curve = CurveLut256::sample_knots(&[(0.0, 0.0), (0.5, 0.62), (1.0, 1.0)]);
+        let mut curves = CurveLut256::identity(true);
+        curves.luma = luma_curve;
+
+        let effect = NleClipEffect {
+            source_image_id: Some(7701),
+            chroma_key: ChromaKeySettings {
+                enabled: true,
+                key_color: [0.04, 0.84, 0.15],
+                similarity: 0.28,
+                smoothness: 0.08,
+                spill_suppress: 0.75,
+                edge_shrink: 0.0,
+            },
+            mask: VectorMaskSettings {
+                shape: VectorMaskShape::Ellipse,
+                center: [0.5, 0.5],
+                size: [0.85, 0.85],
+                corner_radius: 0.0,
+                rotation_rad: 0.0,
+                feather: 0.04,
+                invert: false,
+            },
+            curves,
+            hsl_qualifier: HslQualifierSettings {
+                enabled: true,
+                hue_center: 0.02, // red-orange subject
+                hue_width: 0.12,
+                sat_min: 0.2,
+                sat_max: 1.0,
+                luma_min: 0.1,
+                luma_max: 0.9,
+                softness: 0.05,
+                hue_shift: 0.08,
+                sat_scale: 1.15,
+                luma_offset: 0.04,
+                invert: false,
+            },
+            opacity: 1.0,
+            background_color: [0.0; 4],
+        };
+
+        // Deep blue linear HDR background behind the keyed green-screen foreground
+        let plan = FramePlan {
+            clear_color: HdrColor::new(0.02, 0.08, 0.55, 1.0),
+            images: vec![fg_img],
+            nle_effects: vec![effect],
+            bloom: BloomSettings {
+                enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let a = renderer.render_frame(clock, &audio, &plan).unwrap();
+        let b = renderer.render_frame(clock, &audio, &plan).unwrap();
+
+        assert_eq!(
+            diff_rgba8(&a.rgba8, &b.rgba8).unwrap().max_channel_diff,
+            0,
+            "NLE GPU composite shader must be bit-exact deterministic"
+        );
+
+        // Corner pixel (16, 16) was green screen -> must reveal deep blue HDR background (B > R, B > G)!
+        let corner = &a.rgba8[(16 * 320 + 16) * 4..][..4];
+        assert!(
+            corner[2] > corner[1] + 40 && corner[2] > corner[0] + 40,
+            "green screen corner must key cleanly to reveal blue backdrop, got {corner:?}"
+        );
+        // Center pixel (160, 90) was red-orange subject -> must remain warm foreground (R > B)!
+        let center = &a.rgba8[(90 * 320 + 160) * 4..][..4];
+        assert!(
+            center[0] > center[2] + 60,
+            "foreground subject center must remain opaque warm color, got {center:?}"
+        );
+    }
+
+    #[test]
+    fn viewport_letterbox_sub_rect_overlay_and_last_frame_profile_work() {
+        use vmotion_core::{
+            BrushStrokeOverlay, SafeAreaGuidesOverlay, SelectionBoxOverlay, ViewportOverlay,
+        };
+
+        // 1. Verify exact letterbox & pillarbox math
+        let pillar = compute_letterbox_viewport(1920, 1080, [0.0, 0.0, 2000.0, 1000.0]);
+        assert!((pillar[3] - 1000.0).abs() < 1e-3);
+        assert!((pillar[2] - (1000.0 * 16.0 / 9.0)).abs() < 1e-2);
+        assert!(pillar[0] > 0.0 && pillar[1].abs() < 1e-3);
+
+        let letter = compute_letterbox_viewport(1920, 1080, [100.0, 50.0, 800.0, 800.0]);
+        assert!((letter[2] - 800.0).abs() < 1e-3);
+        assert!((letter[3] - 450.0).abs() < 1e-2);
+        assert!((letter[0] - 100.0).abs() < 1e-3);
+        assert!((letter[1] - (50.0 + 175.0)).abs() < 1e-2);
+
+        // 2. Render into a real TextureView with sub-rect + letterbox + ViewportOverlay
+        let mut renderer = GpuRenderer::new(GpuPreference::HighPerformance).unwrap();
+        assert!(renderer.last_frame_profile().is_none());
+
+        let clock = FrameClock::new(3, 60, Rational::FPS_60, 320, 180, 505).unwrap();
+        let audio = AudioGpuFrame::default();
+        let plan = FramePlan {
+            clear_color: HdrColor::new(0.05, 0.08, 0.14, 1.0),
+            viewport_overlay: Some(ViewportOverlay {
+                selection_boxes: vec![SelectionBoxOverlay {
+                    rect: [40.0, 30.0, 120.0, 70.0],
+                    ..Default::default()
+                }],
+                safe_guides: SafeAreaGuidesOverlay {
+                    enabled: true,
+                    ..Default::default()
+                },
+                inbox_box: Some(SelectionBoxOverlay {
+                    rect: [180.0, 50.0, 90.0, 80.0],
+                    color: [1.0, 0.25, 0.45, 0.95],
+                    fill_color: [1.0, 0.25, 0.45, 0.12],
+                    stroke_width: 2.0,
+                    show_handles: false,
+                }),
+                inbox_strokes: vec![BrushStrokeOverlay {
+                    points: vec![[60.0, 140.0], [160.0, 150.0], [260.0, 130.0]],
+                    radius_px: 4.0,
+                    color: [1.0, 0.8, 0.15, 0.9],
+                }],
+            }),
+            ..Default::default()
+        };
+
+        let surf_tex = renderer.ctx.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("test-surface-view"),
+            size: wgpu::Extent3d {
+                width: 640,
+                height: 480,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let surf_view = surf_tex.create_view(&wgpu::TextureViewDescriptor::default());
+
+        let prof = renderer
+            .render_frame_to_view(
+                &surf_view,
+                wgpu::TextureFormat::Rgba8Unorm,
+                Some(ViewportPresentOptions::sub_rect(
+                    640,
+                    480,
+                    [80, 40, 480, 400],
+                )),
+                clock,
+                &audio,
+                &plan,
+            )
+            .unwrap();
+        assert_eq!(prof.frame, 3);
+        assert!(
+            prof.passes.iter().any(|p| p.name == "viewport_overlay"),
+            "expected viewport_overlay pass in FrameProfile"
+        );
+        let last = renderer
+            .last_frame_profile()
+            .expect("last_frame_profile should be populated");
+        assert_eq!(last.frame, 3);
+        assert_eq!(last.passes.len(), prof.passes.len());
+
+        // Determinism check for ViewportOverlay in RGBA8 readback path
+        let r1 = renderer.render_frame(clock, &audio, &plan).unwrap();
+        let r2 = renderer.render_frame(clock, &audio, &plan).unwrap();
+        assert_eq!(diff_rgba8(&r1.rgba8, &r2.rgba8).unwrap().max_channel_diff, 0);
     }
 }

@@ -726,6 +726,7 @@ impl SceneProducer for AntibodyIndustrialPvScene {
                     fog_color: [0.004, 0.004, 0.006],
                     fog_density: 0.11,
                     fog_start: 6.2,
+                    ..Default::default()
                 });
 
                 // Rotated Frosted & Refracted Diamond Glass Lens directly over the crater center!

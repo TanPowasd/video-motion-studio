@@ -6,7 +6,7 @@ use crate::pool::GrowBuffer;
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use vmotion_core::{MeshMaterial3D, RasterScene3D, RtMesh, RtVertex};
+use vmotion_core::{MeshMaterial3D, RasterScene3D, RtMesh, RtVertex, SkinnedVertexExt};
 
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -126,6 +126,8 @@ pub(crate) struct MeshAndStylizeEngine {
     meshes: HashMap<u64, CachedGpuMesh>,
     pub mat_buf: GrowBuffer,
     pub inst_buf: GrowBuffer,
+    pub skin_vert_buf: GrowBuffer,
+    pub bone_buf: GrowBuffer,
     mesh_uploads: u64,
 }
 
@@ -184,6 +186,26 @@ impl MeshAndStylizeEngine {
                     binding: 4,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
                     count: None,
                 },
             ],
@@ -285,6 +307,26 @@ impl MeshAndStylizeEngine {
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
                     visibility: wgpu::ShaderStages::VERTEX,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -495,6 +537,18 @@ impl MeshAndStylizeEngine {
                 wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 "mesh-3d-instances",
             ),
+            skin_vert_buf: GrowBuffer::new(
+                device,
+                4096,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                "mesh-3d-skin-verts",
+            ),
+            bone_buf: GrowBuffer::new(
+                device,
+                4096,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                "mesh-3d-bones",
+            ),
             mesh_uploads: 0,
         }
     }
@@ -559,10 +613,48 @@ impl MeshAndStylizeEngine {
         self.mat_buf
             .write(device, queue, bytemuck::cast_slice(&gpu_mats));
 
+        // Pack optional GPU linear-blend skinning vertex tables & bone matrices (zero cost when empty!)
+        let mut skin_lookup: HashMap<u64, u32> = HashMap::new();
+        let mut packed_skin_verts: Vec<SkinnedVertexExt> = Vec::new();
+        for sm in &scene.skin_meshes {
+            if !sm.vertices.is_empty() {
+                let base = packed_skin_verts.len() as u32;
+                packed_skin_verts.extend_from_slice(&sm.vertices);
+                skin_lookup.insert(sm.mesh_id, base);
+            }
+        }
+        if packed_skin_verts.is_empty() {
+            packed_skin_verts.push(SkinnedVertexExt::default());
+        }
+        self.skin_vert_buf
+            .write(device, queue, bytemuck::cast_slice(&packed_skin_verts));
+
+        let has_bones = !scene.bone_matrices.is_empty();
+        if has_bones {
+            self.bone_buf
+                .write(device, queue, bytemuck::cast_slice(&scene.bone_matrices));
+        } else {
+            let ident = [glam::Mat4::IDENTITY.to_cols_array_2d()];
+            self.bone_buf
+                .write(device, queue, bytemuck::cast_slice(&ident));
+        }
+        let max_bone_idx = scene.bone_matrices.len().saturating_sub(1) as u32;
+
         // Pack all instances (main layer <= 0 first, breakout layer > 0 second) into one GPU storage buffer!
         let mut gpu_insts: Vec<GpuMeshInstance> = Vec::new();
         let mut main_draws = Vec::new();
         let mut breakout_draws = Vec::new();
+
+        let pack_skin_flags = |mesh_id: u64, palette_off: Option<u32>| -> (u32, u32) {
+            if has_bones
+                && let Some(off) = palette_off
+                && let Some(&base) = skin_lookup.get(&mesh_id)
+            {
+                (base + 1, off.min(max_bone_idx))
+            } else {
+                (0, 0)
+            }
+        };
 
         for batch in &scene.batches {
             if !self.meshes.contains_key(&batch.mesh_id) {
@@ -571,6 +663,8 @@ impl MeshAndStylizeEngine {
             let first = gpu_insts.len() as u32;
             for inst in &batch.instances {
                 if inst.layer <= 0 {
+                    let (skin_flag, bone_off) =
+                        pack_skin_flags(batch.mesh_id, inst.skin_palette_offset);
                     gpu_insts.push(GpuMeshInstance {
                         model_0: inst.model[0],
                         model_1: inst.model[1],
@@ -578,7 +672,12 @@ impl MeshAndStylizeEngine {
                         model_3: inst.model[3],
                         color_tint: inst.color_tint,
                         emissive_tint: inst.emissive_tint,
-                        meta: [inst.material_index.min((mat_count - 1) as u32), 0, 0, 0],
+                        meta: [
+                            inst.material_index.min((mat_count - 1) as u32),
+                            0,
+                            skin_flag,
+                            bone_off,
+                        ],
                     });
                 }
             }
@@ -599,6 +698,8 @@ impl MeshAndStylizeEngine {
             let first = gpu_insts.len() as u32;
             for inst in &batch.instances {
                 if inst.layer > 0 {
+                    let (skin_flag, bone_off) =
+                        pack_skin_flags(batch.mesh_id, inst.skin_palette_offset);
                     gpu_insts.push(GpuMeshInstance {
                         model_0: inst.model[0],
                         model_1: inst.model[1],
@@ -606,7 +707,12 @@ impl MeshAndStylizeEngine {
                         model_3: inst.model[3],
                         color_tint: inst.color_tint,
                         emissive_tint: inst.emissive_tint,
-                        meta: [inst.material_index.min((mat_count - 1) as u32), 1, 0, 0],
+                        meta: [
+                            inst.material_index.min((mat_count - 1) as u32),
+                            1,
+                            skin_flag,
+                            bone_off,
+                        ],
                     });
                 }
             }

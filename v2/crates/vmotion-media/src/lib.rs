@@ -8,8 +8,9 @@ pub mod image_sinks;
 
 pub use decoder::{SceneCut, VideoClipDecoder, VideoMetadata, detect_scene_cuts, probe_video};
 pub use encoder::{
-    EncodeReport, EncodeSpeed, HardwareVideoEncoder, VideoCodec, VideoEncodeConfig,
-    probe_available_encoders,
+    EncodeReport, EncodeSpeed, HardwareVideoEncoder, MediaEnvReport, VideoCodec,
+    VideoEncodeConfig, probe_available_encoders, probe_media_environment, resolve_ffmpeg_path,
+    resolve_ffprobe_path,
 };
 pub use error::MediaError;
 pub use image_sinks::{ContactSheetSink, DeterminismSink, resize_rgba8_bilinear, write_png};
@@ -95,5 +96,89 @@ mod tests {
         );
 
         let _ = std::fs::remove_file(&mp4_path);
+    }
+
+    #[test]
+    fn binary_discovery_honors_env_bin_sibling_and_path_priority() {
+        use std::ffi::OsStr;
+
+        let root = std::env::temp_dir().join(format!(
+            "vmotion_v2_media_bin_resolve_{}",
+            std::process::id()
+        ));
+        let bin_dir = root.join("bin");
+        let path_dir = root.join("path_dir");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&path_dir).unwrap();
+
+        let exe_name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+        let in_bin = bin_dir.join(exe_name);
+        let sibling = root.join(exe_name);
+        let in_path = path_dir.join(exe_name);
+        std::fs::write(&in_bin, b"bin").unwrap();
+        std::fs::write(&sibling, b"sib").unwrap();
+        std::fs::write(&in_path, b"path").unwrap();
+
+        // 1. Explicit env wins over everything
+        let p1 = encoder::resolve_binary_with_context(
+            Some(OsStr::new("/custom/ffmpeg")),
+            Some(&root),
+            Some(path_dir.as_os_str()),
+            "ffmpeg",
+        );
+        assert_eq!(p1, std::path::PathBuf::from("/custom/ffmpeg"));
+
+        // 2. <exe_dir>/bin/ffmpeg.exe wins over sibling and PATH
+        let p2 = encoder::resolve_binary_with_context(
+            None,
+            Some(&root),
+            Some(path_dir.as_os_str()),
+            "ffmpeg",
+        );
+        assert_eq!(p2, in_bin);
+
+        // 3. Removing bin/ falls back to <exe_dir>/ffmpeg.exe
+        std::fs::remove_file(&in_bin).unwrap();
+        let p3 = encoder::resolve_binary_with_context(
+            None,
+            Some(&root),
+            Some(path_dir.as_os_str()),
+            "ffmpeg",
+        );
+        assert_eq!(p3, sibling);
+
+        // 4. Removing sibling falls back to PATH
+        std::fs::remove_file(&sibling).unwrap();
+        let p4 = encoder::resolve_binary_with_context(
+            None,
+            Some(&root),
+            Some(path_dir.as_os_str()),
+            "ffmpeg",
+        );
+        assert_eq!(p4, in_path);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn media_environment_probe_reports_verified_usable_encoders() {
+        let env = probe_media_environment();
+        assert!(!env.ffmpeg_path.is_empty());
+        assert!(!env.ffprobe_path.is_empty());
+        assert!(
+            env.ffmpeg_version.as_deref().is_some_and(|v| v.contains("ffmpeg")),
+            "expected ffmpeg version banner, got {:?}",
+            env.ffmpeg_version
+        );
+        assert!(
+            !env.usable_encoders.is_empty(),
+            "expected at least one verified usable encoder"
+        );
+        assert!(
+            env.usable_encoders.iter().any(|e| e == "libx264" || e == "h264_nvenc"),
+            "expected libx264 or h264_nvenc in usable_encoders: {:?}",
+            env.usable_encoders
+        );
     }
 }

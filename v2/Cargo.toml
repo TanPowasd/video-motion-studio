@@ -5,19 +5,25 @@ members = [
     "crates/vmotion-core",
     "crates/vmotion-audio",
     "crates/vmotion-assets",
+    "crates/vmotion-music",
+    "crates/vmotion-model3d",
+    "crates/vmotion-nle",
     "crates/vmotion-gpu",
     "crates/vmotion-media",
     "crates/vmotion-project",
+    "crates/vmotion-runtime",
+    "crates/vmotion-service",
     "crates/vmotion-cli",
+    "crates/vmotion-studio",
     "crates/vmotion-bench",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-pre.1"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["Vmotion Contributors"]
-rust-version = "1.87"
+rust-version = "1.98"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -30,20 +36,32 @@ all = { level = "warn", priority = -1 }
 perf = { level = "warn", priority = -1 }
 dbg_macro = "deny"
 todo = "warn"
+chunks_exact_to_as_chunks = "allow"
 
 [workspace.dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }
 cc = "1.14.0"
 cosmic-text = "0.19.0"
+cpal = "0.18.2"
 crossbeam-channel = "0.5.17"
 glam = { version = "0.34.3", features = ["bytemuck", "serde"] }
 gltf = { version = "1.4.1", features = ["KHR_materials_transmission", "KHR_materials_ior", "KHR_materials_emissive_strength"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "hdr"] }
+memmap2 = "0.9.12"
+midly = "0.5.3"
+notify = "9.0.0"
+oxc = { version = "0.163.0", features = ["semantic", "transformer", "codegen", "ast_visit"] }
+oxc_resolver = "11.25.0"
 parking_lot = "0.13.0"
 png = "0.18.1"
 pollster = "1.0.3"
+quick-xml = { version = "0.42.0", features = ["serialize"] }
 rayon = "1.12.0"
+rfd = "0.18.0"
+rquickjs = { version = "0.15.0", features = ["array-buffer", "classes", "loader", "macro", "properties"] }
+rust-embed = "8.14.0"
 rustfft = "6.4.1"
+rustysynth = "1.3.8"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.149"
 sha2 = "0.11.3"
@@ -54,15 +72,21 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "vulkan", "metal", "wgsl"] }
 winit = "0.30.12"
+wry = "0.58.2"
 
 # Internal workspace crates (strict unidirectional DAG)
 vmotion-native-cpp = { path = "crates/vmotion-native-cpp" }
 vmotion-core = { path = "crates/vmotion-core" }
 vmotion-audio = { path = "crates/vmotion-audio" }
 vmotion-assets = { path = "crates/vmotion-assets" }
+vmotion-music = { path = "crates/vmotion-music" }
+vmotion-model3d = { path = "crates/vmotion-model3d" }
+vmotion-nle = { path = "crates/vmotion-nle" }
 vmotion-gpu = { path = "crates/vmotion-gpu" }
 vmotion-media = { path = "crates/vmotion-media" }
 vmotion-project = { path = "crates/vmotion-project" }
+vmotion-runtime = { path = "crates/vmotion-runtime" }
+vmotion-service = { path = "crates/vmotion-service" }
 
 [profile.release]
 opt-level = 3

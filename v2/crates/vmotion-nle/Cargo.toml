@@ -1,0 +1,19 @@
+[package]
+name = "vmotion-nle"
+description = "Layer 1: AI-native multi-track Non-Linear Video Editor (Razor/Ripple/J-L Cut, Silence Cut, Proxy, Scopes, FCPXML/OTIO)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+vmotion-audio.workspace = true
+vmotion-core.workspace = true
+vmotion-media.workspace = true

@@ -263,4 +263,27 @@ LUT_3D_SIZE 2
         assert_eq!(film.size, 17);
         assert_eq!(film.rgba32f.len(), 17 * 17 * 17 * 4);
     }
+
+    #[test]
+    fn text_engine_discovers_fonts_from_directory_safely() {
+        let engine = TextEngine::new();
+        let root = std::env::temp_dir().join(format!(
+            "vmotion_v2_font_dir_test_{}",
+            std::process::id()
+        ));
+        let sub = root.join("nested");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&sub).unwrap();
+        // Write non-font + dummy font-extension files to verify filtering & graceful handling
+        std::fs::write(root.join("readme.txt"), b"ignore").unwrap();
+        std::fs::write(root.join("a.TTF"), b"not-a-real-ttf").unwrap();
+        std::fs::write(sub.join("b.otf"), b"not-a-real-otf").unwrap();
+        std::fs::write(sub.join("c.ttc"), b"not-a-real-ttc").unwrap();
+
+        let count = engine.load_fonts_from_dir(&root);
+        assert_eq!(count, 3, "should scan .ttf/.otf/.ttc recursively and ignore .txt");
+        assert_eq!(engine.load_fonts_from_dir(root.join("missing")), 0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

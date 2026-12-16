@@ -180,15 +180,46 @@ impl Default for TextEngine {
 }
 
 impl TextEngine {
-    /// Initialize a new `TextEngine` discovering all installed OS system fonts (including CJK & Monospace).
+    /// Initialize a new `TextEngine` discovering all installed OS system fonts (including CJK & Monospace)
+    /// as well as any bundled `.ttf` / `.otf` / `.ttc` fonts placed under `<exe_dir>/fonts/`.
     pub fn new() -> Self {
-        Self {
+        let engine = Self {
             inner: Mutex::new(TextEngineInner {
                 font_system: FontSystem::new(),
                 swash_cache: SwashCache::new(),
                 emitted_keys: HashSet::with_capacity(512),
             }),
+        };
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(exe_dir) = exe.parent()
+        {
+            let bundled_dir = exe_dir.join("fonts");
+            if bundled_dir.is_dir() {
+                let _ = engine.load_fonts_from_dir(&bundled_dir);
+            }
         }
+        engine
+    }
+
+    /// Recursively discover and load all `.ttf`, `.otf`, and `.ttc` font files inside `dir`
+    /// in deterministic sorted path order. Returns the number of loaded font files.
+    pub fn load_fonts_from_dir(&self, dir: impl AsRef<Path>) -> usize {
+        let dir = dir.as_ref();
+        if !dir.is_dir() {
+            return 0;
+        }
+        let mut font_paths = Vec::new();
+        collect_font_files(dir, &mut font_paths);
+        font_paths.sort();
+
+        let mut loaded = 0usize;
+        for path in font_paths {
+            if let Ok(bytes) = std::fs::read(&path) {
+                self.load_font_bytes(bytes);
+                loaded += 1;
+            }
+        }
+        loaded
     }
 
     /// Load a custom `.ttf` / `.otf` / `.ttc` font file from disk into the font database.
@@ -1105,4 +1136,21 @@ fn hash_cache_key(k: CacheKey) -> u64 {
     k.hash(&mut h);
     let out = h.finish();
     if out == 0 { 1 } else { out }
+}
+
+fn collect_font_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_font_files(&path, out);
+        } else if path.is_file()
+            && let Some(ext) = path.extension().and_then(|e| e.to_str())
+            && matches!(ext.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc")
+        {
+            out.push(path);
+        }
+    }
 }

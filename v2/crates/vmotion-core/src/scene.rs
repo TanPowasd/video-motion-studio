@@ -6,7 +6,7 @@ use crate::draw::DrawStream;
 use crate::geom2d::{FilledMesh2D, MatteGroup2D, Shape2D};
 use crate::mesh3d::RasterScene3D;
 use crate::rt::RayTraceScene;
-use crate::timeline::{ColorGrade3Way, Lut3D, TransitionSpec};
+use crate::timeline::{ColorGrade3Way, Lut3D, NleClipEffect, TransitionSpec};
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 use vmotion_native_cpp::ToneMapMode;
@@ -357,6 +357,101 @@ impl PvStylizeSettings {
     }
 }
 
+/// Interactive Studio selection bounding box or Canvas Inbox marquee rectangle overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SelectionBoxOverlay {
+    /// Rectangle `[x, y, width, height]` in project canvas pixels.
+    pub rect: [f32; 4],
+    /// Linear RGBA border color.
+    pub color: [f32; 4],
+    /// Optional subtle linear RGBA interior fill tint (`[0, 0, 0, 0]` = wireframe only).
+    #[serde(default)]
+    pub fill_color: [f32; 4],
+    /// Stroke thickness in pixels (default `2.0`).
+    pub stroke_width: f32,
+    /// Draw crisp corner/midpoint transform handles.
+    pub show_handles: bool,
+}
+
+impl Default for SelectionBoxOverlay {
+    fn default() -> Self {
+        Self {
+            rect: [0.0; 4],
+            color: [0.15, 0.85, 1.0, 0.95],
+            fill_color: [0.15, 0.85, 1.0, 0.08],
+            stroke_width: 2.0,
+            show_handles: true,
+        }
+    }
+}
+
+/// Broadcast action-safe & title-safe viewport guide overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SafeAreaGuidesOverlay {
+    /// Enable safe area guide rendering.
+    pub enabled: bool,
+    /// Action-safe margin fraction per side (default `0.05` = 90% inner frame).
+    pub action_margin: f32,
+    /// Title-safe margin fraction per side (default `0.10` = 80% inner frame).
+    pub title_margin: f32,
+    /// Draw a subtle center reticle crosshair.
+    pub show_center_cross: bool,
+    /// Linear RGBA guide line color.
+    pub color: [f32; 4],
+}
+
+impl Default for SafeAreaGuidesOverlay {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            action_margin: 0.05,
+            title_margin: 0.10,
+            show_center_cross: true,
+            color: [1.0, 1.0, 1.0, 0.35],
+        }
+    }
+}
+
+/// Freehand Canvas Inbox brush stroke polyline preview rendered directly in the GPU viewport.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrushStrokeOverlay {
+    /// Polyline vertices `[x, y]` in project canvas pixels.
+    pub points: Vec<[f32; 2]>,
+    /// Brush stroke radius in pixels.
+    pub radius_px: f32,
+    /// Linear RGBA brush highlight color.
+    pub color: [f32; 4],
+}
+
+/// Interactive Studio GPU viewport overlay (selection bounding boxes, broadcast safe guides,
+/// and Canvas Inbox marquee box / freehand brush stroke previews).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ViewportOverlay {
+    /// Active selected node bounding boxes.
+    #[serde(default)]
+    pub selection_boxes: Vec<SelectionBoxOverlay>,
+    /// Action/title safe area guides and center reticle.
+    #[serde(default)]
+    pub safe_guides: SafeAreaGuidesOverlay,
+    /// Optional Canvas Inbox marquee box selection preview.
+    #[serde(default)]
+    pub inbox_box: Option<SelectionBoxOverlay>,
+    /// Active Canvas Inbox freehand brush annotation strokes.
+    #[serde(default)]
+    pub inbox_strokes: Vec<BrushStrokeOverlay>,
+}
+
+impl ViewportOverlay {
+    /// Returns `true` when any overlay element should be drawn on top of the viewport.
+    #[inline]
+    pub fn is_active(&self) -> bool {
+        self.safe_guides.enabled
+            || !self.selection_boxes.is_empty()
+            || self.inbox_box.is_some()
+            || self.inbox_strokes.iter().any(|s| s.points.len() >= 2)
+    }
+}
+
 /// Complete declarative frame plan consumed by `vmotion-gpu`'s `RenderGraph`.
 #[derive(Debug, Clone)]
 pub struct FramePlan {
@@ -390,6 +485,8 @@ pub struct FramePlan {
     pub raster_3d: Option<RasterScene3D>,
     /// Optional hardware ray-traced 3D scene (`BLAS`/`TLAS` path tracer + denoiser) composited into linear HDR.
     pub ray_trace: Option<RayTraceScene>,
+    /// Optional NLE GPU composite passes (Chroma Key + spill suppression, Vector Mask, 256-pt RGB/Luma Curves, HSL Qualifier).
+    pub nle_effects: Vec<NleClipEffect>,
     /// Optional custom WGSL passes executed on the linear HDR buffer before bloom/grading.
     pub custom_shaders: Vec<CustomShaderPass>,
     /// Iconic PV stylized GPU post-processing suite (Quadtree Mosaic, Halftone, Radial/Directional Motion Blur, Grain, Halation).
@@ -400,6 +497,8 @@ pub struct FramePlan {
     pub water: WaterReflectionSettings,
     /// Final tone mapping & CRT/aberration/vignette grading configuration.
     pub grade: GradeSettings,
+    /// Optional interactive Studio viewport overlay (selection boxes, safe guides, Canvas Inbox annotations).
+    pub viewport_overlay: Option<ViewportOverlay>,
 }
 
 impl Default for FramePlan {
@@ -420,11 +519,13 @@ impl Default for FramePlan {
             text_glyphs: Vec::new(),
             raster_3d: None,
             ray_trace: None,
+            nle_effects: Vec::new(),
             custom_shaders: Vec::new(),
             pv_stylize: PvStylizeSettings::default(),
             bloom: BloomSettings::default(),
             water: WaterReflectionSettings::default(),
             grade: GradeSettings::default(),
+            viewport_overlay: None,
         }
     }
 }

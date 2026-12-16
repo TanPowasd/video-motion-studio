@@ -27,19 +27,22 @@ pub use geom2d::{
     Repeater2D, Shape2D, Shape2DKind,
 };
 pub use mesh3d::{
-    MeshBatch3D, MeshInstance3D, MeshMaterial3D, MeshShadingMode, RasterScene3D, SceneLight3D,
+    MeshBatch3D, MeshInstance3D, MeshMaterial3D, MeshShadingMode, MeshSkinData, MorphTarget3D,
+    RasterScene3D, SceneLight3D, SkinnedVertexExt, apply_morph_targets,
 };
 pub use rt::{
     RayTraceScene, RtAreaLight, RtAtmosphere, RtCompositeMode, RtDenoiseMode, RtEnvironment,
     RtHdriMap, RtInstance, RtMaterial, RtMesh, RtVertex,
 };
 pub use scene::{
-    BackdropGlassRect2D, BloomSettings, Camera3D, CustomShaderPass, FramePlan, GradeSettings,
-    ProjectedAnchor, PvStylizeSettings, SubScenePlan, WaterReflectionSettings,
+    BackdropGlassRect2D, BloomSettings, BrushStrokeOverlay, Camera3D, CustomShaderPass, FramePlan,
+    GradeSettings, ProjectedAnchor, PvStylizeSettings, SafeAreaGuidesOverlay, SelectionBoxOverlay,
+    SubScenePlan, ViewportOverlay, WaterReflectionSettings,
 };
 pub use timeline::{
-    ActiveEditSlice, ActiveShot, ColorGrade3Way, EditClip, EditTimeline, Lut3D, Shot, ShotTimeline,
-    TransitionKind, TransitionSpec,
+    ActiveEditSlice, ActiveShot, ChromaKeySettings, ColorGrade3Way, CurveLut256, EditClip,
+    EditTimeline, HslQualifierSettings, Lut3D, NleClipEffect, Shot, ShotTimeline, TransitionKind,
+    TransitionSpec, VectorMaskSettings, VectorMaskShape,
 };
 pub use traits::{
     AUDIO_SPECTRUM_BINS, AUDIO_WAVEFORM_SAMPLES, ActiveLyric, AudioGpuFrame, EvalContext,
@@ -181,7 +184,7 @@ mod tests {
             assert!(!m.vertices.is_empty());
             assert!(!m.indices.is_empty());
             assert_eq!(m.indices.len() % 3, 0);
-            for tri in m.indices.chunks_exact(3) {
+            for tri in m.indices.as_chunks::<3>().0 {
                 let v0 = &m.vertices[tri[0] as usize];
                 let v1 = &m.vertices[tri[1] as usize];
                 let v2 = &m.vertices[tri[2] as usize];

@@ -4,10 +4,14 @@
 
 use crate::error::MediaError;
 use crossbeam_channel::{Receiver, Sender, bounded};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread::JoinHandle;
 use vmotion_core::{FrameSink, Nv12FrameSink, Rational, RenderedFrame, RenderedNv12Frame};
 use vmotion_native_cpp::rgba8_to_nv12_bt709;
@@ -74,39 +78,260 @@ pub struct EncodeReport {
     pub file_bytes: u64,
 }
 
-/// Probe locally available FFmpeg video encoders once.
-pub fn probe_available_encoders() -> Vec<String> {
-    let out = Command::new(ffmpeg_bin())
+/// Diagnostic summary of the resolved FFmpeg/FFprobe toolchain and verified usable video encoders
+/// (used by `vmotion doctor` and preflight checks).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaEnvReport {
+    /// Resolved `ffmpeg` executable path (or `"ffmpeg"` if unresolved).
+    pub ffmpeg_path: String,
+    /// Resolved `ffprobe` executable path (or `"ffprobe"` if unresolved).
+    pub ffprobe_path: String,
+    /// First version banner line reported by `ffmpeg -version` (if runnable).
+    pub ffmpeg_version: Option<String>,
+    /// Verified usable video encoders (each validated with a real 2-frame encode probe).
+    pub usable_encoders: Vec<String>,
+}
+
+/// Windows `CREATE_NO_WINDOW` process creation flag preventing console window flashes in GUI apps.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Create a `Command` configured to suppress console window creation on Windows.
+pub(crate) fn hidden_command(program: impl AsRef<OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Resolve an FFmpeg-family executable using Vmotion's deterministic priority order:
+/// 1. Explicit environment variable (`env_override`)
+/// 2. `<exe_dir>/bin/<name>[.exe]`
+/// 3. `<exe_dir>/<name>[.exe]`
+/// 4. `PATH` lookup, falling back to bare `<name>`
+pub(crate) fn resolve_binary_with_context(
+    env_override: Option<&OsStr>,
+    exe_dir: Option<&Path>,
+    path_env: Option<&OsStr>,
+    base_name: &str,
+) -> PathBuf {
+    if let Some(val) = env_override
+        && !val.is_empty()
+    {
+        return PathBuf::from(val);
+    }
+
+    let file_name = if cfg!(windows) {
+        format!("{base_name}.exe")
+    } else {
+        base_name.to_owned()
+    };
+
+    if let Some(dir) = exe_dir {
+        let in_bin = dir.join("bin").join(&file_name);
+        if in_bin.is_file() {
+            return in_bin;
+        }
+        let sibling = dir.join(&file_name);
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+
+    if let Some(paths) = path_env {
+        for dir in std::env::split_paths(paths) {
+            let candidate = dir.join(&file_name);
+            if candidate.is_file() {
+                return candidate;
+            }
+            #[cfg(windows)]
+            {
+                let bare = dir.join(base_name);
+                if bare.is_file() {
+                    return bare;
+                }
+            }
+        }
+    }
+
+    PathBuf::from(base_name)
+}
+
+/// Resolve the active `ffmpeg` binary path (`VMOTION_FFMPEG` -> `<exe_dir>/bin/ffmpeg.exe` ->
+/// `<exe_dir>/ffmpeg.exe` -> `PATH`).
+pub fn resolve_ffmpeg_path() -> PathBuf {
+    let env_val = std::env::var_os("VMOTION_FFMPEG");
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let path_env = std::env::var_os("PATH");
+    resolve_binary_with_context(
+        env_val.as_deref(),
+        exe_dir.as_deref(),
+        path_env.as_deref(),
+        "ffmpeg",
+    )
+}
+
+/// Resolve the active `ffprobe` binary path (`VMOTION_FFPROBE` -> `<exe_dir>/bin/ffprobe.exe` ->
+/// `<exe_dir>/ffprobe.exe` -> `PATH`).
+pub fn resolve_ffprobe_path() -> PathBuf {
+    let env_val = std::env::var_os("VMOTION_FFPROBE");
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let path_env = std::env::var_os("PATH");
+    resolve_binary_with_context(
+        env_val.as_deref(),
+        exe_dir.as_deref(),
+        path_env.as_deref(),
+        "ffprobe",
+    )
+}
+
+const KNOWN_ENCODERS: &[&str] = &[
+    "h264_nvenc",
+    "hevc_nvenc",
+    "av1_nvenc",
+    "h264_qsv",
+    "hevc_qsv",
+    "h264_amf",
+    "hevc_amf",
+    "h264_videotoolbox",
+    "hevc_videotoolbox",
+    "libx264",
+    "libx265",
+    "libsvtav1",
+];
+
+#[derive(Default)]
+struct EncoderProbeCache {
+    compiled: HashMap<PathBuf, Vec<String>>,
+    usable: HashMap<(PathBuf, String), bool>,
+}
+
+fn probe_cache() -> &'static Mutex<EncoderProbeCache> {
+    static CACHE: OnceLock<Mutex<EncoderProbeCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(EncoderProbeCache::default()))
+}
+
+fn compiled_encoders_for(ffmpeg: &Path) -> Vec<String> {
+    {
+        let cache = probe_cache().lock();
+        if let Some(list) = cache.compiled.get(ffmpeg) {
+            return list.clone();
+        }
+    }
+
+    let out = hidden_command(ffmpeg)
         .args(["-hide_banner", "-encoders"])
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output();
-    let Ok(out) = out else {
-        return Vec::new();
-    };
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut found = Vec::new();
-    for name in [
-        "h264_nvenc",
-        "hevc_nvenc",
-        "av1_nvenc",
-        "h264_qsv",
-        "hevc_qsv",
-        "h264_amf",
-        "hevc_amf",
-        "h264_videotoolbox",
-        "libx264",
-        "libx265",
-    ] {
-        if text.contains(name) {
-            found.push(name.to_owned());
+    let found = match out {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            KNOWN_ENCODERS
+                .iter()
+                .filter(|&&name| text.contains(name))
+                .map(|&name| name.to_owned())
+                .collect::<Vec<_>>()
         }
-    }
+        _ => Vec::new(),
+    };
+
+    probe_cache()
+        .lock()
+        .compiled
+        .insert(ffmpeg.to_path_buf(), found.clone());
     found
 }
 
+/// Run a cached real 2-frame usability probe (`nullsrc -> <encoder> -> null`) so hardware
+/// encoders compiled into FFmpeg without matching local GPU drivers fall back automatically.
+fn is_encoder_usable(ffmpeg: &Path, encoder_name: &str) -> bool {
+    let key = (ffmpeg.to_path_buf(), encoder_name.to_owned());
+    {
+        let cache = probe_cache().lock();
+        if let Some(&ok) = cache.usable.get(&key) {
+            return ok;
+        }
+    }
+
+    // Use 256x256 @ 50fps for 0.04s (2 frames) so NVENC/HEVC/AV1 minimum-dimension rules pass on real GPUs.
+    let ok = hidden_command(ffmpeg)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "nullsrc=s=256x256:r=50:d=0.04",
+            "-frames:v",
+            "2",
+            "-c:v",
+            encoder_name,
+            "-f",
+            "null",
+            "-",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+
+    probe_cache().lock().usable.insert(key, ok);
+    ok
+}
+
+/// Probe locally available AND genuinely usable FFmpeg video encoders (cached per resolved FFmpeg binary).
+pub fn probe_available_encoders() -> Vec<String> {
+    let ffmpeg = resolve_ffmpeg_path();
+    let compiled = compiled_encoders_for(&ffmpeg);
+    compiled
+        .into_iter()
+        .filter(|enc| is_encoder_usable(&ffmpeg, enc))
+        .collect()
+}
+
+/// Probe the complete media runtime environment (`ffmpeg`/`ffprobe` paths, FFmpeg version,
+/// and hardware-verified usable encoders) for `vmotion doctor`.
+pub fn probe_media_environment() -> MediaEnvReport {
+    let ffmpeg = resolve_ffmpeg_path();
+    let ffprobe = resolve_ffprobe_path();
+    let ffmpeg_version = hidden_command(&ffmpeg)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .map(|line| line.trim().to_owned())
+                .filter(|s| !s.is_empty())
+        });
+    let usable_encoders = probe_available_encoders();
+    MediaEnvReport {
+        ffmpeg_path: display_path(&ffmpeg),
+        ffprobe_path: display_path(&ffprobe),
+        ffmpeg_version,
+        usable_encoders,
+    }
+}
+
 fn select_encoder(codec: VideoCodec) -> (String, bool) {
-    let available = probe_available_encoders();
+    let ffmpeg = resolve_ffmpeg_path();
+    let compiled = compiled_encoders_for(&ffmpeg);
     let candidates: &[(&str, bool)] = match codec {
         VideoCodec::AutoH264 => &[
             ("h264_nvenc", true),
@@ -119,21 +344,22 @@ fn select_encoder(codec: VideoCodec) -> (String, bool) {
             ("hevc_nvenc", true),
             ("hevc_qsv", true),
             ("hevc_amf", true),
+            ("hevc_videotoolbox", true),
             ("libx265", false),
         ],
-        VideoCodec::AutoAv1 => &[("av1_nvenc", true), ("libx264", false)],
+        VideoCodec::AutoAv1 => &[
+            ("av1_nvenc", true),
+            ("libsvtav1", false),
+            ("libx264", false),
+        ],
         VideoCodec::SoftwareX264 => &[("libx264", false)],
     };
     for &(name, hw) in candidates {
-        if available.iter().any(|a| a == name) {
+        if compiled.iter().any(|a| a == name) && is_encoder_usable(&ffmpeg, name) {
             return (name.to_owned(), hw);
         }
     }
     ("libx264".to_owned(), false)
-}
-
-fn ffmpeg_bin() -> String {
-    std::env::var("VMOTION_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_owned())
 }
 
 enum EncodePayload {
@@ -275,7 +501,7 @@ fn run_encode_worker(
     let fps_arg = format!("{}/{}", config.fps.num, config.fps.den);
     let size_arg = format!("{}x{}", config.width, config.height);
 
-    let mut cmd = Command::new(ffmpeg_bin());
+    let mut cmd = hidden_command(resolve_ffmpeg_path());
     cmd.args([
         "-hide_banner",
         "-loglevel",

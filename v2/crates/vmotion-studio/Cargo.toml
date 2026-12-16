@@ -1,0 +1,29 @@
+[package]
+name = "vmotion-studio"
+description = "Layer 4: Hybrid native desktop Studio (winit + zero-copy wgpu viewport + wry WebView2 embedded UI + cpal AudioMasterClock)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "vmotion-studio"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+rfd.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vmotion-audio.workspace = true
+vmotion-core.workspace = true
+vmotion-gpu.workspace = true
+vmotion-service.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+wry.workspace = true

@@ -7,6 +7,7 @@ use crate::geom2d_gpu::{FillMeshUniform, Geom2DEngine, MatteCompositeUniform};
 use crate::mesh_raster::{
     GlassPanelUniform, MeshAndStylizeEngine, MeshSceneUniform, PvStylizeUniform, ShadowUniform,
 };
+use crate::nle::NleCompositeEngine;
 use crate::pipelines::{
     BuiltinPipelines, CameraUniform, CardUniform, CustomShaderCache, CustomShaderUniforms,
     DEPTH_FORMAT, Globals2DUniform, HDR_FORMAT, PostUniform, SDR_FORMAT,
@@ -23,7 +24,7 @@ use vmotion_core::{
     AudioGpuFrame, BlendMode, Camera3D, DrawCommand, DrawStream, EvalContext, FrameClock,
     FramePlan, FrameProfile, HdrColor, Nv12FrameSink, Particle3D, PassTiming, RadialGlow2D,
     RenderedFrame, RenderedNv12Frame, RoundedRect2D, RtCompositeMode, SceneProducer,
-    SubSceneCard3D, WireEdge3D,
+    SubSceneCard3D, ViewportOverlay, WireEdge3D,
 };
 use vmotion_native_cpp::{
     HdrColor as NativeHdrColor, LineCap, LineJoin, RibbonMeshBuffer, StrokeStyle,
@@ -226,6 +227,76 @@ fn stroke_style_from_header(h: &vmotion_core::StrokeHeader2D) -> StrokeStyle {
     }
 }
 
+/// Presentation viewport configuration for `GpuRenderer::render_frame_to_view`.
+///
+/// Supports aspect-preserving centered letterbox/pillarbox scaling as well as rendering into an
+/// explicit physical sub-rectangle of a larger Studio window swapchain surface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewportPresentOptions {
+    /// Total target surface width in physical pixels.
+    pub surface_width: u32,
+    /// Total target surface height in physical pixels.
+    pub surface_height: u32,
+    /// Optional physical sub-rectangle `[x, y, width, height]` inside the surface (`None` = full surface).
+    pub sub_rect: Option<[u32; 4]>,
+    /// Preserve the project's `clock.width / clock.height` aspect ratio with letterbox/pillarbox bars.
+    pub preserve_aspect: bool,
+    /// Clear the target surface with `clear_color` before presenting (set `false` to preserve prior pixels).
+    pub clear_surface: bool,
+    /// RGBA clear color for letterbox/pillarbox bars and outer margin (default dark studio charcoal).
+    pub clear_color: [f32; 4],
+}
+
+impl ViewportPresentOptions {
+    /// Full-surface aspect-preserving letterbox/pillarbox presentation.
+    #[inline]
+    pub const fn full_surface(surface_width: u32, surface_height: u32) -> Self {
+        Self {
+            surface_width,
+            surface_height,
+            sub_rect: None,
+            preserve_aspect: true,
+            clear_surface: true,
+            clear_color: [0.03, 0.032, 0.038, 1.0],
+        }
+    }
+
+    /// Aspect-preserving presentation targeting an explicit physical sub-rectangle `[x, y, w, h]`.
+    #[inline]
+    pub const fn sub_rect(surface_width: u32, surface_height: u32, rect: [u32; 4]) -> Self {
+        Self {
+            surface_width,
+            surface_height,
+            sub_rect: Some(rect),
+            preserve_aspect: true,
+            clear_surface: true,
+            clear_color: [0.03, 0.032, 0.038, 1.0],
+        }
+    }
+}
+
+/// Compute the centered aspect-preserving letterbox/pillarbox viewport `[x, y, width, height]`
+/// fitting a `src_w × src_h` canvas inside `dst_rect = [dx, dy, dw, dh]`.
+pub fn compute_letterbox_viewport(src_w: u32, src_h: u32, dst_rect: [f32; 4]) -> [f32; 4] {
+    let [dx, dy, dw, dh] = dst_rect;
+    if dw <= 0.0 || dh <= 0.0 || src_w == 0 || src_h == 0 {
+        return [dx, dy, dw.max(0.0), dh.max(0.0)];
+    }
+    let src_aspect = src_w as f32 / src_h as f32;
+    let dst_aspect = dw / dh;
+    if dst_aspect > src_aspect {
+        // Pillarbox: fit height, center horizontally
+        let vw = (dh * src_aspect).min(dw);
+        let vx = dx + (dw - vw) * 0.5;
+        [vx, dy, vw, dh]
+    } else {
+        // Letterbox: fit width, center vertically
+        let vh = (dw / src_aspect).min(dh);
+        let vy = dy + (dh - vh) * 0.5;
+        [dx, vy, dw, vh]
+    }
+}
+
 #[derive(Clone, Copy)]
 enum FrameOutputMode<'a> {
     /// Live preview / GPU ceiling benchmark: no PCIe readback at all.
@@ -238,6 +309,7 @@ enum FrameOutputMode<'a> {
     SurfaceView {
         view: &'a wgpu::TextureView,
         format: wgpu::TextureFormat,
+        viewport: Option<ViewportPresentOptions>,
     },
 }
 
@@ -250,6 +322,7 @@ pub struct GpuRenderer {
     text_image: TextAndImageEngine,
     mesh_stylize: MeshAndStylizeEngine,
     geom_2d: Geom2DEngine,
+    nle: NleCompositeEngine,
     custom_shaders: CustomShaderCache,
     custom_passes: Vec<Box<dyn CustomGraphPass>>,
     pool: TexturePool,
@@ -282,8 +355,14 @@ pub struct GpuRenderer {
 
     // Persistent sub-scene GPU buffer slots (reused across frames, ZERO sub-scene buffer churn!)
     sub_slots: Vec<SubSceneGpuSlot>,
+    // Dedicated post-bloom Studio viewport overlay buffers (zero overwrite hazard with main 2D pass)
+    overlay_rect_buf: GrowBuffer,
+    overlay_rib_vb: GrowBuffer,
+    overlay_rib_ib: GrowBuffer,
     // Cached Swapchain surface tone-map pipeline for native interactive preview windows
     surface_grade_cache: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
+    // Most recent rendered frame telemetry profile
+    last_profile: Option<FrameProfile>,
 }
 
 impl GpuRenderer {
@@ -294,6 +373,7 @@ impl GpuRenderer {
         let text_image = TextAndImageEngine::new(&ctx.device, &ctx.queue, &pipelines.bgl_globals_2d);
         let mesh_stylize = MeshAndStylizeEngine::new(&ctx.device, &pipelines.bgl_camera_3d);
         let geom_2d = Geom2DEngine::new(&ctx.device, &pipelines.bgl_globals_2d);
+        let nle = NleCompositeEngine::new(&ctx.device, &ctx.queue);
         let rt = if ctx.report.supports_ray_query {
             Some(RayTraceEngine::new(&ctx.device)?)
         } else {
@@ -363,6 +443,9 @@ impl GpuRenderer {
         );
 
         let sub_slots = (0..8).map(|_| SubSceneGpuSlot::new(d)).collect();
+        let overlay_rect_buf = GrowBuffer::new(d, 4096, wgpu::BufferUsages::STORAGE, "ov-rect");
+        let overlay_rib_vb = GrowBuffer::new(d, 16 * 1024, wgpu::BufferUsages::VERTEX, "ov-rib-vb");
+        let overlay_rib_ib = GrowBuffer::new(d, 8 * 1024, wgpu::BufferUsages::INDEX, "ov-rib-ib");
 
         Ok(Self {
             ctx,
@@ -371,6 +454,7 @@ impl GpuRenderer {
             text_image,
             mesh_stylize,
             geom_2d,
+            nle,
             custom_shaders: CustomShaderCache::default(),
             custom_passes: Vec::new(),
             pool,
@@ -395,7 +479,11 @@ impl GpuRenderer {
             dummy_storage,
             black_tex,
             sub_slots,
+            overlay_rect_buf,
+            overlay_rib_vb,
+            overlay_rib_ib,
             surface_grade_cache: None,
+            last_profile: None,
         })
     }
 
@@ -422,12 +510,24 @@ impl GpuRenderer {
         self.text_image.atlas_uploads()
     }
 
+    /// Most recent `FrameProfile` recorded by any render call (`render_frame`, `render_frame_nv12`,
+    /// or `render_frame_to_view`), ready for Studio performance telemetry or `perf_profile` MCP queries.
+    #[inline]
+    pub fn last_frame_profile(&self) -> Option<FrameProfile> {
+        self.last_profile.clone()
+    }
+
     /// Render a single frame directly into an external `wgpu::TextureView` (e.g. a live `winit` Swapchain
-    /// surface) with ZERO CPU readback, sharing 100% of the exact Render Graph & 3D LUT pipeline as export!
+    /// surface) with ZERO CPU readback, sharing 100% of the exact Render Graph & 3D LUT pipeline as export.
+    ///
+    /// Pass `viewport = Some(ViewportPresentOptions { .. })` for aspect-preserving letterbox/pillarbox
+    /// scaling and/or targeting a physical sub-rectangle inside a Studio window.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_frame_to_view(
         &mut self,
         target_view: &wgpu::TextureView,
         target_format: wgpu::TextureFormat,
+        viewport: Option<ViewportPresentOptions>,
         clock: FrameClock,
         audio: &AudioGpuFrame,
         plan: &FramePlan,
@@ -439,6 +539,7 @@ impl GpuRenderer {
             FrameOutputMode::SurfaceView {
                 view: target_view,
                 format: target_format,
+                viewport,
             },
         )?;
         Ok(profile)
@@ -658,6 +759,7 @@ impl GpuRenderer {
             .sum();
         let estimated_slots = plan.sub_scenes.len() * 2
             + plan.custom_shaders.len()
+            + plan.nle_effects.len()
             + plan.image_quads.len()
             + plan.glass_panels.len()
             + plan.filled_meshes_2d.len()
@@ -1128,6 +1230,14 @@ impl GpuRenderer {
                         binding: 1,
                         resource: self.mesh_stylize.inst_buf.buffer().as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.mesh_stylize.skin_vert_buf.buffer().as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: self.mesh_stylize.bone_buf.buffer().as_entire_binding(),
+                    },
                 ],
             });
             let bg_mesh_scene = self.ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1161,6 +1271,14 @@ impl GpuRenderer {
                         resource: wgpu::BindingResource::Sampler(
                             &self.mesh_stylize.shadow_sampler,
                         ),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: self.mesh_stylize.skin_vert_buf.buffer().as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: self.mesh_stylize.bone_buf.buffer().as_entire_binding(),
                     },
                 ],
             });
@@ -1984,6 +2102,45 @@ impl GpuRenderer {
             micros: main_start.elapsed().as_micros() as u64,
         });
 
+        // 3.7 Optional NLE GPU Composite Passes (Chroma Key + Spill Suppression + Vector Mask + RGB/Luma Curves + HSL Qualifier)
+        if !plan.nle_effects.is_empty() {
+            let nle_start = Instant::now();
+            let prepared_nle = self.nle.prepare_effects(
+                &self.ctx.device,
+                &self.ctx.queue,
+                &mut self.uniforms,
+                &plan.nle_effects,
+                w,
+                h,
+            );
+            let nle_count = prepared_nle.len();
+            for eff in prepared_nle {
+                let bg_nle = self.nle.make_bind_group(
+                    &self.ctx.device,
+                    self.uniforms.buffer(),
+                    &hdr_cur.view,
+                    eff.source_image_id,
+                    &self.text_image,
+                    &self.pipelines.linear_sampler,
+                );
+                encode_fullscreen_pass(
+                    &mut encoder,
+                    &hdr_alt.view,
+                    &self.nle.pipe_nle,
+                    &bg_nle,
+                    eff.uniform_off,
+                    None,
+                );
+                std::mem::swap(&mut hdr_cur, &mut hdr_alt);
+            }
+            if nle_count > 0 {
+                pass_timings.push(PassTiming {
+                    name: format!("nle_composite({nle_count})"),
+                    micros: nle_start.elapsed().as_micros() as u64,
+                });
+            }
+        }
+
         // 3.8 Iconic PV Stylized GPU Post-Process Pass (Quadtree Mosaic, Halftone, Radial/Dir Motion Blur, Halation, Grain)
         if plan.pv_stylize.is_active() {
             let st_start = Instant::now();
@@ -2257,6 +2414,77 @@ impl GpuRenderer {
             });
         }
 
+        // 7.5 Optional Interactive Studio Viewport Overlay (selection bboxes, safe guides, Canvas Inbox strokes/box)
+        if let Some(overlay) = plan.viewport_overlay.as_ref()
+            && overlay.is_active()
+        {
+            let ov_start = Instant::now();
+            let mut ov_stream = DrawStream::with_byte_capacity(4096);
+            append_viewport_overlay(overlay, w as f32, h as f32, &mut ov_stream);
+            let ov_arena = decode_into(
+                &ov_stream,
+                &mut self.ribbons_alpha,
+                &mut self.ribbons_additive,
+            )?;
+            let d = &self.ctx.device;
+            let q = &self.ctx.queue;
+            if !ov_arena.rects_alpha.is_empty() {
+                self.overlay_rect_buf
+                    .write(d, q, bytemuck::cast_slice(&ov_arena.rects_alpha));
+            }
+            if !self.ribbons_alpha.vertices.is_empty() {
+                self.overlay_rib_vb
+                    .write(d, q, bytemuck::cast_slice(&self.ribbons_alpha.vertices));
+                self.overlay_rib_ib
+                    .write(d, q, bytemuck::cast_slice(&self.ribbons_alpha.indices));
+            }
+            let bg_ov_sdf = make_sdf_bg(
+                d,
+                &self.pipelines.bgl_sdf_storage,
+                if ov_arena.rects_alpha.is_empty() {
+                    &self.dummy_storage
+                } else {
+                    self.overlay_rect_buf.buffer()
+                },
+                &self.dummy_storage,
+            );
+            {
+                let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("viewport-overlay-pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &hdr_cur.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                if !ov_arena.rects_alpha.is_empty() {
+                    rpass.set_pipeline(&self.pipelines.rect_alpha);
+                    rpass.set_bind_group(0, &bg_globals_2d, &[main_u2d_off]);
+                    rpass.set_bind_group(1, &bg_ov_sdf, &[]);
+                    rpass.draw(0..6, 0..ov_arena.rects_alpha.len() as u32);
+                }
+                if !self.ribbons_alpha.indices.is_empty() {
+                    rpass.set_pipeline(&self.pipelines.ribbon_alpha);
+                    rpass.set_bind_group(0, &bg_globals_2d, &[main_u2d_off]);
+                    rpass.set_vertex_buffer(0, self.overlay_rib_vb.buffer().slice(..));
+                    rpass.set_index_buffer(
+                        self.overlay_rib_ib.buffer().slice(..),
+                        wgpu::IndexFormat::Uint32,
+                    );
+                    rpass.draw_indexed(0..self.ribbons_alpha.indices.len() as u32, 0, 0..1);
+                }
+            }
+            pass_timings.push(PassTiming {
+                name: "viewport_overlay".into(),
+                micros: ov_start.elapsed().as_micros() as u64,
+            });
+        }
+
         // 8. Final output pass (Bloom + 3-Way Color Grading + Hardware 3D LUT + Tone Map -> RGBA8 or BT.709 NV12)
         let grade_start = Instant::now();
         let bloom_view = bloom_mips
@@ -2360,7 +2588,11 @@ impl GpuRenderer {
                 }
                 sdr_out_opt = Some(sdr_out);
             }
-            FrameOutputMode::SurfaceView { view, format } => {
+            FrameOutputMode::SurfaceView {
+                view,
+                format,
+                viewport,
+            } => {
                 let needs_rebuild = self
                     .surface_grade_cache
                     .as_ref()
@@ -2405,7 +2637,20 @@ impl GpuRenderer {
                     ],
                 });
                 let pipe = &self.surface_grade_cache.as_ref().unwrap().1;
-                encode_fullscreen_pass(&mut encoder, view, pipe, &grade_bg, grade_off, None);
+                if let Some(opts) = viewport {
+                    encode_surface_present_pass(
+                        &mut encoder,
+                        view,
+                        pipe,
+                        &grade_bg,
+                        grade_off,
+                        w,
+                        h,
+                        opts,
+                    );
+                } else {
+                    encode_fullscreen_pass(&mut encoder, view, pipe, &grade_bg, grade_off, None);
+                }
             }
             FrameOutputMode::Nv12 => {
                 let (slot_idx, nv12_gpu_buf) =
@@ -2496,6 +2741,7 @@ impl GpuRenderer {
             wireframe_edges,
             passes: pass_timings,
         };
+        self.last_profile = Some(profile.clone());
 
         if let Some(slot_idx) = rgba_slot {
             self.rgba_ring
@@ -2636,4 +2882,206 @@ fn encode_fullscreen_pass(
     rpass.set_pipeline(pipeline);
     rpass.set_bind_group(0, bg, &[dyn_offset]);
     rpass.draw(0..3, 0..1);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_surface_present_pass(
+    encoder: &mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    pipeline: &wgpu::RenderPipeline,
+    bg: &wgpu::BindGroup,
+    dyn_offset: u32,
+    src_w: u32,
+    src_h: u32,
+    opts: ViewportPresentOptions,
+) {
+    let surf_w = opts.surface_width.max(1);
+    let surf_h = opts.surface_height.max(1);
+    let [dx, dy, dw, dh] = if let Some([rx, ry, rw, rh]) = opts.sub_rect {
+        let cx = rx.min(surf_w);
+        let cy = ry.min(surf_h);
+        let cw = rw.min(surf_w.saturating_sub(cx));
+        let ch = rh.min(surf_h.saturating_sub(cy));
+        [cx as f32, cy as f32, cw as f32, ch as f32]
+    } else {
+        [0.0, 0.0, surf_w as f32, surf_h as f32]
+    };
+
+    let [vx, vy, vw, vh] = if opts.preserve_aspect {
+        compute_letterbox_viewport(src_w, src_h, [dx, dy, dw, dh])
+    } else {
+        [dx, dy, dw, dh]
+    };
+
+    let load = if opts.clear_surface {
+        wgpu::LoadOp::Clear(wgpu::Color {
+            r: f64::from(opts.clear_color[0]),
+            g: f64::from(opts.clear_color[1]),
+            b: f64::from(opts.clear_color[2]),
+            a: f64::from(opts.clear_color[3]),
+        })
+    } else {
+        wgpu::LoadOp::Load
+    };
+
+    let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("surface-present-pass"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+
+    if vw >= 1.0 && vh >= 1.0 {
+        let sx = (vx.floor().max(0.0) as u32).min(surf_w.saturating_sub(1));
+        let sy = (vy.floor().max(0.0) as u32).min(surf_h.saturating_sub(1));
+        let sw = (vw.ceil().max(1.0) as u32).min(surf_w.saturating_sub(sx));
+        let sh = (vh.ceil().max(1.0) as u32).min(surf_h.saturating_sub(sy));
+        if sw > 0 && sh > 0 {
+            rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+            rpass.set_scissor_rect(sx, sy, sw, sh);
+            rpass.set_pipeline(pipeline);
+            rpass.set_bind_group(0, bg, &[dyn_offset]);
+            rpass.draw(0..3, 0..1);
+        }
+    }
+}
+
+fn append_viewport_overlay(overlay: &ViewportOverlay, w: f32, h: f32, stream: &mut DrawStream) {
+    use glam::Vec2;
+
+    // 1. Broadcast Action/Title Safe Area Guides & Center Crosshair
+    if overlay.safe_guides.enabled {
+        let g = overlay.safe_guides;
+        let col = HdrColor::new(g.color[0], g.color[1], g.color[2], g.color[3]);
+        for margin in [g.action_margin, g.title_margin] {
+            let m = margin.clamp(0.0, 0.45);
+            if m > 1e-4 {
+                let x0 = w * m;
+                let y0 = h * m;
+                let x1 = w * (1.0 - m);
+                let y1 = h * (1.0 - m);
+                stream.polyline(
+                    &[
+                        Vec2::new(x0, y0),
+                        Vec2::new(x1, y0),
+                        Vec2::new(x1, y1),
+                        Vec2::new(x0, y1),
+                    ],
+                    1.25,
+                    0.75,
+                    col,
+                    col,
+                    BlendMode::Alpha,
+                    true,
+                );
+            }
+        }
+        if g.show_center_cross {
+            let cx = w * 0.5;
+            let cy = h * 0.5;
+            let arm = (w.min(h) * 0.025).clamp(8.0, 24.0);
+            stream.polyline(
+                &[Vec2::new(cx - arm, cy), Vec2::new(cx + arm, cy)],
+                1.25,
+                0.75,
+                col,
+                col,
+                BlendMode::Alpha,
+                false,
+            );
+            stream.polyline(
+                &[Vec2::new(cx, cy - arm), Vec2::new(cx, cy + arm)],
+                1.25,
+                0.75,
+                col,
+                col,
+                BlendMode::Alpha,
+                false,
+            );
+        }
+    }
+
+    // 2. Selection Bounding Boxes + Optional Canvas Inbox Marquee Box
+    let mut draw_box = |bx: vmotion_core::SelectionBoxOverlay| {
+        let [rx, ry, rw, rh] = bx.rect;
+        if rw <= 0.5 || rh <= 0.5 {
+            return;
+        }
+        stream.rounded_rect(RoundedRect2D {
+            x: rx,
+            y: ry,
+            width: rw,
+            height: rh,
+            radii: [0.0; 4],
+            fill: bx.fill_color,
+            stroke: bx.color,
+            stroke_width: bx.stroke_width.max(1.0),
+            feather_px: 0.75,
+            blend: BlendMode::Alpha as u32,
+            _pad: 0,
+        });
+        if bx.show_handles {
+            let hs = (bx.stroke_width * 3.5).clamp(6.0, 12.0);
+            let half = hs * 0.5;
+            let pts = [
+                (rx, ry),
+                (rx + rw * 0.5, ry),
+                (rx + rw, ry),
+                (rx + rw, ry + rh * 0.5),
+                (rx + rw, ry + rh),
+                (rx + rw * 0.5, ry + rh),
+                (rx, ry + rh),
+                (rx, ry + rh * 0.5),
+            ];
+            for (hx, hy) in pts {
+                stream.rounded_rect(RoundedRect2D {
+                    x: hx - half,
+                    y: hy - half,
+                    width: hs,
+                    height: hs,
+                    radii: [1.5; 4],
+                    fill: [1.0, 1.0, 1.0, bx.color[3]],
+                    stroke: bx.color,
+                    stroke_width: 1.25,
+                    feather_px: 0.6,
+                    blend: BlendMode::Alpha as u32,
+                    _pad: 0,
+                });
+            }
+        }
+    };
+
+    for &sel in &overlay.selection_boxes {
+        draw_box(sel);
+    }
+    if let Some(inbox_box) = overlay.inbox_box {
+        draw_box(inbox_box);
+    }
+
+    // 3. Canvas Inbox Freehand Brush Strokes
+    for stroke in &overlay.inbox_strokes {
+        if stroke.points.len() < 2 {
+            continue;
+        }
+        let pts: Vec<Vec2> = stroke
+            .points
+            .iter()
+            .map(|&[px, py]| Vec2::new(px, py))
+            .collect();
+        let col = HdrColor::new(
+            stroke.color[0],
+            stroke.color[1],
+            stroke.color[2],
+            stroke.color[3],
+        );
+        let width = (stroke.radius_px * 2.0).max(2.0);
+        stream.polyline(&pts, width, 1.25, col, col, BlendMode::Alpha, false);
+    }
 }

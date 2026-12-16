@@ -40,7 +40,12 @@ struct GpuMeshInstance {
     model_3: vec4<f32>,
     color_tint: vec4<f32>,
     emissive_tint: vec4<f32>,
-    flags: vec4<u32>, // x = material_index, y = layer_flags, z, w
+    flags: vec4<u32>, // x = material_index, y = layer_flags, z = skin_vertex_base_plus_1 (0 = rigid), w = bone_palette_offset
+}
+
+struct GpuSkinVertex {
+    joints: vec4<u32>,
+    weights: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> cam: CameraUniform;
@@ -49,6 +54,8 @@ struct GpuMeshInstance {
 @group(1) @binding(2) var<storage, read> instances: array<GpuMeshInstance>;
 @group(1) @binding(3) var shadow_map: texture_depth_2d;
 @group(1) @binding(4) var shadow_sampler: sampler_comparison;
+@group(1) @binding(5) var<storage, read> skin_verts: array<GpuSkinVertex>;
+@group(1) @binding(6) var<storage, read> bone_matrices: array<mat4x4<f32>>;
 
 struct VsIn {
     @location(0) position: vec3<f32>,
@@ -76,14 +83,56 @@ fn mat3_cofactor(m: mat3x3<f32>) -> mat3x3<f32> {
 }
 
 @vertex
-fn vs_main(in: VsIn, @builtin(instance_index) iid: u32) -> VsOut {
+fn vs_main(
+    in: VsIn,
+    @builtin(vertex_index) vid: u32,
+    @builtin(instance_index) iid: u32,
+) -> VsOut {
     let inst = instances[iid];
+    var local_pos = in.position;
+    var local_norm = in.normal;
+
+    // Optional GPU linear-blend skinning (zero overhead and bit-identical when inst.flags.z == 0u)
+    if (inst.flags.z > 0u) {
+        let sv_idx = (inst.flags.z - 1u) + vid;
+        if (sv_idx < arrayLength(&skin_verts)) {
+            let sv = skin_verts[sv_idx];
+            let wsum = sv.weights.x + sv.weights.y + sv.weights.z + sv.weights.w;
+            if (wsum > 1e-5) {
+                let bone_base = inst.flags.w;
+                let max_bone = arrayLength(&bone_matrices) - 1u;
+                let inv_w = 1.0 / wsum;
+                var sm = mat4x4<f32>(
+                    vec4<f32>(0.0),
+                    vec4<f32>(0.0),
+                    vec4<f32>(0.0),
+                    vec4<f32>(0.0),
+                );
+                if (sv.weights.x > 0.0) {
+                    sm += bone_matrices[min(bone_base + sv.joints.x, max_bone)] * (sv.weights.x * inv_w);
+                }
+                if (sv.weights.y > 0.0) {
+                    sm += bone_matrices[min(bone_base + sv.joints.y, max_bone)] * (sv.weights.y * inv_w);
+                }
+                if (sv.weights.z > 0.0) {
+                    sm += bone_matrices[min(bone_base + sv.joints.z, max_bone)] * (sv.weights.z * inv_w);
+                }
+                if (sv.weights.w > 0.0) {
+                    sm += bone_matrices[min(bone_base + sv.joints.w, max_bone)] * (sv.weights.w * inv_w);
+                }
+                local_pos = (sm * vec4<f32>(local_pos, 1.0)).xyz;
+                let s3 = mat3x3<f32>(sm[0].xyz, sm[1].xyz, sm[2].xyz);
+                local_norm = normalize(mat3_cofactor(s3) * local_norm);
+            }
+        }
+    }
+
     let model = mat4x4<f32>(inst.model_0, inst.model_1, inst.model_2, inst.model_3);
     let m3 = mat3x3<f32>(inst.model_0.xyz, inst.model_1.xyz, inst.model_2.xyz);
     let normal_mat = mat3_cofactor(m3);
 
-    let wp = (model * vec4<f32>(in.position, 1.0)).xyz;
-    let wn = normalize(normal_mat * in.normal);
+    let wp = (model * vec4<f32>(local_pos, 1.0)).xyz;
+    let wn = normalize(normal_mat * local_norm);
 
     var out: VsOut;
     out.clip_pos = cam.view_proj * vec4<f32>(wp, 1.0);

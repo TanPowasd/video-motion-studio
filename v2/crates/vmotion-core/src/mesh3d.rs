@@ -7,9 +7,126 @@
 use crate::clock::DeterministicRng;
 use crate::color::HdrColor;
 use crate::rt::{RtMesh, RtVertex};
+use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
+
+/// Per-vertex linear-blend skinning influence record (`JOINTS_0` + `WEIGHTS_0`, 32 bytes GPU-aligned).
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable, Serialize, Deserialize)]
+#[repr(C)]
+pub struct SkinnedVertexExt {
+    /// Up to 4 bone indices relative to `MeshInstance3D::skin_palette_offset`.
+    pub joints: [u32; 4],
+    /// Corresponding normalized blend weights (expected to sum to `1.0`).
+    pub weights: [f32; 4],
+}
+
+impl Default for SkinnedVertexExt {
+    fn default() -> Self {
+        Self {
+            joints: [0, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        }
+    }
+}
+
+impl SkinnedVertexExt {
+    /// Construct from glTF-style `u16` joint indices and `f32` weights (auto-normalizing positive weights).
+    #[inline]
+    pub fn from_u16(joints: [u16; 4], weights: [f32; 4]) -> Self {
+        let sum = weights.iter().copied().filter(|w| *w > 0.0).sum::<f32>();
+        let norm = if sum > 1e-6 {
+            [
+                weights[0].max(0.0) / sum,
+                weights[1].max(0.0) / sum,
+                weights[2].max(0.0) / sum,
+                weights[3].max(0.0) / sum,
+            ]
+        } else {
+            [1.0, 0.0, 0.0, 0.0]
+        };
+        Self {
+            joints: [
+                u32::from(joints[0]),
+                u32::from(joints[1]),
+                u32::from(joints[2]),
+                u32::from(joints[3]),
+            ],
+            weights: norm,
+        }
+    }
+
+    /// Rigid single-bone attachment (`weight = 1.0` on `joint`).
+    #[inline]
+    pub const fn rigid(joint: u16) -> Self {
+        Self {
+            joints: [joint as u32, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        }
+    }
+}
+
+/// Optional per-mesh GPU skinning vertex table paired with an `RtMesh` by `(mesh_id, mesh_version)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeshSkinData {
+    /// Target `RtMesh::id`.
+    pub mesh_id: u64,
+    /// Target `RtMesh::version`.
+    pub mesh_version: u64,
+    /// Per-vertex joint/weight list matching `RtMesh::vertices.len()`.
+    pub vertices: Vec<SkinnedVertexExt>,
+}
+
+/// Per-vertex morph target (blend shape) delta offsets for facial or mechanical 3D deformation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MorphTarget3D {
+    /// Human-readable morph target name (e.g. `"blink"`, `"open_visor"`).
+    pub name: String,
+    /// Per-vertex object-space position deltas `[dx, dy, dz]`.
+    pub position_deltas: Vec<[f32; 3]>,
+    /// Optional per-vertex normal deltas `[dx, dy, dz]`.
+    #[serde(default)]
+    pub normal_deltas: Vec<[f32; 3]>,
+}
+
+/// Deterministically evaluate linear blend shapes (`MorphTarget3D`) onto a base `RtMesh`, bumping
+/// `version` to `new_version` so GPU vertex caches update cleanly.
+pub fn apply_morph_targets(
+    base: &RtMesh,
+    targets: &[MorphTarget3D],
+    weights: &[f32],
+    new_version: u64,
+) -> RtMesh {
+    let mut vertices = base.vertices.clone();
+    for (target, &w) in targets.iter().zip(weights.iter()) {
+        if w.abs() <= 1e-6 {
+            continue;
+        }
+        for (v, d) in vertices.iter_mut().zip(target.position_deltas.iter()) {
+            v.position[0] += d[0] * w;
+            v.position[1] += d[1] * w;
+            v.position[2] += d[2] * w;
+        }
+        for (v, d) in vertices.iter_mut().zip(target.normal_deltas.iter()) {
+            let n = Vec3::new(
+                v.normal[0] + d[0] * w,
+                v.normal[1] + d[1] * w,
+                v.normal[2] + d[2] * w,
+            )
+            .normalize_or_zero();
+            if n.length_squared() > 0.5 {
+                v.normal = n.to_array();
+            }
+        }
+    }
+    RtMesh {
+        id: base.id,
+        version: new_version,
+        vertices,
+        indices: base.indices.clone(),
+    }
+}
 
 /// Shading model for 3D rasterized meshes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -151,6 +268,10 @@ pub struct MeshInstance3D {
     /// Render layer (`<= 0` = main 3D depth pass behind 2D HUD; `> 0` = Matte-Breakout 3D pass
     /// rendered *above* 2D letterbox bars & matte frames with its own crisp depth buffer!).
     pub layer: i32,
+    /// Optional starting index into `RasterScene3D::bone_matrices` enabling GPU linear-blend skinning
+    /// (`None` = unskinned rigid mesh with zero skinning overhead).
+    #[serde(default)]
+    pub skin_palette_offset: Option<u32>,
 }
 
 impl MeshInstance3D {
@@ -163,7 +284,16 @@ impl MeshInstance3D {
             emissive_tint: [0.0, 0.0, 0.0, 0.0],
             material_index,
             layer: 0,
+            skin_palette_offset: None,
         }
+    }
+
+    /// Enable GPU linear-blend skinning reading bone matrices starting at `palette_offset` in
+    /// `RasterScene3D::bone_matrices`.
+    #[inline]
+    pub fn with_skin_palette(mut self, palette_offset: u32) -> Self {
+        self.skin_palette_offset = Some(palette_offset);
+        self
     }
 
     /// Mark this instance for the **Matte-Breakout 3D Foreground Pass** (`layer = 1`),
@@ -259,6 +389,11 @@ pub struct RasterScene3D {
     pub fog_density: f32,
     /// Fog start distance from camera in world units.
     pub fog_start: f32,
+    /// Optional per-mesh skinning vertex tables (`JOINTS_0` + `WEIGHTS_0`) for rigged 3D characters.
+    pub skin_meshes: Vec<MeshSkinData>,
+    /// Global column-major `4×4` bone palette matrices (`joint_global * inverse_bind_matrix`) indexed
+    /// by `MeshInstance3D::skin_palette_offset + joint_index`.
+    pub bone_matrices: Vec<[[f32; 4]; 4]>,
 }
 
 impl Default for RasterScene3D {
@@ -280,6 +415,8 @@ impl Default for RasterScene3D {
             fog_color: [0.02, 0.02, 0.025],
             fog_density: 0.0,
             fog_start: 4.0,
+            skin_meshes: Vec::new(),
+            bone_matrices: Vec::new(),
         }
     }
 }

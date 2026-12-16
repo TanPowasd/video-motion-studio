@@ -365,3 +365,281 @@ impl ShotTimeline {
         None
     }
 }
+
+// ============================================================================
+// NLE GPU Composite Effects: Chroma Key, Vector Mask, RGB/Luma Curves, HSL Qualifier
+// ============================================================================
+
+/// GPU Chroma Key (green/blue/custom screen keying + edge spill suppression) settings.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ChromaKeySettings {
+    /// Enable chroma keying on this clip/pass.
+    pub enabled: bool,
+    /// Target sRGB key color `[r, g, b]` in `[0.0, 1.0]` (default studio green `[0.0, 0.8, 0.15]`).
+    pub key_color: [f32; 3],
+    /// Chroma distance cutoff below which pixels become fully transparent (`0.0..1.0`).
+    pub similarity: f32,
+    /// Soft alpha feather range above `similarity` (`0.0..1.0`).
+    pub smoothness: f32,
+    /// Key-color spill suppression strength around hair and edges (`0.0..1.0`).
+    pub spill_suppress: f32,
+    /// Optional matte choke/shrink bias (`-0.25..0.25`).
+    #[serde(default)]
+    pub edge_shrink: f32,
+}
+
+impl Default for ChromaKeySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            key_color: [0.0, 0.8, 0.15],
+            similarity: 0.32,
+            smoothness: 0.10,
+            spill_suppress: 0.55,
+            edge_shrink: 0.0,
+        }
+    }
+}
+
+/// Vector mask geometry primitive for `VectorMaskSettings`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[repr(u32)]
+pub enum VectorMaskShape {
+    /// Mask disabled (full frame passes through).
+    #[default]
+    None = 0,
+    /// Axis-aligned or rotated rounded rectangle mask.
+    Rect = 1,
+    /// Axis-aligned or rotated ellipse mask.
+    Ellipse = 2,
+}
+
+/// Keyframeable analytic SDF vector mask (`Rect` / `Ellipse` + feather + invert).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct VectorMaskSettings {
+    /// Mask primitive shape (`None`, `Rect`, or `Ellipse`).
+    pub shape: VectorMaskShape,
+    /// Normalized mask center `[cx, cy]` in `[0.0, 1.0]`.
+    pub center: [f32; 2],
+    /// Normalized mask full width & height `[w, h]` in `(0.0..2.0]`.
+    pub size: [f32; 2],
+    /// Normalized corner radius for `VectorMaskShape::Rect`.
+    #[serde(default)]
+    pub corner_radius: f32,
+    /// Mask rotation in radians around `center`.
+    #[serde(default)]
+    pub rotation_rad: f32,
+    /// Soft mask edge feather width in normalized UV units (`0.0..0.5`).
+    pub feather: f32,
+    /// Invert mask matte (`true` punches a hole inside the shape).
+    pub invert: bool,
+}
+
+impl Default for VectorMaskSettings {
+    fn default() -> Self {
+        Self {
+            shape: VectorMaskShape::None,
+            center: [0.5, 0.5],
+            size: [0.8, 0.8],
+            corner_radius: 0.0,
+            rotation_rad: 0.0,
+            feather: 0.02,
+            invert: false,
+        }
+    }
+}
+
+mod serde_lut256 {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(arr: &[f32; 256], s: S) -> Result<S::Ok, S::Error> {
+        arr.as_slice().serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[f32; 256], D::Error> {
+        let v = Vec::<f32>::deserialize(d)?;
+        let mut out = [0.0f32; 256];
+        for (i, slot) in out.iter_mut().enumerate() {
+            *slot = v.get(i).copied().unwrap_or(i as f32 / 255.0);
+        }
+        Ok(out)
+    }
+}
+
+/// 256-entry GPU Lookup Table for DaVinci-style Master Luma + independent R/G/B tone curves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CurveLut256 {
+    /// Enable curve LUT evaluation in the NLE composite shader.
+    pub enabled: bool,
+    /// Master Luma curve mapping `[0..255] -> [0.0..1.0]`.
+    #[serde(with = "serde_lut256")]
+    pub luma: [f32; 256],
+    /// Red channel curve mapping `[0..255] -> [0.0..1.0]`.
+    #[serde(with = "serde_lut256")]
+    pub red: [f32; 256],
+    /// Green channel curve mapping `[0..255] -> [0.0..1.0]`.
+    #[serde(with = "serde_lut256")]
+    pub green: [f32; 256],
+    /// Blue channel curve mapping `[0..255] -> [0.0..1.0]`.
+    #[serde(with = "serde_lut256")]
+    pub blue: [f32; 256],
+}
+
+impl Default for CurveLut256 {
+    fn default() -> Self {
+        Self::identity(false)
+    }
+}
+
+impl CurveLut256 {
+    /// Construct a linear identity 256-entry curve LUT (`enabled` controls whether the shader applies it).
+    pub fn identity(enabled: bool) -> Self {
+        let ramp = std::array::from_fn(|i| i as f32 / 255.0);
+        Self {
+            enabled,
+            luma: ramp,
+            red: ramp,
+            green: ramp,
+            blue: ramp,
+        }
+    }
+
+    /// Construct a `CurveLut256` directly from four 8-bit `[u8; 256]` lookup tables.
+    pub fn from_u8_luts(luma: &[u8; 256], r: &[u8; 256], g: &[u8; 256], b: &[u8; 256]) -> Self {
+        let to_f32 = |src: &[u8; 256]| std::array::from_fn(|i| f32::from(src[i]) / 255.0);
+        Self {
+            enabled: true,
+            luma: to_f32(luma),
+            red: to_f32(r),
+            green: to_f32(g),
+            blue: to_f32(b),
+        }
+    }
+
+    /// Sample piecewise-linear / smoothstep control points `[(x, y)]` in `[0, 1]` into a 256-entry table.
+    pub fn sample_knots(knots: &[(f32, f32)]) -> [f32; 256] {
+        if knots.is_empty() {
+            return std::array::from_fn(|i| i as f32 / 255.0);
+        }
+        let mut sorted = knots.to_vec();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        std::array::from_fn(|i| {
+            let x = i as f32 / 255.0;
+            if x <= sorted[0].0 {
+                return sorted[0].1.clamp(0.0, 1.0);
+            }
+            for pair in sorted.windows(2) {
+                let (x0, y0) = pair[0];
+                let (x1, y1) = pair[1];
+                if x <= x1 {
+                    let span = (x1 - x0).max(1e-6);
+                    let u = ((x - x0) / span).clamp(0.0, 1.0);
+                    return (y0 + (y1 - y0) * u).clamp(0.0, 1.0);
+                }
+            }
+            sorted.last().map(|k| k.1.clamp(0.0, 1.0)).unwrap_or(x)
+        })
+    }
+}
+
+/// DaVinci-style secondary HSL color qualifier isolating a hue/saturation/luma range for targeted grading.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HslQualifierSettings {
+    /// Enable secondary HSL qualifier adjustment.
+    pub enabled: bool,
+    /// Target hue center normalized in `[0.0, 1.0]` (`0.0 = red, 0.333 = green, 0.667 = blue`).
+    pub hue_center: f32,
+    /// Half-width of qualified hue window in `[0.0, 0.5]`.
+    pub hue_width: f32,
+    /// Minimum qualified saturation `[0.0, 1.0]`.
+    pub sat_min: f32,
+    /// Maximum qualified saturation `[0.0, 1.0]`.
+    pub sat_max: f32,
+    /// Minimum qualified luminance `[0.0, 1.0]`.
+    pub luma_min: f32,
+    /// Maximum qualified luminance `[0.0, 1.0]`.
+    pub luma_max: f32,
+    /// Edge roll-off softness across hue/sat/luma boundaries (`0.0..0.3`).
+    pub softness: f32,
+    /// Hue rotation applied to qualified pixels (`-0.5..0.5`).
+    pub hue_shift: f32,
+    /// Saturation multiplier applied to qualified pixels (`0.0..2.0`, `1.0` neutral).
+    pub sat_scale: f32,
+    /// Luminance offset applied to qualified pixels (`-1.0..1.0`, `0.0` neutral).
+    pub luma_offset: f32,
+    /// Invert qualifier matte (adjust everything *outside* the qualified range).
+    pub invert: bool,
+}
+
+impl Default for HslQualifierSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hue_center: 0.0,
+            hue_width: 0.12,
+            sat_min: 0.15,
+            sat_max: 1.0,
+            luma_min: 0.05,
+            luma_max: 0.95,
+            softness: 0.06,
+            hue_shift: 0.0,
+            sat_scale: 1.0,
+            luma_offset: 0.0,
+            invert: false,
+        }
+    }
+}
+
+/// Unified GPU NLE composite & grading pass (`nle_composite.wgsl`):
+/// Chroma Key + Spill Suppression + Analytic Vector Mask + 256-pt RGB/Luma Curves + HSL Qualifier.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NleClipEffect {
+    /// Optional foreground `ImageAsset::id` to key/mask/grade and alpha-composite over the live HDR scene.
+    /// When `None`, processes the live HDR scene buffer in-place (Adjustment Layer / full-frame keyer).
+    #[serde(default)]
+    pub source_image_id: Option<u64>,
+    /// Chroma key & spill suppression settings.
+    #[serde(default)]
+    pub chroma_key: ChromaKeySettings,
+    /// Analytic vector mask (`Rect` / `Ellipse` + feather + invert).
+    #[serde(default)]
+    pub mask: VectorMaskSettings,
+    /// 256-entry RGB/Luma curve lookup table.
+    #[serde(default)]
+    pub curves: CurveLut256,
+    /// Secondary HSL color qualifier.
+    #[serde(default)]
+    pub hsl_qualifier: HslQualifierSettings,
+    /// Master clip/pass opacity in `[0.0, 1.0]`.
+    pub opacity: f32,
+    /// Optional linear backdrop color `[r, g, b, a]` shown behind keyed/masked pixels when running in-place.
+    #[serde(default)]
+    pub background_color: [f32; 4],
+}
+
+impl Default for NleClipEffect {
+    fn default() -> Self {
+        Self {
+            source_image_id: None,
+            chroma_key: ChromaKeySettings::default(),
+            mask: VectorMaskSettings::default(),
+            curves: CurveLut256::default(),
+            hsl_qualifier: HslQualifierSettings::default(),
+            opacity: 1.0,
+            background_color: [0.0, 0.0, 0.0, 0.0],
+        }
+    }
+}
+
+impl NleClipEffect {
+    /// Returns `true` when any NLE GPU composite feature is active on this pass.
+    #[inline]
+    pub fn is_active(&self) -> bool {
+        self.source_image_id.is_some()
+            || self.chroma_key.enabled
+            || self.mask.shape != VectorMaskShape::None
+            || self.curves.enabled
+            || self.hsl_qualifier.enabled
+            || self.opacity < 0.9999
+    }
+}
