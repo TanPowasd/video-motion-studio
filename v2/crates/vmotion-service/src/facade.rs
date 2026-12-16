@@ -554,10 +554,10 @@ impl UnifiedProjectService {
     }
 }
 
-fn collect_session_node_sources(session: &mut ProjectSession) -> HashMap<String, SourceLocation> {
+fn collect_session_node_sources(session: &ProjectSession) -> HashMap<String, SourceLocation> {
     let mut map = HashMap::new();
     if let Ok(clock0) = session.active().base_clock()
-        && let Ok((_, nodes)) = session.eval_frame(clock0)
+        && let Ok(nodes) = session.active().inspect_nodes(clock0)
     {
         for node in nodes {
             if let Some(src) = node.source {

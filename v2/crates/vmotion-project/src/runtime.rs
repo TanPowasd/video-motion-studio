@@ -675,7 +675,8 @@ impl SceneProducer for PreparedProject {
                         scene.fog_start = *fog_start;
                     }
 
-                    let mut by_mesh: HashMap<u64, Vec<MeshInstance3D>> = HashMap::new();
+                    let mut by_mesh: std::collections::BTreeMap<u64, Vec<MeshInstance3D>> =
+                        std::collections::BTreeMap::new();
                     let mut wire_edges = Vec::new();
                     let tag_style = TextStyle {
                         font_size: 16.0 * ui,

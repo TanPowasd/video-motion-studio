@@ -396,6 +396,23 @@ impl ActiveProject {
         &self.waveform_peaks
     }
 
+    /// Inspect evaluated node metadata at `clock` without mutating the persistent `TextEngine`
+    /// glyph cache or triggering privileged escape hatches.
+    pub fn inspect_nodes(&self, clock: FrameClock) -> ServiceResult<Vec<EvaluatedNodeMeta>> {
+        match &self.backend {
+            LoadedBackend::Tsx(t) => t.inspect_nodes(clock),
+            LoadedBackend::Json(j) => {
+                let audio = j.prepared.audio_timeline.frame_at(clock.frame);
+                Ok(synthesize_json_node_meta(
+                    &j.prepared.spec,
+                    &j.entry_path,
+                    clock,
+                    audio,
+                ))
+            }
+        }
+    }
+
     /// Evaluate a single frame deterministically, returning both GPU-ready [`FramePlan`]
     /// and per-node [`EvaluatedNodeMeta`] (for Inspector, Canvas Inbox, and visual audit).
     pub fn eval_frame(
@@ -540,7 +557,7 @@ impl ActiveProject {
         let j_status = journal.status().ok();
 
         let clock0 = self.base_clock()?;
-        let nodes_meta = self.eval_frame(clock0).map(|(_, n)| n).unwrap_or_default();
+        let nodes_meta = self.inspect_nodes(clock0).unwrap_or_default();
         let nodes = nodes_meta
             .into_iter()
             .take(48)

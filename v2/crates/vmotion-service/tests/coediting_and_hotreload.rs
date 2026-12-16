@@ -576,3 +576,57 @@ export default function Video() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn tsx_load_and_summary_do_not_evict_frame_zero_glyph_bitmaps() {
+    let dir = make_temp_dir("glyph_no_evict");
+    let trust_file = dir.join("trust.json");
+    let tsx_path = dir.join("video.tsx");
+
+    let src = r##"export const config = { width: 320, height: 180, fps: 30, duration: 1.0 };
+export default function Video() {
+  return (
+    <Video background="#000000">
+      <Text id="hero" x={20} y={50} width={280} height={80} fontSize={48} color="#ffffff">VMOTION</Text>
+    </Video>
+  );
+}
+"##;
+    atomic_write_text(&tsx_path, src).expect("write tsx");
+
+    let mut sess = ProjectSession::open(
+        &tsx_path,
+        TrustManager::with_file(&trust_file),
+        Some((320, 180)),
+    )
+    .expect("open tsx");
+    // Calling summary() before first render must NOT consume glyphs from runtime.text_engine()
+    let summary = sess.summary().expect("summary");
+    assert!(summary.nodes.iter().any(|n| n.id == "hero"));
+
+    let clock0 = sess.active().base_clock().expect("clock0");
+    let (plan, _) = sess.eval_frame(clock0).expect("eval frame 0");
+    assert!(
+        !plan.text_glyphs.is_empty(),
+        "expected shaped text glyphs on frame 0"
+    );
+    assert!(
+        !plan.glyph_bitmaps.is_empty(),
+        "frame 0 MUST emit fresh GlyphBitmaps to GPU (probe/summary must not evict them)"
+    );
+
+    let mut gpu = GpuRenderer::new(GpuPreference::HighPerformance).expect("gpu");
+    let audio = *sess.active().audio_timeline().frame_at(0);
+    let rendered = gpu.render_frame(clock0, &audio, &plan).expect("render");
+    let lit_pixels = rendered
+        .rgba8
+        .chunks_exact(4)
+        .filter(|px| px[0] > 180 && px[1] > 180 && px[2] > 180)
+        .count();
+    assert!(
+        lit_pixels > 100,
+        "rendered white text on black background must have bright glyph pixels, got {lit_pixels}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

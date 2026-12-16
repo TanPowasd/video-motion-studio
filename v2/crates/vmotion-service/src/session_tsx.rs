@@ -107,11 +107,13 @@ impl TsxLoadedProject {
         };
         let probe_tree = runtime.js().evaluate_jsx(probe_clock, &probe_audio)?;
         let overrides_map = overrides.to_runtime_overrides();
+        // Use a throwaway TextEngine so frame-0 probe never consumes glyphs from runtime.text_engine().
+        let probe_text_engine = TextEngine::new();
         let probe_frame = compile_jsx_to_frame(
             &probe_tree,
             runtime.config(),
             &project_dir,
-            runtime.text_engine(),
+            &probe_text_engine,
             Some(&overrides_map),
         )?;
 
@@ -296,43 +298,43 @@ impl TsxLoadedProject {
         self.embedded_nles.first().map(|n| &n.seq)
     }
 
-    pub(crate) fn eval_frame(
-        &mut self,
-        clock: FrameClock,
-    ) -> ServiceResult<(FramePlan, Vec<EvaluatedNodeMeta>)> {
-        let cfg = self.runtime.config().clone();
-        let gpu_audio = *self.audio_timeline.frame_at(clock.frame);
-        let lyric = self.lyrics.at_seconds(clock.seconds());
+    fn build_runtime_audio(&self, clock: FrameClock) -> RuntimeAudioInput {
+        let cfg = self.runtime.config();
         let triggers_json = self
             .music_triggers
             .as_ref()
             .and_then(|mt| mt.frame_at(clock.frame as usize))
             .and_then(|tf| serde_json::to_value(tf).ok());
-
-        let rt_audio = RuntimeAudioInput {
-            gpu: gpu_audio,
-            lyric,
+        RuntimeAudioInput {
+            gpu: *self.audio_timeline.frame_at(clock.frame),
+            lyric: self.lyrics.at_seconds(clock.seconds()),
             music_triggers: triggers_json,
             bpm: cfg.bpm,
             beat_offset_sec: cfg.beat_offset_sec,
             beats_per_bar: cfg.beats_per_bar,
-        };
+        }
+    }
 
+    pub(crate) fn inspect_nodes(&self, clock: FrameClock) -> ServiceResult<Vec<EvaluatedNodeMeta>> {
+        let rt_audio = self.build_runtime_audio(clock);
+        let tree = self.runtime.js().evaluate_jsx(clock, &rt_audio)?;
+        let scratch_text = TextEngine::new();
+        let compiled = compile_jsx_to_frame(&tree, self.runtime.config(), &self.project_dir, &scratch_text, Some(&self.overrides_map))?;
+        Ok(compiled.nodes)
+    }
+
+    pub(crate) fn eval_frame(&mut self, clock: FrameClock) -> ServiceResult<(FramePlan, Vec<EvaluatedNodeMeta>)> {
+        let rt_audio = self.build_runtime_audio(clock);
         let mut compiled = self
             .runtime
             .evaluate_frame(clock, &rt_audio, Some(&self.overrides_map))
             .map_err(map_runtime_err)?;
-
-        // Merge any embedded `<Model3D>` GPU-skinned scenes
         for m3d in &self.embedded_models {
             merge_embedded_model3d(m3d, clock.seconds(), &mut compiled.plan.raster_3d);
         }
-
-        // Merge any embedded `<NleSequence>` video/effects/subtitles
         for nle in &self.embedded_nles {
             merge_embedded_nle(nle, clock, &self.text_engine, &mut compiled.plan);
         }
-
         Ok((compiled.plan, compiled.nodes))
     }
 }
