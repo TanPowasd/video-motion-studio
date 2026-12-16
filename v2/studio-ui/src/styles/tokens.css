@@ -1,0 +1,100 @@
+:root {
+  --bg-base: #0b0d12;
+  --bg-panel: #131722;
+  --bg-elevated: #181d2b;
+  --bg-input: #0e1118;
+  --bg-hover: #1e2536;
+  --bg-active: #252e44;
+
+  --border: #1e2433;
+  --border-strong: #2c354c;
+
+  --text-primary: #eef2f8;
+  --text-secondary: #98a4bc;
+  --text-muted: #64708a;
+
+  --accent-crimson: #e11d48;
+  --accent-crimson-soft: rgba(225, 29, 72, 0.16);
+  --accent-cyan: #38bdf8;
+  --accent-cyan-soft: rgba(56, 189, 248, 0.16);
+  --accent-green: #22c55e;
+  --accent-amber: #f59e0b;
+  --accent-violet: #a855f7;
+
+  --font-ui: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+
+  --topbar-h: 44px;
+  --inspector-w: 348px;
+  --bottom-h: 276px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea,
+select {
+  user-select: text;
+  font-family: inherit;
+  color: var(--text-primary);
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom dark thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+::-webkit-scrollbar-thumb {
+  background: #273046;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4766;
+}

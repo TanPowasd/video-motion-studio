@@ -1,0 +1,52 @@
+{
+  "_comment": "Vmotion v2 (v0.1.0-pre.1) Compact 15-Tool Stdio MCP client configuration snippets. Replace 'C:/Program Files/Vmotion/vmotion.exe' with the path to your extracted portable vmotion.exe (or 'vmotion' if on PATH). Copy ONLY the section for your client into its config file.",
+  "claude_code": {
+    "_target_file": ".mcp.json (project root) or ~/.claude.json",
+    "mcpServers": {
+      "vmotion": {
+        "type": "stdio",
+        "command": "C:/Program Files/Vmotion/vmotion.exe",
+        "args": ["mcp"],
+        "env": {
+          "RUST_LOG": "warn"
+        }
+      }
+    }
+  },
+  "cursor": {
+    "_target_file": ".cursor/mcp.json (project) or ~/.cursor/mcp.json (global)",
+    "mcpServers": {
+      "vmotion": {
+        "command": "C:/Program Files/Vmotion/vmotion.exe",
+        "args": ["mcp"],
+        "env": {
+          "RUST_LOG": "warn"
+        }
+      }
+    }
+  },
+  "antigravity": {
+    "_target_file": "Antigravity MCP Servers settings (mcp_config.json)",
+    "mcpServers": {
+      "vmotion": {
+        "command": "C:/Program Files/Vmotion/vmotion.exe",
+        "args": ["mcp"],
+        "env": {
+          "RUST_LOG": "warn"
+        }
+      }
+    }
+  },
+  "codex": {
+    "_target_file": "~/.codex/config.toml (TOML equivalent of mcp_servers.vmotion below) OR run CLI: codex mcp add vmotion -- \"C:/Program Files/Vmotion/vmotion.exe\" mcp",
+    "mcp_servers": {
+      "vmotion": {
+        "command": "C:/Program Files/Vmotion/vmotion.exe",
+        "args": ["mcp"],
+        "env": {
+          "RUST_LOG": "warn"
+        }
+      }
+    }
+  }
+}

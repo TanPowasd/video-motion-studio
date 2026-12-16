@@ -1,0 +1,34 @@
+{
+  "name": "@vmotion/sdk",
+  "version": "0.1.0-pre.1",
+  "description": "TypeScript declarations and Code-First authoring types for Vmotion v2 (PV Motion Graphics, AI NLE, AI Music, and AI 3D Modeling)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "types": "./index.d.ts",
+  "files": [
+    "index.d.ts",
+    "package.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./jsx-runtime": {
+      "types": "./index.d.ts"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./index.d.ts"
+    }
+  },
+  "keywords": [
+    "vmotion",
+    "video",
+    "motion-graphics",
+    "nle",
+    "music",
+    "3d",
+    "gltf",
+    "wgsl",
+    "ai-agent"
+  ]
+}
