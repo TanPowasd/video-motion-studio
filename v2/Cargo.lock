@@ -5074,22 +5074,28 @@ dependencies = [
 name = "vmotion-runtime"
 version = "0.1.0-pre.1"
 dependencies = [
+ "bytemuck",
  "glam",
+ "image",
  "memmap2",
  "oxc",
  "oxc_resolver",
  "parking_lot 0.13.0",
+ "png",
  "rquickjs",
  "serde",
  "serde_json",
  "sha2",
+ "taffy",
  "thiserror 2.0.21",
+ "tracing",
  "vmotion-assets",
  "vmotion-audio",
  "vmotion-core",
  "vmotion-model3d",
  "vmotion-music",
  "vmotion-nle",
+ "winit",
  "wry",
 ]
 
