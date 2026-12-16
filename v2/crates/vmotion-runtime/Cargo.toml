@@ -10,20 +10,26 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+bytemuck.workspace = true
 glam.workspace = true
+image.workspace = true
 memmap2.workspace = true
 oxc.workspace = true
 oxc_resolver.workspace = true
 parking_lot.workspace = true
+png.workspace = true
 rquickjs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+taffy.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 vmotion-assets.workspace = true
 vmotion-audio.workspace = true
 vmotion-core.workspace = true
 vmotion-model3d.workspace = true
 vmotion-music.workspace = true
 vmotion-nle.workspace = true
+winit.workspace = true
 wry.workspace = true
