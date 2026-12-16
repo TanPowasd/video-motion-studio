@@ -1,0 +1,22 @@
+[package]
+name = "vmotion-media"
+description = "Layer 2: Pipelined C++20 AVX2 NV12 hardware video encoder (NVENC/QSV/AMF/x264), PNG/contact-sheet sinks, and deterministic frame hasher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+vmotion-core.workspace = true
+vmotion-native-cpp.workspace = true

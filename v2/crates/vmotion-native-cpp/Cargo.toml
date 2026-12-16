@@ -1,0 +1,17 @@
+[package]
+name = "vmotion-native-cpp"
+description = "Layer 0: C++20 SIMD pixel kernels and high-speed 2D Bezier/ribbon GPU tessellator behind a versioned C ABI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+cc.workspace = true

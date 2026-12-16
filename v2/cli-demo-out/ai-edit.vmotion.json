@@ -1,0 +1,219 @@
+{
+  "version": 2,
+  "title": "VMOTION v2 // AI Beat-Cut Montage",
+  "width": 1920,
+  "height": 1080,
+  "fps_num": 60,
+  "fps_den": 1,
+  "duration_sec": 4.0,
+  "seed": 3977715750,
+  "audio": {
+    "bpm": 132.0,
+    "beat_offset_sec": 0.0,
+    "synth_cyber_pv": true,
+    "clips": [],
+    "voiceover_duck_db": -7.0,
+    "target_lufs": -14.0,
+    "lyrics_lrc": "[00:00.10] AI 自动节奏卡点 · 毫秒级音画同步\n[00:01.80] 六大 HDR GPU 转场 · 3D LUT 电影调色\n[00:03.10] VMOTION v2 · OPEN PV & NLE ENGINE\n",
+    "lyrics_file": null
+  },
+  "assets": {
+    "videos": {
+      "clip_00": "e:\\Vmotion\\v2\\bench-out\\execute-bench-1080p60.mp4",
+      "clip_01": "e:\\Vmotion\\v2\\bench-out-rt\\rt-bench-1080p60.mp4",
+      "clip_02": "e:\\Vmotion\\v2\\bench-out-glass\\glass-bench-1080p60.mp4",
+      "clip_03": "e:\\Vmotion\\v2\\bench-out-antibody\\antibody-bench-1080p60.mp4"
+    },
+    "images": {},
+    "models": {},
+    "luts": {
+      "cyber": "builtin:cyber_teal_orange"
+    },
+    "hdris": {},
+    "fonts": []
+  },
+  "meshes": [],
+  "tracks": [
+    {
+      "id": "main-montage",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "video_montage",
+      "auto_beat_cut": {
+        "video_ids": [
+          "clip_00",
+          "clip_01",
+          "clip_02",
+          "clip_03"
+        ],
+        "min_gap_sec": 0.55,
+        "threshold": 0.28,
+        "transition_duration": 0.34
+      },
+      "clips": [],
+      "beat_zoom": 0.05
+    },
+    {
+      "id": "hud-lyric-card",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "vector2_d",
+      "shape": "rounded_rect",
+      "x": 220.0,
+      "y": 896.0,
+      "width": 1480.0,
+      "height": 100.0,
+      "radius": 16.0,
+      "fill": [
+        0.008,
+        0.012,
+        0.022,
+        0.76
+      ],
+      "stroke": [
+        0.16,
+        0.88,
+        1.0,
+        0.65
+      ],
+      "stroke_width": 1.5,
+      "blend": "Alpha"
+    },
+    {
+      "id": "hud-waveform",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "vector2_d",
+      "shape": "audio_waveform",
+      "x": 260.0,
+      "y": 984.0,
+      "width": 1400.0,
+      "amplitude": 16.0,
+      "thickness": 2.2,
+      "start_color": [
+        0.22,
+        1.35,
+        1.6,
+        0.85
+      ],
+      "end_color": [
+        1.4,
+        0.22,
+        0.45,
+        0.85
+      ]
+    },
+    {
+      "id": "hud-timeline",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "vector2_d",
+      "shape": "timeline_bar",
+      "x": 80.0,
+      "y": 1018.0,
+      "width": 1760.0,
+      "height": 24.0,
+      "accent": [
+        2.0,
+        2.2,
+        2.4,
+        1.0
+      ]
+    },
+    {
+      "id": "hud-karaoke",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "$LYRIC",
+      "x": 240.0,
+      "y": 914.0,
+      "width": 1440.0,
+      "height": 66.0,
+      "font_size": 38.0,
+      "family": "sans",
+      "weight": 800,
+      "align": "center",
+      "mode": "karaoke",
+      "color": [
+        0.75,
+        0.82,
+        0.92,
+        0.86
+      ],
+      "accent_color": [
+        1.55,
+        1.85,
+        2.15,
+        1.0
+      ],
+      "inner_fill": null,
+      "progress": null,
+      "blend": "Alpha"
+    },
+    {
+      "id": "hud-tc",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "TC $TIMECODE  //  $BPM BPM",
+      "x": 1340.0,
+      "y": 34.0,
+      "width": 520.0,
+      "height": 36.0,
+      "font_size": 18.0,
+      "family": "mono",
+      "weight": 700,
+      "align": "right",
+      "mode": "standard",
+      "color": [
+        1.0,
+        0.82,
+        0.34,
+        1.0
+      ],
+      "accent_color": null,
+      "inner_fill": null,
+      "progress": null,
+      "blend": "Alpha"
+    },
+    {
+      "id": "grade-lut",
+      "start_sec": 0.0,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        0.005,
+        0.007,
+        0.012,
+        1.0
+      ],
+      "pv_stylize": null,
+      "bloom_intensity": 0.32,
+      "bloom_threshold": 1.22,
+      "exposure": 1.02,
+      "vignette": 0.22,
+      "chromatic_aberration_px": {
+        "base": 0.4,
+        "ramp": 0.0,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.9,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "scanlines": 0.0,
+      "color_3way": null,
+      "lut_id": "cyber",
+      "lut_strength": 0.42
+    }
+  ]
+}

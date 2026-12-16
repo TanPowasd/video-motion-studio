@@ -1,0 +1,20 @@
+[package]
+name = "vmotion-project"
+description = "Layer 3: Open declarative PV & AI video-editing project IR (.vmotion.json), validator, atomic patcher, starter templates, and deterministic SceneProducer runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+vmotion-assets.workspace = true
+vmotion-audio.workspace = true
+vmotion-core.workspace = true
+vmotion-media.workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "vmotion-bench"
+description = "Layer 3: Real 1080p60 world.execute(me)-class GPU + C++20 + NVENC benchmark and determinism harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+taffy.workspace = true
+vmotion-assets.workspace = true
+vmotion-audio.workspace = true
+vmotion-core.workspace = true
+vmotion-gpu.workspace = true
+vmotion-media.workspace = true
+vmotion-native-cpp.workspace = true

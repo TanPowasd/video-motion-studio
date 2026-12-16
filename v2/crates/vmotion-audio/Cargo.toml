@@ -1,0 +1,16 @@
+[package]
+name = "vmotion-audio"
+description = "Layer 1: Audio decoding, 2048-point FFT 128-band spectrum + 512-sample waveform analyzer, WAV output, and LRC/SRT lyrics sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustfft.workspace = true
+symphonia.workspace = true
+thiserror.workspace = true
+vmotion-core.workspace = true

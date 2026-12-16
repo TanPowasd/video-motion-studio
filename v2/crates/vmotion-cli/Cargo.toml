@@ -1,0 +1,26 @@
+[package]
+name = "vmotion-cli"
+description = "Layer 3: Native `vmotion` CLI, compact JSON-RPC 2.0 Stdio MCP Server, and zero-readback winit+wgpu interactive live preview window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "vmotion"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+vmotion-audio.workspace = true
+vmotion-core.workspace = true
+vmotion-gpu.workspace = true
+vmotion-media.workspace = true
+vmotion-native-cpp.workspace = true
+vmotion-project.workspace = true
+wgpu.workspace = true
+winit.workspace = true

@@ -1,0 +1,3711 @@
+{
+  "version": 2,
+  "title": "VMOTION // GEOMETRY OF MOTION (High-Tempo 2D Inversion Promo)",
+  "width": 1920,
+  "height": 1080,
+  "fps_num": 60,
+  "fps_den": 1,
+  "duration_sec": 10.0,
+  "seed": 539366656,
+  "audio": {
+    "bpm": 150.0,
+    "beat_offset_sec": 0.0,
+    "synth_cyber_pv": true,
+    "clips": [],
+    "voiceover_duck_db": -7.0,
+    "target_lufs": -14.0
+  },
+  "assets": {},
+  "meshes": [],
+  "tracks": [
+    {
+      "id": "c01-post",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#F0F1EE",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.014,
+        "halation_strength": 0.12
+      },
+      "bloom_intensity": 0.14,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.08,
+      "chromatic_aberration_px": 0.12,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c01-grid",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "grid",
+      "x": 76,
+      "y": 56,
+      "width": 1768,
+      "height": 968,
+      "cols": 16,
+      "rows": 9,
+      "color": [
+        0.08,
+        0.1,
+        0.15,
+        0.1
+      ]
+    },
+    {
+      "id": "c01-ring-outer",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "ring",
+      "cx": 960,
+      "cy": 525,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 220,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.55,
+            "v": 700,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 0.6,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 2.2,
+      "param1": 36,
+      "param2": 0.52,
+      "fill_start": [
+        0.06,
+        0.08,
+        0.12,
+        0.45
+      ]
+    },
+    {
+      "id": "c01-arc-crimson",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "arc",
+      "cx": 960,
+      "cy": 525,
+      "width": 590,
+      "rotation_rad": {
+        "base": -0.5,
+        "ramp": -1.4,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 6.5,
+      "param1": -1.2,
+      "param2": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.4,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.65,
+            "v": 4.6,
+            "ease": "linear"
+          }
+        ]
+      },
+      "fill_start": "#CE0D24"
+    },
+    {
+      "id": "c01-ticks",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "repeater_2d",
+      "mode": "radial",
+      "count": 24,
+      "center_x": 960,
+      "center_y": 525,
+      "radius": 382,
+      "start_angle_rad": {
+        "base": 0.0,
+        "ramp": 0.3,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "sweep_angle_rad": 6.283185307179586,
+      "align_tangent": true,
+      "template": {
+        "shape": "rounded_rect",
+        "width": 2.4,
+        "height": 18,
+        "fill_start": "#111520"
+      }
+    },
+    {
+      "id": "c01-star",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 960,
+      "cy": 225,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 14,
+            "ease": "back_out"
+          },
+          {
+            "t": 0.45,
+            "v": 78,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 1.5,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "fill_start": "#CE0D24"
+    },
+    {
+      "id": "c01-title",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VMOTION",
+      "x": 160,
+      "y": 405,
+      "width": 1600,
+      "height": 180,
+      "font_size": 152,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "stagger_reveal",
+      "color": "#111520",
+      "progress": {
+        "keys": [
+          {
+            "t": 0.02,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.52,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 36,
+      "tracking_spread": 48,
+      "slide_px": 34
+    },
+    {
+      "id": "c01-sub",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "GEOMETRY OF MOTION // 150 BPM",
+      "x": 260,
+      "y": 595,
+      "width": 1400,
+      "height": 56,
+      "font_size": 26,
+      "family": "mono",
+      "weight": 700,
+      "align": "center",
+      "mode": "cipher_reveal",
+      "color": "#111520",
+      "progress": {
+        "keys": [
+          {
+            "t": 0.1,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.62,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 12,
+      "rule_style": "flanking",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c01-crop",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "print_crop_frame",
+      "margin_x": 76,
+      "margin_y": 56,
+      "paper_color": "#ECECE6",
+      "ink_color": "#111520",
+      "swatches": [
+        "#111520",
+        "#CE0D24",
+        "#2B56BC",
+        "#52D4EE",
+        "#F0F1EE"
+      ]
+    },
+    {
+      "id": "c01-vl",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "幾何設計序章",
+      "x": 12,
+      "y": 260,
+      "width": 52,
+      "height": 560,
+      "font_size": 22,
+      "family": "serif",
+      "weight": 700,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 12
+    },
+    {
+      "id": "c01-vr",
+      "start_sec": 0.0,
+      "end_sec": 0.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "高快切反色映像",
+      "x": 1856,
+      "y": 230,
+      "width": 52,
+      "height": 620,
+      "font_size": 22,
+      "family": "serif",
+      "weight": 700,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 10
+    },
+    {
+      "id": "c02-post",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.1,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.02,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.22,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.14,
+      "chromatic_aberration_px": 0.4,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c02-cross-bg",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "cross",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 460,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.36,
+            "v": 920,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.0,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.38,
+            "v": 1.5707963267948966,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 0.12,
+      "fill_start": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stroke_width": 2.4,
+      "stroke_color": [
+        0.95,
+        0.96,
+        1.0,
+        0.32
+      ]
+    },
+    {
+      "id": "c02-inv-blade",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 420,
+            "ease": "ease_in_out_cubic"
+          },
+          {
+            "t": 0.4,
+            "v": 1520,
+            "ease": "linear"
+          }
+        ]
+      },
+      "cy": 540,
+      "width": 680,
+      "height": 1600,
+      "rotation_rad": 0.28,
+      "fill_start": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c02-order",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "ORDER",
+      "x": 160,
+      "y": 355,
+      "width": 1600,
+      "height": 260,
+      "font_size": 240,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 36,
+      "blend": "Difference"
+    },
+    {
+      "id": "c02-num",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "01 // POLARITY FLIP",
+      "x": 160,
+      "y": 680,
+      "width": 1600,
+      "height": 64,
+      "font_size": 34,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 14,
+      "blend": "Difference"
+    },
+    {
+      "id": "c02-reg1",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 120,
+      "cy": 110,
+      "radius": 16,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c02-reg2",
+      "start_sec": 0.8,
+      "end_sec": 1.2,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 1800,
+      "cy": 970,
+      "radius": 16,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c03-post",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#CE0D24",
+      "pv_stylize": {
+        "quadtree_strength": 0.1,
+        "quadtree_max_block_px": 36.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.14,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.02,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.24,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.16,
+      "chromatic_aberration_px": 0.48,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c03-hex-outer",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "polygon",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 340,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.35,
+            "v": 680,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": -0.4,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.4,
+            "v": 0.35,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 6,
+      "fill_start": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stroke_width": 3.8,
+      "stroke_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c03-hex-solid",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "polygon",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 620,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.32,
+            "v": 510,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.3,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.4,
+            "v": -0.25,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 6,
+      "corner_radius": 6,
+      "fill_start": "#F0F1EE"
+    },
+    {
+      "id": "c03-bar-top",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 960,
+      "cy": 48,
+      "width": 1920,
+      "height": 96,
+      "fill_start": "#06070A"
+    },
+    {
+      "id": "c03-bar-bot",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 960,
+      "cy": 1032,
+      "width": 1920,
+      "height": 96,
+      "fill_start": "#06070A"
+    },
+    {
+      "id": "c03-impact",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "衝 撃",
+      "x": 260,
+      "y": 405,
+      "width": 1400,
+      "height": 240,
+      "font_size": 196,
+      "family": "serif",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": "#06070A",
+      "letter_spacing": 30
+    },
+    {
+      "id": "c03-tag",
+      "start_sec": 1.2,
+      "end_sec": 1.6,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "PULSE // 150 BPM",
+      "x": 360,
+      "y": 1008,
+      "width": 1200,
+      "height": 48,
+      "font_size": 26,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 18,
+      "rule_style": "flanking",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c04-post",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.016,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.18,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.1,
+      "chromatic_aberration_px": 0.22,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c04-split-right",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 1440,
+      "cy": 540,
+      "width": 1160,
+      "height": 1800,
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": -0.28,
+            "ease": "ease_in_out_cubic"
+          },
+          {
+            "t": 0.8,
+            "v": 0.24,
+            "ease": "linear"
+          }
+        ]
+      },
+      "fill_start": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c04-split-ring",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "ring",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 260,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.72,
+            "v": 860,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 10,
+      "fill_start": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "blend": "Difference"
+    },
+    {
+      "id": "c04-split-star",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 100,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.75,
+            "v": 520,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 1.8,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "fill_start": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "blend": "Difference"
+    },
+    {
+      "id": "c04-line1",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "FORM FOLLOWS",
+      "x": 100,
+      "y": 290,
+      "width": 1720,
+      "height": 200,
+      "font_size": 168,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 24,
+      "blend": "Difference"
+    },
+    {
+      "id": "c04-line2",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "MOTION",
+      "x": 100,
+      "y": 520,
+      "width": 1720,
+      "height": 230,
+      "font_size": 210,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 46,
+      "blend": "Difference",
+      "skew_x": -0.12
+    },
+    {
+      "id": "c04-jp",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "形 と 律 動",
+      "x": 260,
+      "y": 800,
+      "width": 1400,
+      "height": 90,
+      "font_size": 54,
+      "family": "serif",
+      "weight": 700,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 28,
+      "blend": "Difference"
+    },
+    {
+      "id": "c04-ruler",
+      "start_sec": 1.6,
+      "end_sec": 2.4,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "ruler_ticks",
+      "x": 80,
+      "y": 72,
+      "length": 1760,
+      "ticks": 60,
+      "major_every": 5,
+      "tick_size": 14,
+      "vertical": false,
+      "color": [
+        0.8,
+        0.82,
+        0.86,
+        0.65
+      ]
+    },
+    {
+      "id": "c05-post",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#F0F1EE",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.1,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.014,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.14,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.06,
+      "chromatic_aberration_px": 0.15,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c05-grid",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "grid",
+      "x": 60,
+      "y": 50,
+      "width": 1800,
+      "height": 980,
+      "cols": 16,
+      "rows": 9,
+      "color": [
+        0.1,
+        0.12,
+        0.18,
+        0.12
+      ]
+    },
+    {
+      "id": "c05-vert",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "高速切替",
+      "x": 90,
+      "y": 130,
+      "width": 110,
+      "height": 740,
+      "font_size": 92,
+      "family": "serif",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 18
+    },
+    {
+      "id": "c05-card",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 560,
+      "cy": 520,
+      "width": 560,
+      "height": 740,
+      "corner_radius": 4,
+      "fill_start": "#FAFBFC",
+      "stroke_width": 2.5,
+      "stroke_color": "#111520"
+    },
+    {
+      "id": "c05-num",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "02 / 04",
+      "x": 315,
+      "y": 195,
+      "width": 490,
+      "height": 130,
+      "font_size": 108,
+      "family": "condensed",
+      "weight": 300,
+      "align": "left",
+      "mode": "standard",
+      "color": "#111520",
+      "letter_spacing": 10,
+      "rule_style": "underline",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c05-stamp",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VERIFIED 150BPM",
+      "x": 315,
+      "y": 425,
+      "width": 490,
+      "height": 80,
+      "font_size": 36,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "stamp",
+      "color": "#CE0D24",
+      "accent_color": "#CE0D24",
+      "letter_spacing": 5,
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": -0.34,
+            "ease": "back_out"
+          },
+          {
+            "t": 0.25,
+            "v": -0.14,
+            "ease": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c05-barcode",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "barcode",
+      "x": 325,
+      "y": 680,
+      "width": 320,
+      "height": 76,
+      "seed": 150,
+      "color": "#111520"
+    },
+    {
+      "id": "c05-panel",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 1370,
+      "cy": 520,
+      "width": 880,
+      "height": 740,
+      "corner_radius": 6,
+      "fill_start": "#06070A",
+      "stroke_width": 2.5,
+      "stroke_color": "#111520"
+    },
+    {
+      "id": "c05-sine",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "math_curve_2d",
+      "curve": "sine_wave",
+      "cx": 985,
+      "cy": 520,
+      "size_x": 770,
+      "size_y": 150,
+      "param0": 3.0,
+      "phase_rad": {
+        "base": 0.0,
+        "ramp": 9.0,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "samples": 180,
+      "width_px": 5.5,
+      "start_color": "#CE0D24",
+      "end_color": "#F4C24C",
+      "trim_start": 0.0,
+      "trim_end": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.12,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.34,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "show_tangent_dot": true,
+      "dot_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c05-code",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "SIGNAL LOCK // ΔT = 0.40s",
+      "x": 985,
+      "y": 200,
+      "width": 770,
+      "height": 40,
+      "font_size": 22,
+      "family": "mono",
+      "weight": 700,
+      "align": "left",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 4
+    },
+    {
+      "id": "c05-quote",
+      "start_sec": 2.4,
+      "end_sec": 2.8,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "precision in every frame.",
+      "x": 985,
+      "y": 790,
+      "width": 770,
+      "height": 60,
+      "font_size": 36,
+      "family": "Georgia",
+      "weight": 400,
+      "align": "left",
+      "mode": "standard",
+      "color": "#B8C6F4",
+      "italic": true
+    },
+    {
+      "id": "c06-post",
+      "start_sec": 2.8,
+      "end_sec": 3.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.025,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.32,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.14,
+      "chromatic_aberration_px": 0.75,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c06-box",
+      "start_sec": 2.8,
+      "end_sec": 3.0,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "bracket_box",
+      "x": 180,
+      "y": 140,
+      "width": 1560,
+      "height": 800,
+      "arm": 90,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c06-star-l",
+      "start_sec": 2.8,
+      "end_sec": 3.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 280,
+      "cy": 540,
+      "width": 96,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 3.0,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "fill_start": "#CE0D24"
+    },
+    {
+      "id": "c06-star-r",
+      "start_sec": 2.8,
+      "end_sec": 3.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 1640,
+      "cy": 540,
+      "width": 96,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": -3.0,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "fill_start": "#CE0D24"
+    },
+    {
+      "id": "c06-kanji",
+      "start_sec": 2.8,
+      "end_sec": 3.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "反 転",
+      "x": 160,
+      "y": 370,
+      "width": 1600,
+      "height": 320,
+      "font_size": 240,
+      "family": "serif",
+      "weight": 900,
+      "align": "center",
+      "mode": "outlined",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "accent_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "inner_fill": "#06070A",
+      "outline_px": 2.6,
+      "letter_spacing": 64
+    },
+    {
+      "id": "c07-post",
+      "start_sec": 3.0,
+      "end_sec": 3.2,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.14,
+        "halftone_cell_px": 5.0,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.02,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.14,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.06,
+      "chromatic_aberration_px": 0.75,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c07-box",
+      "start_sec": 3.0,
+      "end_sec": 3.2,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "bracket_box",
+      "x": 140,
+      "y": 110,
+      "width": 1640,
+      "height": 860,
+      "arm": 110,
+      "color": "#06070A"
+    },
+    {
+      "id": "c07-star-l",
+      "start_sec": 3.0,
+      "end_sec": 3.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 240,
+      "cy": 540,
+      "width": 120,
+      "rotation_rad": 0.785,
+      "fill_start": "#06070A"
+    },
+    {
+      "id": "c07-star-r",
+      "start_sec": 3.0,
+      "end_sec": 3.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 1680,
+      "cy": 540,
+      "width": 120,
+      "rotation_rad": 0.785,
+      "fill_start": "#06070A"
+    },
+    {
+      "id": "c07-kanji",
+      "start_sec": 3.0,
+      "end_sec": 3.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "反 転",
+      "x": 160,
+      "y": 355,
+      "width": 1600,
+      "height": 340,
+      "font_size": 265,
+      "family": "serif",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": "#06070A",
+      "letter_spacing": 44,
+      "rule_style": "strike",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c08-post",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#070B18",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.015,
+        "halation_strength": 0.26
+      },
+      "bloom_intensity": 0.28,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.16,
+      "chromatic_aberration_px": 0.22,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c08-grid",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "grid",
+      "x": 76,
+      "y": 56,
+      "width": 1768,
+      "height": 968,
+      "cols": 12,
+      "rows": 6,
+      "color": [
+        0.24,
+        0.38,
+        0.68,
+        0.16
+      ]
+    },
+    {
+      "id": "c08-rose",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "math_curve_2d",
+      "curve": "rose_curve",
+      "cx": 960,
+      "cy": 525,
+      "size_x": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 180,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.75,
+            "v": 345,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 4.0,
+      "phase_rad": {
+        "base": 0.1,
+        "ramp": 0.6,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "samples": 200,
+      "width_px": 2.2,
+      "start_color": [
+        0.2,
+        0.5,
+        0.94,
+        0.52
+      ],
+      "end_color": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ],
+      "trim_start": 0.0,
+      "trim_end": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.05,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.85,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "show_tangent_dot": true,
+      "dot_color": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ],
+      "blend": "Additive"
+    },
+    {
+      "id": "c08-ring1",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "ring",
+      "cx": 960,
+      "cy": 525,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 420,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.65,
+            "v": 720,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 0.4,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 2.2,
+      "param1": 40,
+      "param2": 0.5,
+      "fill_start": [
+        0.55,
+        0.75,
+        1.0,
+        0.55
+      ]
+    },
+    {
+      "id": "c08-arc1",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "arc",
+      "cx": 960,
+      "cy": 525,
+      "width": 610,
+      "rotation_rad": {
+        "base": -0.8,
+        "ramp": -0.9,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 5.5,
+      "param1": -1.0,
+      "param2": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.4,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.85,
+            "v": 4.7,
+            "ease": "linear"
+          }
+        ]
+      },
+      "fill_start": "#2B56BC",
+      "fill_end": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ],
+      "gradient_mode": "linear",
+      "blend": "Additive"
+    },
+    {
+      "id": "c08-arc2",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "arc",
+      "cx": 960,
+      "cy": 525,
+      "width": 480,
+      "rotation_rad": {
+        "base": 1.4,
+        "ramp": 1.2,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 3.5,
+      "param1": 0.0,
+      "param2": {
+        "keys": [
+          {
+            "t": 0.05,
+            "v": 0.3,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.8,
+            "v": 3.6,
+            "ease": "linear"
+          }
+        ]
+      },
+      "fill_start": "#CE0D24",
+      "fill_end": "#F4C24C",
+      "gradient_mode": "linear"
+    },
+    {
+      "id": "c08-ticks",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "repeater_2d",
+      "mode": "radial",
+      "count": 36,
+      "center_x": 960,
+      "center_y": 525,
+      "radius": 395,
+      "start_angle_rad": {
+        "base": 0.0,
+        "ramp": -0.25,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "sweep_angle_rad": 6.283185307179586,
+      "align_tangent": true,
+      "template": {
+        "shape": "rounded_rect",
+        "width": 2.2,
+        "height": 18,
+        "fill_start": [
+          0.75,
+          0.88,
+          1.0,
+          0.72
+        ]
+      },
+      "end_color": "#52D4EE"
+    },
+    {
+      "id": "c08-star-n",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 960,
+      "cy": 165,
+      "width": 68,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 1.1,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "fill_start": [
+        1.15,
+        1.22,
+        1.32,
+        1.0
+      ]
+    },
+    {
+      "id": "c08-hero",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "星盤の秩序",
+      "x": 210,
+      "y": 415,
+      "width": 1500,
+      "height": 170,
+      "font_size": 126,
+      "family": "serif",
+      "weight": 700,
+      "align": "center",
+      "mode": "stagger_reveal",
+      "color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "progress": {
+        "keys": [
+          {
+            "t": 0.04,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.68,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 24,
+      "tracking_spread": 32,
+      "slide_px": 28,
+      "shadow": true,
+      "glow_radius": 1.1
+    },
+    {
+      "id": "c08-sub",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "ORBITAL VECTOR ENGINE",
+      "x": 310,
+      "y": 585,
+      "width": 1300,
+      "height": 60,
+      "font_size": 26,
+      "family": "condensed",
+      "weight": 300,
+      "align": "center",
+      "mode": "stagger_reveal",
+      "color": "#52D4EE",
+      "progress": {
+        "keys": [
+          {
+            "t": 0.18,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.78,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 22,
+      "rule_style": "flanking",
+      "accent_color": [
+        0.65,
+        0.84,
+        1.0,
+        0.65
+      ]
+    },
+    {
+      "id": "c08-italic",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "precision at 60 frames.",
+      "x": 360,
+      "y": 912,
+      "width": 1200,
+      "height": 54,
+      "font_size": 30,
+      "family": "Georgia",
+      "weight": 400,
+      "align": "center",
+      "mode": "standard",
+      "color": "#B8C6F4",
+      "italic": true,
+      "letter_spacing": 2
+    },
+    {
+      "id": "c08-cipher",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "LINK 100.0% // SYNC LOCKED",
+      "x": 1260,
+      "y": 86,
+      "width": 540,
+      "height": 36,
+      "font_size": 19,
+      "family": "mono",
+      "weight": 600,
+      "align": "right",
+      "mode": "cipher_reveal",
+      "color": [
+        0.75,
+        0.9,
+        1.0,
+        0.85
+      ],
+      "progress": {
+        "keys": [
+          {
+            "t": 0.05,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.72,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 3
+    },
+    {
+      "id": "c08-crop",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "print_crop_frame",
+      "margin_x": 76,
+      "margin_y": 56,
+      "paper_color": "#F0F1EE",
+      "ink_color": "#111520",
+      "swatches": [
+        "#070B18",
+        "#2B56BC",
+        "#52D4EE",
+        "#CE0D24",
+        "#F4C24C"
+      ]
+    },
+    {
+      "id": "c08-vl",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "星盤軌道解析",
+      "x": 12,
+      "y": 260,
+      "width": 52,
+      "height": 560,
+      "font_size": 22,
+      "family": "serif",
+      "weight": 600,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 12
+    },
+    {
+      "id": "c08-vr",
+      "start_sec": 3.2,
+      "end_sec": 4.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "無限解像度設計",
+      "x": 1856,
+      "y": 230,
+      "width": 52,
+      "height": 620,
+      "font_size": 22,
+      "family": "serif",
+      "weight": 600,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 10
+    },
+    {
+      "id": "c09-post",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.018,
+        "halation_strength": 0.24
+      },
+      "bloom_intensity": 0.26,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.16,
+      "chromatic_aberration_px": 0.25,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c09-border",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 960,
+      "cy": 540,
+      "width": 1800,
+      "height": 964,
+      "fill_start": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stroke_width": 1.8,
+      "stroke_color": [
+        0.92,
+        0.94,
+        0.98,
+        0.36
+      ]
+    },
+    {
+      "id": "c09-ruler-t",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "ruler_ticks",
+      "x": 96,
+      "y": 78,
+      "length": 1728,
+      "ticks": 60,
+      "major_every": 5,
+      "tick_size": 14,
+      "vertical": false,
+      "color": [
+        0.92,
+        0.94,
+        0.98,
+        0.45
+      ]
+    },
+    {
+      "id": "c09-ruler-b",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "ruler_ticks",
+      "x": 96,
+      "y": 986,
+      "length": 1728,
+      "ticks": 60,
+      "major_every": 5,
+      "tick_size": 14,
+      "vertical": false,
+      "color": [
+        0.92,
+        0.94,
+        0.98,
+        0.45
+      ]
+    },
+    {
+      "id": "c09-matte",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "matte_group_2d",
+      "invert": false,
+      "matte_texts": [
+        {
+          "text": "KINETIC",
+          "x": 60,
+          "y": 325,
+          "width": 1800,
+          "height": 380,
+          "font_size": 300,
+          "family": "condensed",
+          "weight": 900,
+          "align": "center",
+          "letter_spacing": {
+            "keys": [
+              {
+                "t": 0.0,
+                "v": 62,
+                "ease": "ease_out_expo"
+              },
+              {
+                "t": 0.72,
+                "v": 24,
+                "ease": "linear"
+              }
+            ]
+          },
+          "skew_x": -0.09
+        }
+      ],
+      "content_shapes": [
+        {
+          "shape": "rounded_rect",
+          "cx": 960,
+          "cy": 510,
+          "width": 1860,
+          "height": 560,
+          "fill_start": "#CE0D24",
+          "fill_end": "#2B56BC",
+          "gradient_mode": "linear",
+          "gradient_angle_rad": {
+            "base": 0.3,
+            "ramp": 1.4,
+            "sin_amp": 0.0,
+            "sin_freq": 0.0,
+            "sin_phase": 0.0,
+            "beat": 0.0,
+            "bass": 0.0,
+            "mid": 0.0
+          }
+        },
+        {
+          "shape": "rounded_rect",
+          "cx": {
+            "keys": [
+              {
+                "t": 0.05,
+                "v": 1620,
+                "ease": "ease_in_out_cubic"
+              },
+              {
+                "t": 0.95,
+                "v": 420,
+                "ease": "linear"
+              }
+            ]
+          },
+          "cy": 540,
+          "width": 1280,
+          "height": 62,
+          "skew_x": -0.38,
+          "fill_start": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "blend": "Difference"
+        }
+      ],
+      "content_repeaters": [
+        {
+          "mode": "linear",
+          "count": 16,
+          "delta_x": 116,
+          "delta_y": 0,
+          "delta_rot": 0,
+          "scale_step": 0,
+          "end_color": "#52D4EE",
+          "template": {
+            "shape": "rounded_rect",
+            "cx": {
+              "base": 80,
+              "ramp": 260,
+              "sin_amp": 0.0,
+              "sin_freq": 0.0,
+              "sin_phase": 0.0,
+              "beat": 0.0,
+              "bass": 0.0,
+              "mid": 0.0
+            },
+            "cy": 510,
+            "width": 42,
+            "height": 600,
+            "skew_x": -0.42,
+            "fill_start": "#F4C24C"
+          }
+        },
+        {
+          "mode": "radial",
+          "count": 12,
+          "center_x": 960,
+          "center_y": 510,
+          "radius": 290,
+          "start_angle_rad": {
+            "base": 0.0,
+            "ramp": 1.8,
+            "sin_amp": 0.0,
+            "sin_freq": 0.0,
+            "sin_phase": 0.0,
+            "beat": 0.0,
+            "bass": 0.0,
+            "mid": 0.0
+          },
+          "sweep_angle_rad": 6.283185307179586,
+          "align_tangent": false,
+          "end_color": "#F4C24C",
+          "template": {
+            "shape": "swiss_sparkle",
+            "width": 78,
+            "fill_start": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c09-hollow",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "運動の美学",
+      "x": 210,
+      "y": 162,
+      "width": 1500,
+      "height": 120,
+      "font_size": 82,
+      "family": "serif",
+      "weight": 700,
+      "align": "center",
+      "mode": "outlined",
+      "color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "accent_color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "inner_fill": "#06070A",
+      "outline_px": 1.9,
+      "letter_spacing": 28
+    },
+    {
+      "id": "c09-slash",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": {
+        "keys": [
+          {
+            "t": 0.08,
+            "v": 1460,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.72,
+            "v": 960,
+            "ease": "linear"
+          }
+        ]
+      },
+      "cy": 680,
+      "width": 880,
+      "height": 18,
+      "skew_x": -0.35,
+      "fill_start": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "blend": "Difference"
+    },
+    {
+      "id": "c09-sub",
+      "start_sec": 4.4,
+      "end_sec": 5.6,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "ALPHA MATTE // TEXT-AS-MASK",
+      "x": 260,
+      "y": 782,
+      "width": 1400,
+      "height": 60,
+      "font_size": 26,
+      "family": "condensed",
+      "weight": 400,
+      "align": "center",
+      "mode": "stagger_reveal",
+      "color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "progress": {
+        "keys": [
+          {
+            "t": 0.1,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.72,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 18,
+      "rule_style": "flanking",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c10-post",
+      "start_sec": 5.6,
+      "end_sec": 6.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.02,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.2,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.1,
+      "chromatic_aberration_px": 0.4,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c10-grid-op",
+      "start_sec": 5.6,
+      "end_sec": 6.0,
+      "enabled": true,
+      "type": "repeater_2d",
+      "mode": "grid",
+      "cols": 9,
+      "rows": 5,
+      "center_x": 960,
+      "center_y": 540,
+      "delta_x": 216,
+      "delta_y": 216,
+      "delta_rot": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.0,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.38,
+            "v": 1.5707963267948966,
+            "ease": "linear"
+          }
+        ]
+      },
+      "template": {
+        "shape": "rounded_rect",
+        "width": {
+          "keys": [
+            {
+              "t": 0.0,
+              "v": 118,
+              "ease": "ease_out_expo"
+            },
+            {
+              "t": 0.35,
+              "v": 168,
+              "ease": "linear"
+            }
+          ]
+        },
+        "height": {
+          "keys": [
+            {
+              "t": 0.0,
+              "v": 118,
+              "ease": "ease_out_expo"
+            },
+            {
+              "t": 0.35,
+              "v": 168,
+              "ease": "linear"
+            }
+          ]
+        },
+        "rotation_rad": {
+          "keys": [
+            {
+              "t": 0.0,
+              "v": 0.0,
+              "ease": "ease_out_expo"
+            },
+            {
+              "t": 0.38,
+              "v": 0.785,
+              "ease": "linear"
+            }
+          ]
+        },
+        "fill_start": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "c10-vec",
+      "start_sec": 5.6,
+      "end_sec": 6.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VECTOR",
+      "x": 110,
+      "y": 345,
+      "width": 1700,
+      "height": 290,
+      "font_size": 260,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 36,
+      "blend": "Difference"
+    },
+    {
+      "id": "c10-sub",
+      "start_sec": 5.6,
+      "end_sec": 6.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "OP-ART REPEATER // DIFFERENCE BLEND",
+      "x": 260,
+      "y": 720,
+      "width": 1400,
+      "height": 60,
+      "font_size": 32,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 10,
+      "blend": "Difference"
+    },
+    {
+      "id": "c11-post",
+      "start_sec": 6.0,
+      "end_sec": 6.4,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.022,
+          0.0
+        ],
+        "film_grain": 0.022,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.3,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.16,
+      "chromatic_aberration_px": 0.55,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c11-chevrons-bg",
+      "start_sec": 6.0,
+      "end_sec": 6.4,
+      "enabled": true,
+      "type": "repeater_2d",
+      "mode": "linear",
+      "count": 9,
+      "delta_x": 235,
+      "delta_y": 0,
+      "delta_rot": 0,
+      "scale_step": 0.0,
+      "end_color": "#CE0D24",
+      "template": {
+        "shape": "chevron",
+        "cx": {
+          "base": -120,
+          "ramp": 1500,
+          "sin_amp": 0.0,
+          "sin_freq": 0.0,
+          "sin_phase": 0.0,
+          "beat": 0.0,
+          "bass": 0.0,
+          "mid": 0.0
+        },
+        "cy": 540,
+        "width": 260,
+        "height": 540,
+        "param0": 0.22,
+        "fill_start": [
+          0.95,
+          0.96,
+          0.98,
+          0.92
+        ]
+      }
+    },
+    {
+      "id": "c11-strip-mid",
+      "start_sec": 6.0,
+      "end_sec": 6.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 960,
+      "cy": 540,
+      "width": 1920,
+      "height": 190,
+      "fill_start": [
+        0.02,
+        0.025,
+        0.04,
+        0.88
+      ],
+      "stroke_width": 2.5,
+      "stroke_color": "#CE0D24"
+    },
+    {
+      "id": "c11-red",
+      "start_sec": 6.0,
+      "end_sec": 6.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "PURE 2D // ZERO LIMITS",
+      "x": 260,
+      "y": 478,
+      "width": 1400,
+      "height": 120,
+      "font_size": 96,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "redaction_wipe",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "accent_color": "#CE0D24",
+      "progress": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.26,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c12-post",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#F0F1EE",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.07,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.014,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.2,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.08,
+      "chromatic_aberration_px": 0.12,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c12-hdr",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "MATHEMATICAL GEOMETRY",
+      "x": 100,
+      "y": 64,
+      "width": 1200,
+      "height": 64,
+      "font_size": 46,
+      "family": "condensed",
+      "weight": 900,
+      "align": "left",
+      "mode": "standard",
+      "color": "#111520",
+      "letter_spacing": 16,
+      "rule_style": "underline",
+      "accent_color": "#CE0D24"
+    },
+    {
+      "id": "c12-jp",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "数 理 幾 何",
+      "x": 1420,
+      "y": 64,
+      "width": 400,
+      "height": 64,
+      "font_size": 46,
+      "family": "serif",
+      "weight": 900,
+      "align": "right",
+      "mode": "standard",
+      "color": "#CE0D24",
+      "letter_spacing": 14
+    },
+    {
+      "id": "c12-p1",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 360,
+      "cy": 540,
+      "width": 520,
+      "height": 690,
+      "corner_radius": 6,
+      "fill_start": "#06070A",
+      "stroke_width": 2.0,
+      "stroke_color": "#111520"
+    },
+    {
+      "id": "c12-p2",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 960,
+      "cy": 540,
+      "width": 520,
+      "height": 690,
+      "corner_radius": 6,
+      "fill_start": "#06070A",
+      "stroke_width": 2.0,
+      "stroke_color": "#CE0D24"
+    },
+    {
+      "id": "c12-p3",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 1560,
+      "cy": 540,
+      "width": 520,
+      "height": 690,
+      "corner_radius": 6,
+      "fill_start": "#06070A",
+      "stroke_width": 2.0,
+      "stroke_color": "#2B56BC"
+    },
+    {
+      "id": "c12-sine",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "math_curve_2d",
+      "curve": "sine_wave",
+      "cx": 140,
+      "cy": 540,
+      "size_x": 440,
+      "size_y": 120,
+      "param0": 2.5,
+      "phase_rad": {
+        "base": 0.0,
+        "ramp": 5.0,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "samples": 160,
+      "width_px": 4.5,
+      "start_color": "#F0703E",
+      "end_color": "#F4C24C",
+      "trim_start": 0.0,
+      "trim_end": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.08,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.65,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "show_tangent_dot": true,
+      "dot_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c12-heart",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "math_curve_2d",
+      "curve": "heart_curve",
+      "cx": 960,
+      "cy": 530,
+      "size_x": 175,
+      "samples": 160,
+      "width_px": 4.8,
+      "start_color": "#CE0D24",
+      "end_color": "#F0703E",
+      "trim_start": 0.0,
+      "trim_end": {
+        "keys": [
+          {
+            "t": 0.05,
+            "v": 0.06,
+            "ease": "ease_in_out_cubic"
+          },
+          {
+            "t": 0.7,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "show_tangent_dot": true,
+      "dot_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "c12-liss",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "math_curve_2d",
+      "curve": "lissajous",
+      "cx": 1560,
+      "cy": 540,
+      "size_x": 185,
+      "size_y": 185,
+      "param0": 3.0,
+      "param1": 4.0,
+      "phase_rad": {
+        "base": 0.4,
+        "ramp": 2.2,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "samples": 200,
+      "width_px": 4.0,
+      "start_color": "#2B56BC",
+      "end_color": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ],
+      "trim_start": 0.0,
+      "trim_end": {
+        "keys": [
+          {
+            "t": 0.08,
+            "v": 0.08,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.72,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "show_tangent_dot": true,
+      "dot_color": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ],
+      "blend": "Additive"
+    },
+    {
+      "id": "c12-l1",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "01 // SINE WAVE",
+      "x": 100,
+      "y": 915,
+      "width": 520,
+      "height": 44,
+      "font_size": 24,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "letter_spacing": 6
+    },
+    {
+      "id": "c12-l2",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "02 // IMPLICIT HEART",
+      "x": 700,
+      "y": 915,
+      "width": 520,
+      "height": 44,
+      "font_size": 24,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": "#CE0D24",
+      "letter_spacing": 6
+    },
+    {
+      "id": "c12-l3",
+      "start_sec": 6.4,
+      "end_sec": 7.2,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "03 // LISSAJOUS",
+      "x": 1300,
+      "y": 915,
+      "width": 520,
+      "height": 44,
+      "font_size": 24,
+      "family": "mono",
+      "weight": 800,
+      "align": "center",
+      "mode": "standard",
+      "color": "#2B56BC",
+      "letter_spacing": 6
+    },
+    {
+      "id": "c13-post",
+      "start_sec": 7.2,
+      "end_sec": 7.4,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#06070A",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.3,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.025,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.35,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.14,
+      "chromatic_aberration_px": 0.85,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c13-star",
+      "start_sec": 7.2,
+      "end_sec": 7.4,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "swiss_sparkle",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 420,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.2,
+            "v": 1080,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.0,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.2,
+            "v": 0.785,
+            "ease": "linear"
+          }
+        ]
+      },
+      "fill_start": "#CE0D24"
+    },
+    {
+      "id": "c13-v",
+      "start_sec": 7.2,
+      "end_sec": 7.4,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VMOTION",
+      "x": 160,
+      "y": 400,
+      "width": 1600,
+      "height": 260,
+      "font_size": 220,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 32,
+      "blend": "Difference"
+    },
+    {
+      "id": "c14-post",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.22,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.02,
+        "halation_strength": 0.2
+      },
+      "bloom_intensity": 0.16,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.06,
+      "chromatic_aberration_px": 0.85,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c14-star",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "star",
+      "cx": 960,
+      "cy": 540,
+      "width": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 1120,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.2,
+            "v": 680,
+            "ease": "linear"
+          }
+        ]
+      },
+      "rotation_rad": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.4,
+            "ease": "ease_out_expo"
+          },
+          {
+            "t": 0.2,
+            "v": 0.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "param0": 8,
+      "param1": 0.36,
+      "fill_start": "#06070A"
+    },
+    {
+      "id": "c14-v2",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "V2",
+      "x": 560,
+      "y": 395,
+      "width": 800,
+      "height": 280,
+      "font_size": 230,
+      "family": "condensed",
+      "weight": 900,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "letter_spacing": 24
+    },
+    {
+      "id": "c14-r1",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 120,
+      "cy": 120,
+      "radius": 18,
+      "color": "#CE0D24"
+    },
+    {
+      "id": "c14-r2",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 1800,
+      "cy": 120,
+      "radius": 18,
+      "color": "#CE0D24"
+    },
+    {
+      "id": "c14-r3",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 120,
+      "cy": 960,
+      "radius": 18,
+      "color": "#CE0D24"
+    },
+    {
+      "id": "c14-r4",
+      "start_sec": 7.4,
+      "end_sec": 7.6,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "registration_mark",
+      "cx": 1800,
+      "cy": 960,
+      "radius": 18,
+      "color": "#CE0D24"
+    },
+    {
+      "id": "c15-post",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": "#070B18",
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 5.5,
+        "halftone_angle_rad": 0.5236,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.014,
+        "halation_strength": 0.26
+      },
+      "bloom_intensity": 0.28,
+      "bloom_threshold": 1.32,
+      "exposure": 1.0,
+      "vignette": 0.16,
+      "chromatic_aberration_px": 0.2,
+      "scanlines": 0.0
+    },
+    {
+      "id": "c15-tunnel",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "repeater_2d",
+      "mode": "linear",
+      "count": 12,
+      "delta_x": 0,
+      "delta_y": 0,
+      "delta_rot": 0.075,
+      "scale_step": 0.48,
+      "template": {
+        "shape": "rounded_rect",
+        "cx": 960,
+        "cy": 445,
+        "width": 260,
+        "height": 160,
+        "rotation_rad": {
+          "base": -0.08,
+          "ramp": 0.18,
+          "sin_amp": 0.0,
+          "sin_freq": 0.0,
+          "sin_phase": 0.0,
+          "beat": 0.0,
+          "bass": 0.0,
+          "mid": 0.0
+        },
+        "fill_start": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "stroke_width": 2.0,
+        "stroke_color": [
+          0.32,
+          0.58,
+          0.98,
+          0.56
+        ],
+        "clip_rect": [
+          76,
+          56,
+          1768,
+          968
+        ]
+      }
+    },
+    {
+      "id": "c15-rib1",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 1530,
+      "cy": 225,
+      "width": 1020,
+      "height": 36,
+      "rotation_rad": -0.34,
+      "fill_start": "#2B56BC",
+      "fill_end": "#52D4EE",
+      "gradient_mode": "linear",
+      "stroke_width": 1.4,
+      "stroke_color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "clip_rect": [
+        76,
+        56,
+        1768,
+        968
+      ]
+    },
+    {
+      "id": "c15-rib2",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "rounded_rect",
+      "cx": 380,
+      "cy": 665,
+      "width": 960,
+      "height": 28,
+      "rotation_rad": -0.34,
+      "fill_start": [
+        0.94,
+        0.95,
+        0.98,
+        0.94
+      ],
+      "stroke_width": 1.4,
+      "stroke_color": "#CE0D24",
+      "clip_rect": [
+        76,
+        56,
+        1768,
+        968
+      ]
+    },
+    {
+      "id": "c15-svg-star",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "path_2d",
+      "svg_d": "M 0 -115 L 26 -38 L 96 -72 L 42 -12 L 115 0 L 42 12 L 96 72 L 26 38 L 0 115 L -26 38 L -96 72 L -42 12 L -115 0 L -42 -12 L -96 -72 L -26 -38 Z",
+      "offset_x": 960,
+      "offset_y": 445,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 0.28,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "scale_x": 2.25,
+      "scale_y": 2.25,
+      "fill_start": [
+        0.16,
+        0.34,
+        0.68,
+        0.78
+      ],
+      "fill_end": [
+        0.68,
+        0.92,
+        1.0,
+        0.65
+      ],
+      "gradient_angle_rad": 0.785,
+      "stroke_width": 0.0
+    },
+    {
+      "id": "c15-star-rim",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "star",
+      "cx": 960,
+      "cy": 445,
+      "width": 520,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": 0.28,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 8,
+      "param1": 0.38,
+      "fill_start": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stroke_width": 2.6,
+      "stroke_color": [
+        0.35,
+        1.38,
+        1.75,
+        1.0
+      ]
+    },
+    {
+      "id": "c15-eclipse",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "circle",
+      "cx": 960,
+      "cy": 445,
+      "width": 344,
+      "fill_start": [
+        0.02,
+        0.032,
+        0.072,
+        0.94
+      ],
+      "stroke_width": 2.4,
+      "stroke_color": [
+        0.88,
+        0.95,
+        1.0,
+        0.94
+      ]
+    },
+    {
+      "id": "c15-eclipse-ring",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "shape_2d",
+      "shape": "ring",
+      "cx": 960,
+      "cy": 445,
+      "width": 404,
+      "rotation_rad": {
+        "base": 0.0,
+        "ramp": -0.32,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "param0": 1.8,
+      "param1": 28,
+      "param2": 0.45,
+      "fill_start": [
+        0.65,
+        0.84,
+        1.0,
+        0.65
+      ]
+    },
+    {
+      "id": "c15-quote",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "Pure 2D.\nInfinite Precision.",
+      "x": 760,
+      "y": 402,
+      "width": 400,
+      "height": 110,
+      "font_size": 29,
+      "family": "Georgia",
+      "weight": 400,
+      "align": "center",
+      "mode": "standard",
+      "color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "italic": true,
+      "letter_spacing": 1.5,
+      "shadow": true
+    },
+    {
+      "id": "c15-title",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VMOTION // GEOMETRY",
+      "x": 108,
+      "y": 836,
+      "width": 1340,
+      "height": 110,
+      "font_size": 66,
+      "family": "condensed",
+      "weight": 300,
+      "align": "left",
+      "mode": "stagger_reveal",
+      "color": [
+        0.97,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "progress": {
+        "keys": [
+          {
+            "t": 0.35,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 1.25,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "letter_spacing": 18,
+      "tracking_spread": 24,
+      "slide_px": 22,
+      "rule_style": "overline",
+      "accent_color": [
+        0.72,
+        0.84,
+        1.0,
+        0.55
+      ],
+      "shadow": true
+    },
+    {
+      "id": "c15-sig",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "Edition 2026",
+      "x": 1420,
+      "y": 832,
+      "width": 390,
+      "height": 110,
+      "font_size": 48,
+      "family": "script",
+      "weight": 400,
+      "align": "right",
+      "mode": "stagger_reveal",
+      "color": "#B8C6F4",
+      "progress": {
+        "keys": [
+          {
+            "t": 0.55,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 1.35,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "italic": true,
+      "glow_radius": 1.5,
+      "slide_px": 14
+    },
+    {
+      "id": "c15-crop",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "vector_2d",
+      "shape": "print_crop_frame",
+      "margin_x": 76,
+      "margin_y": 56,
+      "paper_color": "#F0F1EE",
+      "ink_color": "#111520",
+      "swatches": [
+        "#06070A",
+        "#CE0D24",
+        "#2B56BC",
+        "#52D4EE",
+        "#F4C24C"
+      ]
+    },
+    {
+      "id": "c15-vl",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "幾何映像宣言",
+      "x": 12,
+      "y": 230,
+      "width": 52,
+      "height": 560,
+      "font_size": 22,
+      "family": "serif",
+      "weight": 600,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 12
+    },
+    {
+      "id": "c15-vr",
+      "start_sec": 7.6,
+      "end_sec": 10.0,
+      "enabled": true,
+      "type": "text_2d",
+      "text": "VMOTION V2",
+      "x": 1856,
+      "y": 135,
+      "width": 52,
+      "height": 560,
+      "font_size": 19,
+      "family": "mono",
+      "weight": 700,
+      "align": "center",
+      "mode": "standard",
+      "color": "#111520",
+      "vertical": true,
+      "letter_spacing": 7
+    },
+    {
+      "id": "c15-star-wipe",
+      "start_sec": 7.6,
+      "end_sec": 8.04,
+      "enabled": true,
+      "type": "matte_group_2d",
+      "invert": true,
+      "matte_shapes": [
+        {
+          "shape": "swiss_sparkle",
+          "cx": 960,
+          "cy": 445,
+          "width": {
+            "keys": [
+              {
+                "t": 0.0,
+                "v": 60,
+                "ease": "ease_in_expo"
+              },
+              {
+                "t": 0.42,
+                "v": 4400,
+                "ease": "linear"
+              }
+            ]
+          },
+          "rotation_rad": {
+            "keys": [
+              {
+                "t": 0.0,
+                "v": 0.0,
+                "ease": "linear"
+              },
+              {
+                "t": 0.42,
+                "v": 1.4,
+                "ease": "linear"
+              }
+            ]
+          },
+          "fill_start": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "content_shapes": [
+        {
+          "shape": "rounded_rect",
+          "cx": 960,
+          "cy": 540,
+          "width": 1920,
+          "height": 1080,
+          "fill_start": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    }
+  ]
+}

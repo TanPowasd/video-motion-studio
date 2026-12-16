@@ -1,0 +1,1066 @@
+{
+  "version": 2,
+  "title": "TARGETED // ANTIBODY (Declarative PV)",
+  "width": 1920,
+  "height": 1080,
+  "fps_num": 60,
+  "fps_den": 1,
+  "duration_sec": 4.0,
+  "seed": 2876309506,
+  "audio": {
+    "bpm": 132.0,
+    "beat_offset_sec": 0.0,
+    "synth_cyber_pv": true,
+    "clips": [],
+    "voiceover_duck_db": -7.0,
+    "target_lufs": -14.0,
+    "lyrics_lrc": null,
+    "lyrics_file": null
+  },
+  "assets": {
+    "videos": {},
+    "images": {},
+    "models": {},
+    "luts": {},
+    "hdris": {},
+    "fonts": []
+  },
+  "meshes": [
+    {
+      "id": 1,
+      "kind": "displaced_crater_terrain",
+      "size_x": 7.2,
+      "size_z": 7.2,
+      "grid_n": 64,
+      "height_scale": 1.35,
+      "crater_radius": 1.45,
+      "crater_depth": 0.95,
+      "seed": 2026
+    },
+    {
+      "id": 2,
+      "kind": "beveled_monolith",
+      "half": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "bevel": 0.06
+    },
+    {
+      "id": 3,
+      "kind": "beveled_monolith",
+      "half": [
+        0.11,
+        0.95,
+        0.11
+      ],
+      "bevel": 0.025
+    },
+    {
+      "id": 4,
+      "kind": "containment_canister",
+      "radius": 0.46,
+      "height": 2.35,
+      "segs": 36
+    },
+    {
+      "id": 5,
+      "kind": "containment_canister",
+      "radius": 0.48,
+      "height": 0.46,
+      "segs": 36
+    }
+  ],
+  "tracks": [
+    {
+      "id": "s1-post",
+      "start_sec": 0.0,
+      "end_sec": 1.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        0.84,
+        0.84,
+        0.82,
+        1.0
+      ],
+      "pv_stylize": {
+        "quadtree_strength": 0.65,
+        "quadtree_max_block_px": 44.0,
+        "quadtree_edge_threshold": 0.07,
+        "quadtree_grid_opacity": 0.35,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 7.0,
+        "halftone_angle_rad": 0.52,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.018,
+        "halation_strength": 0.22
+      },
+      "bloom_intensity": 0.2,
+      "bloom_threshold": 1.45,
+      "exposure": null,
+      "vignette": 0.12,
+      "chromatic_aberration_px": null,
+      "scanlines": 0.0,
+      "color_3way": null,
+      "lut_id": null,
+      "lut_strength": 1.0
+    },
+    {
+      "id": "s1-cam",
+      "start_sec": 0.0,
+      "end_sec": 1.0,
+      "enabled": true,
+      "type": "camera",
+      "eye": [
+        0.0,
+        0.25,
+        {
+          "keys": [
+            {
+              "t": 0.0,
+              "v": 5.4,
+              "ease": "ease_out_expo"
+            },
+            {
+              "t": 1.0,
+              "v": 4.3,
+              "ease": "linear"
+            }
+          ]
+        }
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov_y_deg": 42.0,
+      "roll_rad": 0.0,
+      "dof_aperture": 0.0,
+      "spring_shake": 0.25
+    },
+    {
+      "id": "s1-3d",
+      "start_sec": 0.0,
+      "end_sec": 1.0,
+      "enabled": true,
+      "type": "raster3_d",
+      "materials": [
+        {
+          "shading": "ClayMatte",
+          "base_color": [
+            0.12,
+            0.125,
+            0.14,
+            1.0
+          ],
+          "emissive_strength": 0.0,
+          "roughness": 0.45,
+          "metallic": 0.02,
+          "rim_strength": 0.35,
+          "wireframe_overlay": 0.5,
+          "wireframe_color": [
+            0.96,
+            0.96,
+            0.95,
+            1.0
+          ]
+        },
+        {
+          "shading": "UnlitEmissive",
+          "base_color": [
+            0.76,
+            0.008,
+            0.018,
+            1.0
+          ],
+          "emissive_strength": 1.35,
+          "roughness": 0.2,
+          "metallic": 0.0,
+          "rim_strength": 0.4,
+          "wireframe_overlay": 0.0,
+          "wireframe_color": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ]
+        }
+      ],
+      "instances": [
+        {
+          "mesh_id": 2,
+          "material_index": 0,
+          "position": [
+            -0.8,
+            0.2,
+            -0.3
+          ],
+          "rotation": [
+            0.2,
+            {
+              "base": 0.4,
+              "ramp": 0.8,
+              "sin_amp": 0.0,
+              "sin_freq": 0.0,
+              "sin_phase": 0.0,
+              "beat": 0.0,
+              "bass": 0.0,
+              "mid": 0.0
+            },
+            0.0
+          ],
+          "scale": [
+            0.55,
+            1.4,
+            0.55
+          ],
+          "matte_breakout": false,
+          "wireframe_box": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ],
+          "anchor_tag": "NODE-01"
+        },
+        {
+          "mesh_id": 3,
+          "material_index": 1,
+          "position": [
+            0.15,
+            0.0,
+            0.15
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            -0.22
+          ],
+          "scale": [
+            0.9,
+            1.5,
+            0.9
+          ],
+          "matte_breakout": false,
+          "wireframe_box": null,
+          "anchor_tag": null
+        }
+      ],
+      "lights": [],
+      "ambient_sky": [
+        0.65,
+        0.66,
+        0.68
+      ],
+      "ambient_ground": [
+        0.24,
+        0.25,
+        0.27
+      ],
+      "fog_density": 0.0,
+      "fog_color": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fog_start": 5.0
+    },
+    {
+      "id": "s1-grid",
+      "start_sec": 0.0,
+      "end_sec": 1.0,
+      "enabled": true,
+      "type": "vector2_d",
+      "shape": "grid",
+      "x": 72.0,
+      "y": 64.0,
+      "width": 1776.0,
+      "height": 952.0,
+      "cols": 6,
+      "rows": 4,
+      "color": [
+        0.42,
+        0.44,
+        0.46,
+        0.4
+      ]
+    },
+    {
+      "id": "s1-title",
+      "start_sec": 0.0,
+      "end_sec": 1.0,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "TARGETED // ANTIBODY",
+      "x": 260.0,
+      "y": 430.0,
+      "width": 1400.0,
+      "height": 100.0,
+      "font_size": 76.0,
+      "family": "sans",
+      "weight": 800,
+      "align": "center",
+      "mode": "redaction_wipe",
+      "color": [
+        0.02,
+        0.02,
+        0.025,
+        1.0
+      ],
+      "accent_color": [
+        0.76,
+        0.008,
+        0.018,
+        1.0
+      ],
+      "inner_fill": null,
+      "progress": {
+        "keys": [
+          {
+            "t": 0.0,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.65,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "blend": "Alpha"
+    },
+    {
+      "id": "s2-post",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        0.004,
+        0.004,
+        0.006,
+        1.0
+      ],
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 7.0,
+        "halftone_angle_rad": 0.52,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.018,
+        "halation_strength": 0.25
+      },
+      "bloom_intensity": 0.24,
+      "bloom_threshold": 1.45,
+      "exposure": null,
+      "vignette": 0.16,
+      "chromatic_aberration_px": null,
+      "scanlines": 0.0,
+      "color_3way": null,
+      "lut_id": null,
+      "lut_strength": 1.0
+    },
+    {
+      "id": "s2-cam",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "camera",
+      "eye": [
+        {
+          "base": -1.8,
+          "ramp": 1.6,
+          "sin_amp": 0.0,
+          "sin_freq": 0.0,
+          "sin_phase": 0.0,
+          "beat": 0.0,
+          "bass": 0.0,
+          "mid": 0.0
+        },
+        5.2,
+        {
+          "keys": [
+            {
+              "t": 0.0,
+              "v": 7.5,
+              "ease": "ease_out_expo"
+            },
+            {
+              "t": 1.6,
+              "v": 6.4,
+              "ease": "linear"
+            }
+          ]
+        }
+      ],
+      "target": [
+        0.0,
+        -0.25,
+        0.0
+      ],
+      "fov_y_deg": 41.0,
+      "roll_rad": -0.11,
+      "dof_aperture": 0.0,
+      "spring_shake": 0.75
+    },
+    {
+      "id": "s2-crater",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "raster3_d",
+      "materials": [
+        {
+          "shading": "ClayMatte",
+          "base_color": [
+            0.44,
+            0.45,
+            0.48,
+            1.0
+          ],
+          "emissive_strength": 0.0,
+          "roughness": 0.66,
+          "metallic": 0.02,
+          "rim_strength": 0.35,
+          "wireframe_overlay": 0.0,
+          "wireframe_color": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ]
+        },
+        {
+          "shading": "UnlitEmissive",
+          "base_color": [
+            0.76,
+            0.008,
+            0.018,
+            1.0
+          ],
+          "emissive_strength": 1.4,
+          "roughness": 0.2,
+          "metallic": 0.0,
+          "rim_strength": 0.4,
+          "wireframe_overlay": 0.0,
+          "wireframe_color": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ]
+        }
+      ],
+      "instances": [
+        {
+          "mesh_id": 1,
+          "material_index": 0,
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "matte_breakout": false,
+          "wireframe_box": null,
+          "anchor_tag": null
+        },
+        {
+          "mesh_id": 3,
+          "material_index": 1,
+          "position": [
+            0.0,
+            0.42,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            1.35,
+            1.1
+          ],
+          "matte_breakout": false,
+          "wireframe_box": null,
+          "anchor_tag": "BFR_012"
+        },
+        {
+          "mesh_id": 2,
+          "material_index": 1,
+          "position": [
+            -1.25,
+            0.72,
+            0.8
+          ],
+          "rotation": [
+            0.45,
+            {
+              "base": 0.2,
+              "ramp": 1.2,
+              "sin_amp": 0.0,
+              "sin_freq": 0.0,
+              "sin_phase": 0.0,
+              "beat": 0.0,
+              "bass": 0.0,
+              "mid": 0.0
+            },
+            0.0
+          ],
+          "scale": [
+            0.36,
+            0.36,
+            0.36
+          ],
+          "matte_breakout": false,
+          "wireframe_box": [
+            0.96,
+            0.96,
+            0.95,
+            1.0
+          ],
+          "anchor_tag": null
+        }
+      ],
+      "lights": [
+        {
+          "vector": [
+            0.88,
+            0.34,
+            0.28
+          ],
+          "color": [
+            0.96,
+            0.96,
+            0.95,
+            1.0
+          ],
+          "intensity": 1.38,
+          "is_point": false
+        },
+        {
+          "vector": [
+            0.0,
+            0.65,
+            0.0
+          ],
+          "color": [
+            0.76,
+            0.008,
+            0.018,
+            1.0
+          ],
+          "intensity": 4.4,
+          "is_point": true
+        }
+      ],
+      "ambient_sky": [
+        0.09,
+        0.1,
+        0.12
+      ],
+      "ambient_ground": [
+        0.012,
+        0.014,
+        0.018
+      ],
+      "fog_density": 0.1,
+      "fog_color": [
+        0.004,
+        0.004,
+        0.006
+      ],
+      "fog_start": 6.2
+    },
+    {
+      "id": "s2-diamond-glass",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "glass_panel",
+      "cx": 0.5,
+      "cy": 0.5,
+      "track_world_pos": [
+        0.0,
+        0.35,
+        0.0
+      ],
+      "width": 320.0,
+      "height": 320.0,
+      "corner_radius": 2.0,
+      "rotation_rad": {
+        "base": 0.62,
+        "ramp": 0.16,
+        "sin_amp": 0.0,
+        "sin_freq": 0.0,
+        "sin_phase": 0.0,
+        "beat": 0.0,
+        "bass": 0.0,
+        "mid": 0.0
+      },
+      "blur_radius_px": 4.5,
+      "refraction_px": 14.0,
+      "tint": [
+        0.85,
+        0.9,
+        0.96,
+        0.1
+      ],
+      "border_color": [
+        0.96,
+        0.96,
+        0.95,
+        0.8
+      ],
+      "border_width": 1.8
+    },
+    {
+      "id": "s2-warn",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "WARN. // UNDER ATK.",
+      "x": 120.0,
+      "y": 475.0,
+      "width": 470.0,
+      "height": 60.0,
+      "font_size": 46.0,
+      "family": "sans",
+      "weight": 800,
+      "align": "left",
+      "mode": "redaction_wipe",
+      "color": [
+        1.25,
+        0.015,
+        0.032,
+        1.0
+      ],
+      "accent_color": [
+        0.76,
+        0.008,
+        0.018,
+        1.0
+      ],
+      "inner_fill": null,
+      "progress": {
+        "keys": [
+          {
+            "t": 0.05,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.7,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "blend": "Alpha"
+    },
+    {
+      "id": "s2-area",
+      "start_sec": 1.0,
+      "end_sec": 2.6,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "AREA BFR_012 LOST",
+      "x": 1020.0,
+      "y": 485.0,
+      "width": 640.0,
+      "height": 66.0,
+      "font_size": 52.0,
+      "family": "mono",
+      "weight": 800,
+      "align": "left",
+      "mode": "redaction_wipe",
+      "color": [
+        0.96,
+        0.96,
+        0.95,
+        1.0
+      ],
+      "accent_color": [
+        0.96,
+        0.96,
+        0.95,
+        1.0
+      ],
+      "inner_fill": null,
+      "progress": {
+        "keys": [
+          {
+            "t": 0.12,
+            "v": 0.0,
+            "ease": "linear"
+          },
+          {
+            "t": 0.9,
+            "v": 1.0,
+            "ease": "linear"
+          }
+        ]
+      },
+      "blend": "Alpha"
+    },
+    {
+      "id": "s3-post",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "post_fx",
+      "clear_color": [
+        0.004,
+        0.004,
+        0.006,
+        1.0
+      ],
+      "pv_stylize": {
+        "quadtree_strength": 0.0,
+        "quadtree_max_block_px": 48.0,
+        "quadtree_edge_threshold": 0.08,
+        "quadtree_grid_opacity": 0.25,
+        "halftone_strength": 0.0,
+        "halftone_cell_px": 7.0,
+        "halftone_angle_rad": 0.52,
+        "radial_blur_strength": 0.0,
+        "radial_blur_center": [
+          0.5,
+          0.5
+        ],
+        "directional_blur_vec": [
+          0.0,
+          0.0
+        ],
+        "film_grain": 0.015,
+        "halation_strength": 0.18
+      },
+      "bloom_intensity": 0.2,
+      "bloom_threshold": 1.45,
+      "exposure": null,
+      "vignette": 0.12,
+      "chromatic_aberration_px": null,
+      "scanlines": 0.0,
+      "color_3way": null,
+      "lut_id": null,
+      "lut_strength": 1.0
+    },
+    {
+      "id": "s3-cam",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "camera",
+      "eye": [
+        0.0,
+        0.0,
+        5.2
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fov_y_deg": 40.0,
+      "roll_rad": 0.0,
+      "dof_aperture": 0.0,
+      "spring_shake": 0.0
+    },
+    {
+      "id": "s3-white-strip",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "vector2_d",
+      "shape": "rounded_rect",
+      "x": 0.0,
+      "y": 248.0,
+      "width": 1920.0,
+      "height": 584.0,
+      "radius": 0.0,
+      "fill": [
+        0.84,
+        0.84,
+        0.82,
+        1.0
+      ],
+      "stroke": [
+        0.76,
+        0.008,
+        0.018,
+        1.0
+      ],
+      "stroke_width": 2.0,
+      "blend": "Alpha"
+    },
+    {
+      "id": "s3-bcm-title",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "B.C.M",
+      "x": 110.0,
+      "y": 320.0,
+      "width": 680.0,
+      "height": 190.0,
+      "font_size": 168.0,
+      "family": "sans",
+      "weight": 900,
+      "align": "left",
+      "mode": "standard",
+      "color": [
+        0.76,
+        0.008,
+        0.018,
+        1.0
+      ],
+      "accent_color": null,
+      "inner_fill": null,
+      "progress": null,
+      "blend": "Alpha"
+    },
+    {
+      "id": "s3-bcm-sub",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "text2_d",
+      "text": "BIO-CONTAINMENT",
+      "x": 118.0,
+      "y": 506.0,
+      "width": 640.0,
+      "height": 64.0,
+      "font_size": 46.0,
+      "family": "mono",
+      "weight": 800,
+      "align": "left",
+      "mode": "outlined",
+      "color": [
+        0.02,
+        0.02,
+        0.025,
+        1.0
+      ],
+      "accent_color": [
+        0.02,
+        0.02,
+        0.025,
+        1.0
+      ],
+      "inner_fill": [
+        0.84,
+        0.84,
+        0.82,
+        1.0
+      ],
+      "progress": null,
+      "blend": "Alpha"
+    },
+    {
+      "id": "s3-canisters",
+      "start_sec": 2.6,
+      "end_sec": 4.0,
+      "enabled": true,
+      "type": "raster3_d",
+      "materials": [
+        {
+          "shading": "Pbr",
+          "base_color": [
+            0.52,
+            0.54,
+            0.58,
+            1.0
+          ],
+          "emissive_strength": 0.0,
+          "roughness": 0.24,
+          "metallic": 0.86,
+          "rim_strength": 0.55,
+          "wireframe_overlay": 0.0,
+          "wireframe_color": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ]
+        },
+        {
+          "shading": "Pbr",
+          "base_color": [
+            0.95,
+            0.24,
+            0.02,
+            1.0
+          ],
+          "emissive_strength": 0.0,
+          "roughness": 0.28,
+          "metallic": 0.35,
+          "rim_strength": 0.45,
+          "wireframe_overlay": 0.0,
+          "wireframe_color": [
+            0.02,
+            0.02,
+            0.025,
+            1.0
+          ]
+        }
+      ],
+      "instances": [
+        {
+          "mesh_id": 4,
+          "material_index": 0,
+          "position": [
+            {
+              "keys": [
+                {
+                  "t": 0.0,
+                  "v": 1.5,
+                  "ease": "ease_out_expo"
+                },
+                {
+                  "t": 1.0,
+                  "v": 0.72,
+                  "ease": "linear"
+                }
+              ]
+            },
+            0.06,
+            0.35
+          ],
+          "rotation": [
+            0.0,
+            0.45,
+            -0.22
+          ],
+          "scale": [
+            1.18,
+            1.18,
+            1.18
+          ],
+          "matte_breakout": true,
+          "wireframe_box": null,
+          "anchor_tag": null
+        },
+        {
+          "mesh_id": 5,
+          "material_index": 1,
+          "position": [
+            {
+              "keys": [
+                {
+                  "t": 0.0,
+                  "v": 1.72,
+                  "ease": "ease_out_expo"
+                },
+                {
+                  "t": 1.0,
+                  "v": 0.94,
+                  "ease": "linear"
+                }
+              ]
+            },
+            1.17,
+            0.35
+          ],
+          "rotation": [
+            0.0,
+            0.45,
+            -0.22
+          ],
+          "scale": [
+            1.18,
+            1.18,
+            1.18
+          ],
+          "matte_breakout": true,
+          "wireframe_box": null,
+          "anchor_tag": null
+        }
+      ],
+      "lights": [
+        {
+          "vector": [
+            0.7,
+            0.8,
+            0.7
+          ],
+          "color": [
+            0.96,
+            0.96,
+            0.95,
+            1.0
+          ],
+          "intensity": 2.5,
+          "is_point": false
+        },
+        {
+          "vector": [
+            -0.5,
+            -0.6,
+            1.8
+          ],
+          "color": [
+            0.76,
+            0.008,
+            0.018,
+            1.0
+          ],
+          "intensity": 2.2,
+          "is_point": true
+        }
+      ],
+      "ambient_sky": [
+        0.42,
+        0.44,
+        0.48
+      ],
+      "ambient_ground": [
+        0.16,
+        0.16,
+        0.18
+      ],
+      "fog_density": 0.0,
+      "fog_color": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fog_start": 5.0
+    }
+  ]
+}

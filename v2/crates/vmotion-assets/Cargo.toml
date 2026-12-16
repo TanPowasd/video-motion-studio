@@ -1,0 +1,20 @@
+[package]
+name = "vmotion-assets"
+description = "Layer 1: glTF 2.0/.glb 3D importer, PNG/JPEG/WebP/Radiance-HDR image & HDRI loader, HarfBuzz CJK/Latin typography engine (cosmic-text), and taffy Flex/Grid layout solver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cosmic-text.workspace = true
+glam.workspace = true
+gltf.workspace = true
+image.workspace = true
+parking_lot.workspace = true
+taffy.workspace = true
+thiserror.workspace = true
+vmotion-core.workspace = true
