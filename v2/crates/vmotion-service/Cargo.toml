@@ -10,9 +10,11 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+glam.workspace = true
 notify.workspace = true
 oxc.workspace = true
 parking_lot.workspace = true
+png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -25,6 +27,7 @@ vmotion-gpu.workspace = true
 vmotion-media.workspace = true
 vmotion-model3d.workspace = true
 vmotion-music.workspace = true
+vmotion-native-cpp.workspace = true
 vmotion-nle.workspace = true
 vmotion-project.workspace = true
 vmotion-runtime.workspace = true
