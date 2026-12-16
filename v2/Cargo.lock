@@ -5018,6 +5018,7 @@ name = "vmotion-music"
 version = "0.1.0-pre.1"
 dependencies = [
  "midly",
+ "rayon",
  "rustysynth",
  "serde",
  "serde_json",
