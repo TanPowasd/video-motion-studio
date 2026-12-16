@@ -19,13 +19,13 @@ export const config = {
   width: 1280,
   height: 720,
   fps: 60,
-  durationSec: 4.0,
+  duration: 4.0,
   bpm: 132,
   background: "#0B0D12",
 };
 
 export default function Scene(clock, audio) {
-  const pulse = audio?.beatPulse ?? 0;
+  const pulse = audio?.beat?.pulse ?? 0;
   const ringScale = 1 + pulse * 0.14;
   return (
     <Video background="#0B0D12">

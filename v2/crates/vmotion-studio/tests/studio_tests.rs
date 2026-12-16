@@ -554,3 +554,39 @@ fn hot_reload_error_emits_diagnostic_and_preserves_last_good_frame() {
         .expect("last-good frame should remain renderable");
     assert!(w > 0 && h > 0 && rgba.len() == (w * h * 4) as usize);
 }
+
+#[test]
+fn starter_tsx_frame_renders_visible_white_title_glyphs_and_4s_duration() {
+    let tmp = TempDirGuard::new("starter_glyphs");
+    let entry = create_starter_project("tsx-pv", tmp.path()).expect("create starter");
+    let mut bridge = StudioBridge::open(Some(&entry), None, true).expect("open bridge");
+
+    let state = bridge.build_studio_state().expect("studio state");
+    assert!(
+        (state.project.duration_sec - 4.0).abs() < 1e-3,
+        "expected 4.0s starter duration (config.duration), got {}",
+        state.project.duration_sec
+    );
+    assert_eq!(state.transport.total_frames, 240);
+
+    // Capture frame 0 after StudioBridge::open() ran refresh_frame_eval_cache():
+    // white title glyphs (`#EEF2F8`) inside `hero-title` box (x=340..940, y=308..380) must render!
+    let (w, h, rgba) = bridge
+        .capture_current_frame_rgba8(None)
+        .expect("capture starter frame 0");
+    assert_eq!((w, h), (1280, 720));
+
+    let mut white_title_px = 0usize;
+    for y in 308..380usize {
+        for x in 340..940usize {
+            let off = (y * (w as usize) + x) * 4;
+            if rgba[off] > 180 && rgba[off + 1] > 180 && rgba[off + 2] > 180 {
+                white_title_px += 1;
+            }
+        }
+    }
+    assert!(
+        white_title_px > 400,
+        "expected visible white 'VMOTION STUDIO v2' title glyphs inside x=340..940, y=308..380, got only {white_title_px} pixels"
+    );
+}

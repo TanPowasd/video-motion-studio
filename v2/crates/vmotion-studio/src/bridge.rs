@@ -425,14 +425,14 @@ impl StudioBridge {
     /// Re-evaluate the current frame metadata (`last_eval_nodes`) and sync GPU selection bbox.
     pub fn refresh_frame_eval_cache(&mut self) {
         let frame_idx = self.current_frame_index();
-        let Some(sess) = self.service.session_mut() else {
+        let Some(sess) = self.service.session() else {
             return;
         };
         let Ok(base) = sess.active().base_clock() else {
             return;
         };
         let clock = base.at_frame(frame_idx);
-        if let Ok((_, nodes)) = sess.eval_frame(clock) {
+        if let Ok(nodes) = sess.active().inspect_nodes(clock) {
             self.last_eval_nodes = nodes;
             self.sync_selected_node_bbox();
         }
