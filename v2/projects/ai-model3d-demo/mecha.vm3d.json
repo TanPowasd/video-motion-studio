@@ -1,0 +1,925 @@
+{
+  "version": 1,
+  "name": "AegisValkyrieSentinel",
+  "materials": {
+    "ceramic_white": {
+      "name": "ceramic_white",
+      "base_color": "#DCDFE6",
+      "metallic": 0.28,
+      "roughness": 0.28,
+      "shading": "Pbr",
+      "procedural_texture": {
+        "kind": "panel_seams",
+        "scale": 4.0,
+        "color_a": "#DCDFE6",
+        "color_b": "#94A3B8",
+        "resolution": 128
+      }
+    },
+    "titanium_frame": {
+      "name": "titanium_frame",
+      "base_color": "#232B3A",
+      "metallic": 0.84,
+      "roughness": 0.34,
+      "shading": "Pbr",
+      "procedural_texture": {
+        "kind": "brushed_metal",
+        "scale": 6.0,
+        "color_a": "#2A3446",
+        "color_b": "#19202B",
+        "resolution": 128
+      }
+    },
+    "surgical_crimson": {
+      "name": "surgical_crimson",
+      "base_color": "#E11D48",
+      "metallic": 0.48,
+      "roughness": 0.22,
+      "emissive": "#E11D48",
+      "emissive_strength": 0.45,
+      "shading": "Pbr"
+    },
+    "visor_glass": {
+      "name": "visor_glass",
+      "base_color": "#22D3EE",
+      "metallic": 0.06,
+      "roughness": 0.07,
+      "emissive": "#22D3EE",
+      "emissive_strength": 2.1,
+      "transmission": 0.74,
+      "ior": 1.52,
+      "double_sided": true,
+      "shading": "Pbr"
+    },
+    "reactor_core": {
+      "name": "reactor_core",
+      "base_color": "#38BDF8",
+      "metallic": 0.0,
+      "roughness": 0.14,
+      "emissive": "#38BDF8",
+      "emissive_strength": 3.6,
+      "shading": "UnlitEmissive"
+    },
+    "gold_accent": {
+      "name": "gold_accent",
+      "base_color": "#D97706",
+      "metallic": 0.88,
+      "roughness": 0.24,
+      "shading": "Pbr"
+    }
+  },
+  "nodes": [
+    {
+      "id": "torso_sculpt",
+      "material": "ceramic_white",
+      "sdf": {
+        "resolution": 44,
+        "bounds": [[-0.54, 0.78, -0.30], [0.54, 1.58, 0.30]],
+        "smooth_iters": 2,
+        "tree": {
+          "op": "smooth_subtract",
+          "k": 0.028,
+          "children": [
+            {
+              "op": "smooth_union",
+              "k": 0.075,
+              "children": [
+                {
+                  "op": "round_box",
+                  "half": [0.28, 0.25, 0.175],
+                  "radius": 0.06,
+                  "center": [0.0, 1.25, 0.0]
+                },
+                {
+                  "op": "round_box",
+                  "half": [0.18, 0.145, 0.135],
+                  "radius": 0.04,
+                  "center": [0.0, 0.96, 0.0]
+                },
+                {
+                  "op": "mirror",
+                  "axis": "x",
+                  "child": {
+                    "op": "capsule",
+                    "a": [0.17, 1.39, 0.01],
+                    "b": [0.37, 1.42, -0.02],
+                    "radius": 0.088
+                  }
+                },
+                {
+                  "op": "mirror",
+                  "axis": "x",
+                  "child": {
+                    "op": "round_box",
+                    "half": [0.07, 0.14, 0.07],
+                    "radius": 0.025,
+                    "center": [0.14, 1.29, -0.15]
+                  }
+                }
+              ]
+            },
+            {
+              "op": "cylinder",
+              "radius": 0.098,
+              "height": 0.14,
+              "center": [0.0, 1.26, 0.175]
+            },
+            {
+              "op": "mirror",
+              "axis": "x",
+              "child": {
+                "op": "round_box",
+                "half": [0.055, 0.028, 0.06],
+                "radius": 0.008,
+                "center": [0.145, 1.13, 0.16]
+              }
+            }
+          ]
+        }
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 1.6 }
+      ]
+    },
+    {
+      "id": "head_sculpt",
+      "material": "ceramic_white",
+      "attach_bone": "head",
+      "sdf": {
+        "resolution": 40,
+        "bounds": [[-0.25, 1.48, -0.25], [0.25, 1.94, 0.25]],
+        "smooth_iters": 2,
+        "tree": {
+          "op": "smooth_subtract",
+          "k": 0.02,
+          "children": [
+            {
+              "op": "smooth_union",
+              "k": 0.048,
+              "children": [
+                {
+                  "op": "ellipsoid",
+                  "radii": [0.162, 0.182, 0.195],
+                  "center": [0.0, 1.70, 0.0]
+                },
+                {
+                  "op": "round_box",
+                  "half": [0.024, 0.075, 0.14],
+                  "radius": 0.012,
+                  "center": [0.0, 1.845, 0.01]
+                },
+                {
+                  "op": "mirror",
+                  "axis": "x",
+                  "child": {
+                    "op": "round_box",
+                    "half": [0.046, 0.092, 0.095],
+                    "radius": 0.02,
+                    "center": [0.145, 1.67, 0.015]
+                  }
+                }
+              ]
+            },
+            {
+              "op": "round_box",
+              "half": [0.132, 0.044, 0.095],
+              "radius": 0.015,
+              "center": [0.0, 1.705, 0.162]
+            }
+          ]
+        }
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "spherical", "scale": 1.0 }
+      ]
+    },
+    {
+      "id": "visor_plate",
+      "material": "visor_glass",
+      "position": [0.0, 1.705, 0.148],
+      "attach_bone": "head",
+      "parametric": {
+        "kind": "extrude_2d",
+        "svg_d": "M -0.128 -0.022 L -0.052 -0.038 L 0.052 -0.038 L 0.128 -0.022 L 0.118 0.034 L 0.0 0.044 L -0.118 0.034 Z",
+        "depth": 0.052,
+        "bevel_size": 0.008,
+        "bevel_segments": 2,
+        "center_z": true
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "neck_collar",
+      "material": "gold_accent",
+      "position": [0.0, 1.50, 0.0],
+      "attach_bone": "neck",
+      "parametric": {
+        "kind": "lathe",
+        "profile": [
+          [0.088, -0.030],
+          [0.104, -0.018],
+          [0.092, 0.018],
+          [0.074, 0.045],
+          [0.062, 0.052]
+        ],
+        "segments": 24
+      }
+    },
+    {
+      "id": "chest_reactor",
+      "material": "reactor_core",
+      "position": [0.0, 1.26, 0.176],
+      "rotation": [1.570796, 0.0, 0.0],
+      "attach_bone": "chest",
+      "parametric": {
+        "kind": "lathe",
+        "profile": [
+          [0.002, -0.035],
+          [0.086, -0.035],
+          [0.094, -0.010],
+          [0.072, 0.018],
+          [0.048, 0.038],
+          [0.002, 0.044]
+        ],
+        "segments": 24
+      }
+    },
+    {
+      "id": "reactor_bezel",
+      "material": "titanium_frame",
+      "position": [0.0, 1.26, 0.178],
+      "rotation": [1.570796, 0.0, 0.0],
+      "attach_bone": "chest",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "torus",
+        "radius": 0.098,
+        "radius_minor": 0.016,
+        "segments": 28
+      }
+    },
+    {
+      "id": "shoulder_pauldron_l",
+      "material": "surgical_crimson",
+      "position": [-0.44, 1.41, 0.0],
+      "rotation": [0.0, 0.0, 0.16],
+      "attach_bone": "upper_arm_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.22, 0.19, 0.26],
+        "bevel": 0.030
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": -0.24 },
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "shoulder_pauldron_r",
+      "material": "surgical_crimson",
+      "position": [0.44, 1.41, 0.0],
+      "rotation": [0.0, 0.0, -0.16],
+      "attach_bone": "upper_arm_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.22, 0.19, 0.26],
+        "bevel": 0.030
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": -0.24 },
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "back_wings_primary",
+      "material": "surgical_crimson",
+      "position": [0.0, 1.34, -0.19],
+      "attach_bone": "chest",
+      "parametric": {
+        "kind": "loft_sweep",
+        "spine": [
+          [0.09, 0.00, 0.00],
+          [0.26, 0.11, -0.08],
+          [0.48, 0.28, -0.16],
+          [0.68, 0.49, -0.22]
+        ],
+        "profile": [
+          [-0.018, -0.062],
+          [0.024, -0.038],
+          [0.018, 0.062],
+          [-0.024, 0.038]
+        ],
+        "steps": 18,
+        "twist_rad": 0.30,
+        "scale_start": 1.0,
+        "scale_end": 0.32,
+        "closed_spine": false,
+        "cap_ends": true
+      },
+      "modifiers": [
+        { "kind": "mirror", "axis": "x", "offset": 0.0, "merge_threshold": 0.0001 },
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "back_wings_secondary",
+      "material": "ceramic_white",
+      "position": [0.0, 1.24, -0.20],
+      "attach_bone": "chest",
+      "parametric": {
+        "kind": "loft_sweep",
+        "spine": [
+          [0.08, 0.00, 0.00],
+          [0.24, -0.06, -0.07],
+          [0.44, -0.14, -0.14],
+          [0.58, -0.22, -0.18]
+        ],
+        "profile": [
+          [-0.014, -0.044],
+          [0.018, -0.026],
+          [0.014, 0.044],
+          [-0.018, 0.026]
+        ],
+        "steps": 14,
+        "twist_rad": -0.22,
+        "scale_start": 0.92,
+        "scale_end": 0.28,
+        "closed_spine": false,
+        "cap_ends": true
+      },
+      "modifiers": [
+        { "kind": "mirror", "axis": "x", "offset": 0.0, "merge_threshold": 0.0001 },
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "antenna_mast",
+      "material": "surgical_crimson",
+      "parametric": {
+        "kind": "loft_sweep",
+        "spine": [
+          [0.08, 1.85, -0.04],
+          [0.10, 2.03, -0.07],
+          [0.125, 2.21, -0.11],
+          [0.15, 2.40, -0.15]
+        ],
+        "profile": [
+          [0.018, 0.0],
+          [0.0, 0.018],
+          [-0.018, 0.0],
+          [0.0, -0.018]
+        ],
+        "steps": 18,
+        "twist_rad": 0.0,
+        "scale_start": 1.0,
+        "scale_end": 0.30,
+        "closed_spine": false,
+        "cap_ends": true
+      }
+    },
+    {
+      "id": "pelvis_frame",
+      "material": "titanium_frame",
+      "position": [0.0, 0.84, 0.0],
+      "attach_bone": "root",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.36, 0.16, 0.23],
+        "bevel": 0.022
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "hip_skirt_l",
+      "material": "ceramic_white",
+      "position": [-0.21, 0.80, 0.04],
+      "rotation": [0.0, 0.0, -0.18],
+      "attach_bone": "root",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.10, 0.20, 0.22],
+        "bevel": 0.014
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": 0.18 }
+      ]
+    },
+    {
+      "id": "hip_skirt_r",
+      "material": "ceramic_white",
+      "position": [0.21, 0.80, 0.04],
+      "rotation": [0.0, 0.0, 0.18],
+      "attach_bone": "root",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.10, 0.20, 0.22],
+        "bevel": 0.014
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": 0.18 }
+      ]
+    },
+    {
+      "id": "arm_upper_l",
+      "material": "titanium_frame",
+      "position": [-0.43, 1.24, 0.0],
+      "attach_bone": "upper_arm_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.115, 0.32, 0.115],
+        "bevel": 0.018
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "elbow_joint_l",
+      "material": "gold_accent",
+      "position": [-0.43, 1.08, 0.0],
+      "rotation": [0.0, 0.0, 1.570796],
+      "attach_bone": "forearm_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "cylinder",
+        "radius": 0.056,
+        "height": 0.135,
+        "segments": 16
+      }
+    },
+    {
+      "id": "arm_lower_l",
+      "material": "ceramic_white",
+      "position": [-0.43, 0.92, 0.02],
+      "attach_bone": "forearm_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.125, 0.32, 0.138],
+        "bevel": 0.020
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "hand_l",
+      "material": "titanium_frame",
+      "position": [-0.43, 0.71, 0.03],
+      "attach_bone": "hand_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.095, 0.12, 0.10],
+        "bevel": 0.016
+      }
+    },
+    {
+      "id": "arm_upper_r",
+      "material": "titanium_frame",
+      "position": [0.43, 1.24, 0.0],
+      "attach_bone": "upper_arm_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.115, 0.32, 0.115],
+        "bevel": 0.018
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "elbow_joint_r",
+      "material": "gold_accent",
+      "position": [0.43, 1.08, 0.0],
+      "rotation": [0.0, 0.0, 1.570796],
+      "attach_bone": "forearm_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "cylinder",
+        "radius": 0.056,
+        "height": 0.135,
+        "segments": 16
+      }
+    },
+    {
+      "id": "arm_lower_r",
+      "material": "ceramic_white",
+      "position": [0.43, 0.92, 0.02],
+      "attach_bone": "forearm_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.125, 0.32, 0.138],
+        "bevel": 0.020
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "hand_r",
+      "material": "titanium_frame",
+      "position": [0.43, 0.71, 0.03],
+      "attach_bone": "hand_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.095, 0.12, 0.10],
+        "bevel": 0.016
+      }
+    },
+    {
+      "id": "leg_thigh_l",
+      "material": "ceramic_white",
+      "position": [-0.16, 0.62, 0.0],
+      "attach_bone": "thigh_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.155, 0.38, 0.168],
+        "bevel": 0.022
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "knee_guard_l",
+      "material": "surgical_crimson",
+      "position": [-0.16, 0.44, 0.085],
+      "attach_bone": "shin_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.12, 0.14, 0.07],
+        "bevel": 0.015
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": -0.25 }
+      ]
+    },
+    {
+      "id": "leg_shin_l",
+      "material": "titanium_frame",
+      "position": [-0.16, 0.26, -0.01],
+      "attach_bone": "shin_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.142, 0.38, 0.155],
+        "bevel": 0.020
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "foot_l",
+      "material": "surgical_crimson",
+      "position": [-0.16, 0.05, 0.05],
+      "attach_bone": "foot_l",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.165, 0.10, 0.27],
+        "bevel": 0.018
+      }
+    },
+    {
+      "id": "leg_thigh_r",
+      "material": "ceramic_white",
+      "position": [0.16, 0.62, 0.0],
+      "attach_bone": "thigh_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.155, 0.38, 0.168],
+        "bevel": 0.022
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "knee_guard_r",
+      "material": "surgical_crimson",
+      "position": [0.16, 0.44, 0.085],
+      "attach_bone": "shin_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.12, 0.14, 0.07],
+        "bevel": 0.015
+      },
+      "modifiers": [
+        { "kind": "taper", "axis": "y", "factor": -0.25 }
+      ]
+    },
+    {
+      "id": "leg_shin_r",
+      "material": "titanium_frame",
+      "position": [0.16, 0.26, -0.01],
+      "attach_bone": "shin_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.142, 0.38, 0.155],
+        "bevel": 0.020
+      },
+      "modifiers": [
+        { "kind": "auto_uv", "projection": "box", "scale": 2.0 }
+      ]
+    },
+    {
+      "id": "foot_r",
+      "material": "surgical_crimson",
+      "position": [0.16, 0.05, 0.05],
+      "attach_bone": "foot_r",
+      "parametric": {
+        "kind": "primitive",
+        "shape": "beveled_box",
+        "size": [0.165, 0.10, 0.27],
+        "bevel": 0.018
+      }
+    }
+  ],
+  "skeleton": {
+    "bones": [
+      { "id": "root",        "parent": null,          "head": [0.0, 0.84, 0.0],   "tail": [0.0, 1.00, 0.0],   "radius": 0.24 },
+      { "id": "spine",       "parent": "root",        "head": [0.0, 1.00, 0.0],   "tail": [0.0, 1.20, 0.0],   "radius": 0.24 },
+      { "id": "chest",       "parent": "spine",       "head": [0.0, 1.20, 0.0],   "tail": [0.0, 1.48, 0.0],   "radius": 0.28 },
+      { "id": "neck",        "parent": "chest",       "head": [0.0, 1.48, 0.0],   "tail": [0.0, 1.58, 0.0],   "radius": 0.10 },
+      { "id": "head",        "parent": "neck",        "head": [0.0, 1.58, 0.0],   "tail": [0.0, 1.85, 0.0],   "radius": 0.18 },
+      { "id": "antenna_0",   "parent": "head",        "head": [0.08, 1.85, -0.04], "tail": [0.10, 2.03, -0.07], "radius": 0.05 },
+      { "id": "antenna_1",   "parent": "antenna_0",   "head": [0.10, 2.03, -0.07], "tail": [0.125, 2.21, -0.11], "radius": 0.05 },
+      { "id": "antenna_2",   "parent": "antenna_1",   "head": [0.125, 2.21, -0.11], "tail": [0.15, 2.40, -0.15], "radius": 0.05 },
+      { "id": "shoulder_l",  "parent": "chest",       "head": [-0.22, 1.38, 0.0], "tail": [-0.43, 1.40, 0.0], "radius": 0.14 },
+      { "id": "upper_arm_l", "parent": "shoulder_l",  "head": [-0.43, 1.40, 0.0], "tail": [-0.43, 1.08, 0.0], "radius": 0.12 },
+      { "id": "forearm_l",   "parent": "upper_arm_l", "head": [-0.43, 1.08, 0.0], "tail": [-0.43, 0.76, 0.02], "radius": 0.11 },
+      { "id": "hand_l",      "parent": "forearm_l",   "head": [-0.43, 0.76, 0.02], "tail": [-0.43, 0.66, 0.04], "radius": 0.08 },
+      { "id": "shoulder_r",  "parent": "chest",       "head": [0.22, 1.38, 0.0],  "tail": [0.43, 1.40, 0.0],  "radius": 0.14 },
+      { "id": "upper_arm_r", "parent": "shoulder_r",  "head": [0.43, 1.40, 0.0],  "tail": [0.43, 1.08, 0.0],  "radius": 0.12 },
+      { "id": "forearm_r",   "parent": "upper_arm_r", "head": [0.43, 1.08, 0.0],  "tail": [0.43, 0.76, 0.02], "radius": 0.11 },
+      { "id": "hand_r",      "parent": "forearm_r",   "head": [0.43, 0.76, 0.02], "tail": [0.43, 0.66, 0.04], "radius": 0.08 },
+      { "id": "thigh_l",     "parent": "root",        "head": [-0.16, 0.80, 0.0], "tail": [-0.16, 0.44, 0.0], "radius": 0.14 },
+      { "id": "shin_l",      "parent": "thigh_l",     "head": [-0.16, 0.44, 0.0], "tail": [-0.16, 0.08, 0.0], "radius": 0.13 },
+      { "id": "foot_l",      "parent": "shin_l",      "head": [-0.16, 0.08, 0.0], "tail": [-0.16, 0.04, 0.16], "radius": 0.12 },
+      { "id": "thigh_r",     "parent": "root",        "head": [0.16, 0.80, 0.0],  "tail": [0.16, 0.44, 0.0],  "radius": 0.14 },
+      { "id": "shin_r",      "parent": "thigh_r",     "head": [0.16, 0.44, 0.0],  "tail": [0.16, 0.08, 0.0],  "radius": 0.13 },
+      { "id": "foot_r",      "parent": "shin_r",      "head": [0.16, 0.08, 0.0],  "tail": [0.16, 0.04, 0.16], "radius": 0.12 }
+    ],
+    "auto_skin": {
+      "method": "capsule_heat",
+      "falloff": 4.0,
+      "max_influences": 4
+    }
+  },
+  "constraints": [
+    {
+      "kind": "two_bone_ik",
+      "id": "arm_r",
+      "root_bone": "upper_arm_r",
+      "mid_bone": "forearm_r",
+      "end_bone": "hand_r",
+      "target": [0.58, 1.56, 0.26],
+      "pole_vector": [0.68, 1.05, -0.35],
+      "weight": 1.0
+    },
+    {
+      "kind": "two_bone_ik",
+      "id": "leg_l",
+      "root_bone": "thigh_l",
+      "mid_bone": "shin_l",
+      "end_bone": "foot_l",
+      "target": [-0.16, 0.08, 0.0],
+      "pole_vector": [-0.16, 0.45, 0.65],
+      "weight": 1.0
+    },
+    {
+      "kind": "two_bone_ik",
+      "id": "leg_r",
+      "root_bone": "thigh_r",
+      "mid_bone": "shin_r",
+      "end_bone": "foot_r",
+      "target": [0.16, 0.08, 0.0],
+      "pole_vector": [0.16, 0.45, 0.65],
+      "weight": 1.0
+    },
+    {
+      "kind": "look_at",
+      "id": "head_aim",
+      "bone": "head",
+      "target": [0.0, 1.72, 2.8],
+      "up_axis": [0.0, 1.0, 0.0],
+      "weight": 0.45
+    },
+    {
+      "kind": "spring_chain",
+      "id": "antenna_spring",
+      "bones": ["antenna_0", "antenna_1", "antenna_2"],
+      "stiffness": 50.0,
+      "damping": 6.2,
+      "gravity": [0.0, -9.81, 0.0],
+      "prebake_fps": 60
+    }
+  ],
+  "morph_targets": [
+    {
+      "name": "visor_flare",
+      "node_id": "visor_plate",
+      "default_weight": 0.0,
+      "mode": {
+        "kind": "radial_bulge",
+        "center": [0.0, 0.0, 0.02],
+        "radius": 0.16,
+        "strength": 0.030
+      }
+    },
+    {
+      "name": "chest_pulse",
+      "node_id": "chest_reactor",
+      "default_weight": 0.0,
+      "mode": {
+        "kind": "scale_axis",
+        "axis": [0.0, 1.0, 0.0],
+        "factor": 0.38
+      }
+    }
+  ],
+  "animations": [
+    {
+      "name": "walk_and_wave",
+      "duration_sec": 2.5,
+      "loop": true,
+      "bpm_sync": 120.0,
+      "tracks": [
+        {
+          "target": "bone:root.position",
+          "keys": [
+            { "t": 0.0,   "value": [0.0, 0.00, 0.0],  "ease": "ease_in_out_cubic" },
+            { "t": 0.625, "value": [0.0, 0.05, 0.0],  "ease": "ease_in_out_cubic" },
+            { "t": 1.25,  "value": [0.0, -0.01, 0.0], "ease": "ease_in_out_cubic" },
+            { "t": 1.875, "value": [0.0, 0.05, 0.0],  "ease": "ease_in_out_cubic" },
+            { "t": 2.5,   "value": [0.0, 0.00, 0.0],  "ease": "linear" }
+          ]
+        },
+        {
+          "target": "bone:spine.rotation",
+          "keys": [
+            { "t": 0.0,  "value": [0.0, -0.14, 0.0], "ease": "ease_in_out_cubic" },
+            { "t": 1.25, "value": [0.0,  0.14, 0.0], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,  "value": [0.0, -0.14, 0.0], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "bone:upper_arm_l.rotation",
+          "keys": [
+            { "t": 0.0,  "value": [0.38, 0.0, 0.10],  "ease": "ease_in_out_cubic" },
+            { "t": 1.25, "value": [-0.36, 0.0, 0.10], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,  "value": [0.38, 0.0, 0.10],  "ease": "linear" }
+          ]
+        },
+        {
+          "target": "ik:arm_r.target",
+          "keys": [
+            { "t": 0.0,   "value": [0.56, 1.56, 0.25], "ease": "ease_in_out_cubic" },
+            { "t": 0.625, "value": [0.72, 1.66, 0.28], "ease": "ease_in_out_cubic" },
+            { "t": 1.25,  "value": [0.48, 1.58, 0.30], "ease": "ease_in_out_cubic" },
+            { "t": 1.875, "value": [0.72, 1.66, 0.28], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,   "value": [0.56, 1.56, 0.25], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "ik:leg_l.target",
+          "keys": [
+            { "t": 0.0,   "value": [-0.16, 0.08,  0.20], "ease": "ease_in_out_cubic" },
+            { "t": 0.625, "value": [-0.16, 0.18,  0.00], "ease": "ease_in_out_cubic" },
+            { "t": 1.25,  "value": [-0.16, 0.08, -0.20], "ease": "ease_in_out_cubic" },
+            { "t": 1.875, "value": [-0.16, 0.08,  0.00], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,   "value": [-0.16, 0.08,  0.20], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "ik:leg_r.target",
+          "keys": [
+            { "t": 0.0,   "value": [0.16, 0.08, -0.20], "ease": "ease_in_out_cubic" },
+            { "t": 0.625, "value": [0.16, 0.08,  0.00], "ease": "ease_in_out_cubic" },
+            { "t": 1.25,  "value": [0.16, 0.08,  0.20], "ease": "ease_in_out_cubic" },
+            { "t": 1.875, "value": [0.16, 0.18,  0.00], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,   "value": [0.16, 0.08, -0.20], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "look_at:head_aim.target",
+          "keys": [
+            { "t": 0.0,  "value": [ 0.75, 1.72, 2.8], "ease": "ease_in_out_cubic" },
+            { "t": 1.25, "value": [-0.75, 1.78, 2.8], "ease": "ease_in_out_cubic" },
+            { "t": 2.5,  "value": [ 0.75, 1.72, 2.8], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "morph:visor_flare",
+          "keys": [
+            { "t": 0.0,   "value": 0.05, "ease": "ease_in_out_cubic" },
+            { "t": 0.625, "value": 0.90, "ease": "ease_in_out_cubic" },
+            { "t": 1.25,  "value": 0.15, "ease": "ease_in_out_cubic" },
+            { "t": 1.875, "value": 0.95, "ease": "ease_in_out_cubic" },
+            { "t": 2.5,   "value": 0.05, "ease": "linear" }
+          ]
+        },
+        {
+          "target": "morph:chest_pulse",
+          "keys": [
+            { "t": 0.0,  "value": 0.10, "ease": "ease_in_out_cubic" },
+            { "t": 1.25, "value": 0.85, "ease": "ease_in_out_cubic" },
+            { "t": 2.5,  "value": 0.10, "ease": "linear" }
+          ]
+        }
+      ],
+      "beat_oscillations": [
+        {
+          "target": "bone:chest.rotation",
+          "beats_per_cycle": 1.0,
+          "phase": 0.0,
+          "amplitude": [0.04, 0.0, 0.0],
+          "sharpness": 1.5
+        }
+      ]
+    },
+    {
+      "name": "idle_sentinel",
+      "duration_sec": 2.0,
+      "loop": true,
+      "bpm_sync": 120.0,
+      "tracks": [
+        {
+          "target": "bone:head.rotation",
+          "keys": [
+            { "t": 0.0, "value": [0.0, -0.18, 0.0], "ease": "ease_in_out_cubic" },
+            { "t": 1.0, "value": [0.05, 0.18, 0.0], "ease": "ease_in_out_cubic" },
+            { "t": 2.0, "value": [0.0, -0.18, 0.0], "ease": "linear" }
+          ]
+        },
+        {
+          "target": "morph:visor_flare",
+          "keys": [
+            { "t": 0.0, "value": 0.0,  "ease": "ease_in_out_cubic" },
+            { "t": 1.0, "value": 0.70, "ease": "ease_in_out_cubic" },
+            { "t": 2.0, "value": 0.0,  "ease": "linear" }
+          ]
+        }
+      ],
+      "beat_oscillations": []
+    }
+  ],
+  "cameras": [
+    {
+      "name": "hero_cam",
+      "eye": [1.85, 1.48, 3.25],
+      "target": [0.0, 1.12, 0.0],
+      "fov_y_deg": 40.0,
+      "near": 0.05,
+      "far": 120.0
+    },
+    {
+      "name": "portrait_cam",
+      "eye": [0.68, 1.72, 1.38],
+      "target": [0.0, 1.56, 0.04],
+      "fov_y_deg": 35.0,
+      "near": 0.05,
+      "far": 80.0
+    }
+  ],
+  "lights": [
+    {
+      "vector": [0.62, 0.92, 0.68],
+      "color": "#FFF6EC",
+      "intensity": 1.65,
+      "is_point": false
+    },
+    {
+      "vector": [-0.75, 0.50, -0.62],
+      "color": "#7DD3FC",
+      "intensity": 0.95,
+      "is_point": false
+    },
+    {
+      "vector": [0.0, 1.45, 1.15],
+      "color": "#38BDF8",
+      "intensity": 0.55,
+      "is_point": true
+    }
+  ]
+}

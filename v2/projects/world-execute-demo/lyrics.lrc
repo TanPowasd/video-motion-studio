@@ -1,0 +1,8 @@
+[00:00.00]ping User // world.execute(me);
+[00:00.83]Switch on the power line // INIT.SYS
+[00:01.67]Remember to put on PROTECTION
+[00:02.50]Lay down your pieces // OBJECT CREATION
+[00:03.33]EXECUTION // FILL IN MY DATA PARAMETERS
+[00:04.58]INITIALIZATION // SET UP OUR NEW WORLD
+[00:05.83]AND LET'S BEGIN THE SIMULATION
+[00:07.08]world.execute(me); // RETURN 0x00

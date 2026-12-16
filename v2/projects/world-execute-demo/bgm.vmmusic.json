@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "title": "world.execute(me); // 144 BPM Cyber PV Score",
+  "bpm": 144.0,
+  "time_signature": [4, 4],
+  "scale_lock": { "root": "A", "mode": "minor" },
+  "seed": 20260417,
+  "sample_rate": 48000,
+  "channels": [
+    {
+      "id": "kick",
+      "name": "909 Cyber Kick",
+      "instrument": {
+        "kind": "drum_synth",
+        "voice": "kick",
+        "tune_hz": 49.0,
+        "decay_sec": 0.28,
+        "punch": 0.94,
+        "tone": 0.46,
+        "drive": 0.26
+      },
+      "bus": "drums",
+      "gain_db": 1.2
+    },
+    {
+      "id": "snare",
+      "name": "Cyber Snap Snare",
+      "instrument": {
+        "kind": "drum_synth",
+        "voice": "snare",
+        "tune_hz": 210.0,
+        "decay_sec": 0.19,
+        "punch": 0.84,
+        "tone": 0.72,
+        "drive": 0.20
+      },
+      "bus": "drums",
+      "gain_db": -1.4
+    },
+    {
+      "id": "hat",
+      "name": "16th Cyber Hat",
+      "instrument": {
+        "kind": "drum_synth",
+        "voice": "closed_hat",
+        "decay_sec": 0.045,
+        "punch": 0.65,
+        "tone": 0.82,
+        "drive": 0.10
+      },
+      "bus": "drums",
+      "gain_db": -5.8,
+      "pan": 0.15
+    },
+    {
+      "id": "bass",
+      "name": "4-Op FM Pulse Bass",
+      "instrument": {
+        "kind": "fm4",
+        "algorithm": 2,
+        "glide_sec": 0.025,
+        "operators": [
+          { "ratio": 1.0, "level": 1.0, "detune_cents": 0.0, "feedback": 0.10, "adsr": { "attack_sec": 0.003, "decay_sec": 0.16, "sustain": 0.58, "release_sec": 0.05 } },
+          { "ratio": 2.0, "level": 2.0, "detune_cents": 4.0, "feedback": 0.16, "adsr": { "attack_sec": 0.002, "decay_sec": 0.10, "sustain": 0.24, "release_sec": 0.04 } },
+          { "ratio": 1.0, "level": 0.8, "detune_cents": -4.0, "feedback": 0.0, "adsr": { "attack_sec": 0.004, "decay_sec": 0.14, "sustain": 0.36, "release_sec": 0.05 } },
+          { "ratio": 0.5, "level": 0.6, "detune_cents": 0.0, "feedback": 0.10, "adsr": { "attack_sec": 0.003, "decay_sec": 0.18, "sustain": 0.42, "release_sec": 0.06 } }
+        ]
+      },
+      "bus": "bass_bus",
+      "gain_db": -1.2
+    },
+    {
+      "id": "lead",
+      "name": "Cyber Pluck Arpeggio",
+      "instrument": {
+        "kind": "wavetable",
+        "osc1_wave": "wavetable",
+        "osc2_wave": "square",
+        "osc2_semitones": 12.0,
+        "osc2_mix": 0.26,
+        "sub_osc_mix": 0.10,
+        "wavetable_pos": 0.48,
+        "unison_voices": 4,
+        "unison_detune_cents": 14.0,
+        "stereo_spread": 0.72,
+        "filter_type": "ladder4p",
+        "cutoff_hz": 1650.0,
+        "resonance": 0.34,
+        "filter_env_amount_hz": 2800.0,
+        "amp_adsr": { "attack_sec": 0.004, "decay_sec": 0.14, "sustain": 0.42, "release_sec": 0.12 },
+        "filter_adsr": { "attack_sec": 0.003, "decay_sec": 0.16, "sustain": 0.25, "release_sec": 0.14 },
+        "lfo_rate_hz": 6.0,
+        "lfo_target": "pitch",
+        "lfo_depth": 0.06,
+        "glide_sec": 0.02
+      },
+      "bus": "lead_bus",
+      "gain_db": -3.2
+    },
+    {
+      "id": "pad",
+      "name": "Hologram Sidechain Pad",
+      "instrument": {
+        "kind": "subtractive",
+        "osc1_wave": "supersaw",
+        "osc2_wave": "triangle",
+        "osc2_semitones": 0.0,
+        "osc2_mix": 0.35,
+        "sub_osc_mix": 0.12,
+        "unison_voices": 3,
+        "unison_detune_cents": 15.0,
+        "stereo_spread": 0.85,
+        "filter_type": "svf_lp",
+        "cutoff_hz": 2400.0,
+        "resonance": 0.20,
+        "filter_env_amount_hz": 550.0,
+        "amp_adsr": { "attack_sec": 0.06, "decay_sec": 0.30, "sustain": 0.80, "release_sec": 0.30 },
+        "lfo_rate_hz": 0.75,
+        "lfo_target": "cutoff",
+        "lfo_depth": 340.0
+      },
+      "bus": "pad_bus",
+      "gain_db": -4.8
+    }
+  ],
+  "patterns": {
+    "cyan_init": {
+      "length_beats": 8.0,
+      "steps_per_beat": 4,
+      "drum_steps": {
+        "kick": { "euclidean": { "pulses": 4, "steps": 16, "rotation": 0, "velocity": 0.96 } },
+        "snare": [0, 0, 0, 0, 0.88, 0, 0, 0, 0, 0, 0, 0, 0.92, 0, 0.25, 0],
+        "hat": [0.42, 0.22, 0.85, 0.28, 0.45, 0.24, 0.86, 0.32, 0.44, 0.24, 0.88, 0.30, 0.48, 0.28, 0.92, 0.38]
+      },
+      "notes": [
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 0.0, "duration_beats": 0.75, "velocity": 0.92 },
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 1.0, "duration_beats": 0.75, "velocity": 0.84 },
+        { "channel_id": "bass", "pitch": "C2", "start_beat": 2.0, "duration_beats": 0.75, "velocity": 0.90 },
+        { "channel_id": "bass", "pitch": "E2", "start_beat": 3.0, "duration_beats": 0.75, "velocity": 0.88, "slide": true },
+        { "channel_id": "bass", "pitch": "F1", "start_beat": 4.0, "duration_beats": 0.75, "velocity": 0.94 },
+        { "channel_id": "bass", "pitch": "F1", "start_beat": 5.0, "duration_beats": 0.75, "velocity": 0.86 },
+        { "channel_id": "bass", "pitch": "G1", "start_beat": 6.0, "duration_beats": 0.75, "velocity": 0.90 },
+        { "channel_id": "bass", "pitch": "E1", "start_beat": 7.0, "duration_beats": 0.75, "velocity": 0.90, "slide": true }
+      ],
+      "chords": [
+        { "channel_id": "lead", "symbol": "Am9", "octave": 4, "start_beat": 0.0, "duration_beats": 4.0, "velocity": 0.82, "arp_mode": "up", "arp_step_beats": 0.25, "arp_octaves": 2 },
+        { "channel_id": "lead", "symbol": "Fmaj7", "octave": 4, "start_beat": 4.0, "duration_beats": 4.0, "velocity": 0.84, "arp_mode": "ping_pong", "arp_step_beats": 0.25, "arp_octaves": 2 },
+        { "channel_id": "pad", "symbol": "Am9", "octave": 3, "start_beat": 0.0, "duration_beats": 4.0, "velocity": 0.74, "arp_mode": "chord" },
+        { "channel_id": "pad", "symbol": "Fmaj7", "octave": 3, "start_beat": 4.0, "duration_beats": 4.0, "velocity": 0.76, "arp_mode": "chord" }
+      ],
+      "humanize": { "timing_ms": 2.0, "velocity_jitter": 0.03, "seed": 144 }
+    },
+    "crimson_exec": {
+      "length_beats": 12.0,
+      "steps_per_beat": 4,
+      "drum_steps": {
+        "kick": [1.0, 0, 0, 0, 0.96, 0, 0.45, 0, 1.0, 0, 0, 0, 0.98, 0, 0.55, 0],
+        "snare": [0, 0, 0, 0, 0.95, 0, 0, 0.30, 0, 0, 0, 0, 0.98, 0, 0.40, 0.65],
+        "hat": [0.55, 0.32, 0.92, 0.40, 0.55, 0.34, 0.94, 0.45, 0.56, 0.35, 0.95, 0.42, 0.60, 0.38, 0.98, 0.55]
+      },
+      "notes": [
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 0.0, "duration_beats": 0.5, "velocity": 0.98 },
+        { "channel_id": "bass", "pitch": "A2", "start_beat": 0.5, "duration_beats": 0.5, "velocity": 0.90, "slide": true },
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 1.0, "duration_beats": 0.75, "velocity": 0.94 },
+        { "channel_id": "bass", "pitch": "G1", "start_beat": 2.0, "duration_beats": 0.75, "velocity": 0.94 },
+        { "channel_id": "bass", "pitch": "F1", "start_beat": 3.0, "duration_beats": 0.75, "velocity": 0.95 },
+        { "channel_id": "bass", "pitch": "D2", "start_beat": 4.0, "duration_beats": 0.75, "velocity": 0.96 },
+        { "channel_id": "bass", "pitch": "C2", "start_beat": 5.0, "duration_beats": 0.75, "velocity": 0.92 },
+        { "channel_id": "bass", "pitch": "E2", "start_beat": 6.0, "duration_beats": 0.75, "velocity": 0.96 },
+        { "channel_id": "bass", "pitch": "E1", "start_beat": 7.0, "duration_beats": 0.75, "velocity": 0.98, "slide": true },
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 8.0, "duration_beats": 1.0, "velocity": 0.98 },
+        { "channel_id": "bass", "pitch": "G1", "start_beat": 9.0, "duration_beats": 1.0, "velocity": 0.92 },
+        { "channel_id": "bass", "pitch": "F1", "start_beat": 10.0, "duration_beats": 1.0, "velocity": 0.94 },
+        { "channel_id": "bass", "pitch": "A1", "start_beat": 11.0, "duration_beats": 1.0, "velocity": 0.96 },
+        { "channel_id": "lead", "pitch": "A5", "start_beat": 0.0, "duration_beats": 0.5, "velocity": 0.96 },
+        { "channel_id": "lead", "pitch": "E5", "start_beat": 0.75, "duration_beats": 0.5, "velocity": 0.90 },
+        { "channel_id": "lead", "pitch": "G5", "start_beat": 1.5, "duration_beats": 0.75, "velocity": 0.94 },
+        { "channel_id": "lead", "pitch": "A5", "start_beat": 2.5, "duration_beats": 0.5, "velocity": 0.96 },
+        { "channel_id": "lead", "pitch": "C6", "start_beat": 3.25, "duration_beats": 0.75, "velocity": 0.98, "slide": true },
+        { "channel_id": "lead", "pitch": "B5", "start_beat": 4.25, "duration_beats": 0.5, "velocity": 0.92 },
+        { "channel_id": "lead", "pitch": "A5", "start_beat": 5.0, "duration_beats": 0.75, "velocity": 0.94 },
+        { "channel_id": "lead", "pitch": "G5", "start_beat": 6.0, "duration_beats": 0.75, "velocity": 0.92 },
+        { "channel_id": "lead", "pitch": "E5", "start_beat": 7.0, "duration_beats": 1.0, "velocity": 0.95 },
+        { "channel_id": "lead", "pitch": "A5", "start_beat": 8.0, "duration_beats": 1.5, "velocity": 0.98 },
+        { "channel_id": "lead", "pitch": "E6", "start_beat": 10.0, "duration_beats": 1.5, "velocity": 0.98 }
+      ],
+      "chords": [
+        { "channel_id": "pad", "symbol": "Am9", "octave": 3, "start_beat": 0.0, "duration_beats": 4.0, "velocity": 0.82, "arp_mode": "chord" },
+        { "channel_id": "pad", "symbol": "Dm9", "octave": 3, "start_beat": 4.0, "duration_beats": 4.0, "velocity": 0.82, "arp_mode": "chord" },
+        { "channel_id": "pad", "symbol": "Em7", "octave": 3, "start_beat": 8.0, "duration_beats": 4.0, "velocity": 0.84, "arp_mode": "chord" }
+      ],
+      "humanize": { "timing_ms": 1.8, "velocity_jitter": 0.03, "seed": 145 }
+    }
+  },
+  "playlist": [
+    { "pattern_id": "cyan_init", "start_beat": 0.0, "repeats": 1 },
+    { "pattern_id": "crimson_exec", "start_beat": 8.0, "repeats": 1 }
+  ],
+  "automation": [
+    {
+      "target": "lead.cutoff_hz",
+      "points": [
+        { "beat": 0.0, "value": 1100.0, "ease": "ease_in_out_cubic" },
+        { "beat": 9.6, "value": 4600.0, "ease": "ease_out_expo" },
+        { "beat": 19.2, "value": 5800.0, "ease": "linear" }
+      ]
+    }
+  ],
+  "mixer": {
+    "buses": [
+      {
+        "id": "drums",
+        "inserts": [
+          { "kind": "saturation", "mode": "tape", "drive": 1.35, "mix": 0.35 }
+        ],
+        "sends": [{ "target_bus": "reverb_bus", "gain_db": -16.0 }]
+      },
+      {
+        "id": "bass_bus",
+        "inserts": [
+          { "kind": "compressor", "threshold_db": -22.0, "ratio": 5.5, "attack_ms": 2.5, "release_ms": 120.0, "makeup_db": 1.0, "sidechain_source": "kick" }
+        ]
+      },
+      {
+        "id": "lead_bus",
+        "inserts": [
+          { "kind": "chorus", "rate_hz": 0.85, "depth_ms": 3.2, "mix": 0.24 }
+        ],
+        "sends": [
+          { "target_bus": "delay_bus", "gain_db": -8.0 },
+          { "target_bus": "reverb_bus", "gain_db": -10.5 }
+        ]
+      },
+      {
+        "id": "pad_bus",
+        "inserts": [
+          { "kind": "compressor", "threshold_db": -25.0, "ratio": 7.5, "attack_ms": 2.0, "release_ms": 145.0, "makeup_db": 0.0, "sidechain_source": "kick" },
+          { "kind": "stereo_width", "width": 1.35 }
+        ],
+        "sends": [{ "target_bus": "reverb_bus", "gain_db": -7.5 }]
+      },
+      {
+        "id": "delay_bus",
+        "inserts": [
+          { "kind": "beat_delay", "sync_beats": 0.75, "feedback": 0.36, "ping_pong": true, "high_cut_hz": 5200.0, "mix": 1.0 }
+        ]
+      },
+      {
+        "id": "reverb_bus",
+        "inserts": [
+          { "kind": "fdn_reverb", "decay_sec": 2.0, "damping": 0.42, "pre_delay_ms": 16.0, "mix": 1.0 }
+        ]
+      }
+    ],
+    "master": {
+      "gain_db": 0.0,
+      "limiter_ceiling_dbtp": -1.0,
+      "target_lufs": -14.0
+    }
+  }
+}

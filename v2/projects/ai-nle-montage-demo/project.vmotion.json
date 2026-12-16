@@ -1,0 +1,513 @@
+{
+  "version": 2,
+  "title": "AI Multi-Track NLE Montage Demo",
+  "width": 1920,
+  "height": 1080,
+  "fps_num": 60,
+  "fps_den": 1,
+  "duration_sec": 6.0,
+  "seed": 20260802,
+  "audio": {
+    "bpm": 120.0,
+    "beat_offset_sec": 0.0,
+    "synth_cyber_pv": false,
+    "clips": [],
+    "voiceover_duck_db": -7.0,
+    "target_lufs": -14.0,
+    "lyrics_file": "assets/subtitles.srt"
+  },
+  "assets": {
+    "luts": {
+      "cyber_teal_orange": "builtin:cyber_teal_orange"
+    }
+  },
+  "meshes": [],
+  "tracks": [
+    {
+      "id": "nle-post-fx",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "post_fx",
+      "clear_color": "#090D16",
+      "bloom_intensity": 0.14,
+      "bloom_threshold": 1.05,
+      "exposure": 1.0,
+      "vignette": 0.18
+    },
+    {
+      "id": "nle-montage-seq",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "nle_sequence",
+      "time_offset_sec": 0.0,
+      "spec": {
+        "title": "AI Multi-Track NLE Montage (V1+V2 · A1 J-Cut · ADJ1 LUT/Curves · SUB1)",
+        "width": 1920,
+        "height": 1080,
+        "fps_num": 60,
+        "fps_den": 1,
+        "bpm": 120.0,
+        "target_lufs": -14.0,
+        "voiceover_duck_db": -7.0,
+        "use_proxies": false,
+        "media_pool": {
+          "clip_a": {
+            "id": "clip_a",
+            "kind": "video",
+            "path": "assets/clip_a.mp4",
+            "duration_sec": 3.6,
+            "width": 1280,
+            "height": 720,
+            "fps_num": 30,
+            "fps_den": 1,
+            "has_audio": false
+          },
+          "clip_b": {
+            "id": "clip_b",
+            "kind": "video",
+            "path": "assets/clip_b.mp4",
+            "duration_sec": 3.6,
+            "width": 1280,
+            "height": 720,
+            "fps_num": 30,
+            "fps_den": 1,
+            "has_audio": false
+          },
+          "greenscreen": {
+            "id": "greenscreen",
+            "kind": "video",
+            "path": "assets/greenscreen.mp4",
+            "duration_sec": 3.6,
+            "width": 1280,
+            "height": 720,
+            "fps_num": 30,
+            "fps_den": 1,
+            "has_audio": false
+          },
+          "audio_a": {
+            "id": "audio_a",
+            "kind": "audio",
+            "path": "assets/bed_a.ogg",
+            "duration_sec": 4.0,
+            "sample_rate": 48000,
+            "channels": 2,
+            "has_audio": true
+          },
+          "audio_b": {
+            "id": "audio_b",
+            "kind": "audio",
+            "path": "assets/bed_b.ogg",
+            "duration_sec": 4.0,
+            "sample_rate": 48000,
+            "channels": 2,
+            "has_audio": true
+          }
+        },
+        "video_tracks": [
+          {
+            "id": "V1",
+            "name": "Primary Plate",
+            "enabled": true,
+            "locked": false,
+            "solo": false,
+            "opacity": 1.0,
+            "blend": "Alpha",
+            "clips": [
+              {
+                "id": "v1_clip_a",
+                "media_id": "clip_a",
+                "timeline_start": 0.0,
+                "duration": 3.0,
+                "source_in": 0.0,
+                "speed_ramp": [
+                  { "local_time_sec": 0.0, "speed": 1.45, "easing": "EaseOutExpo" },
+                  { "local_time_sec": 0.85, "speed": 0.55, "easing": "EaseInOutCubic" },
+                  { "local_time_sec": 2.15, "speed": 0.55, "easing": "EaseInExpo" },
+                  { "local_time_sec": 3.0, "speed": 1.55, "easing": "Linear" }
+                ],
+                "linked_audio_clip_id": "a1_clip_a",
+                "blend": "Alpha",
+                "enabled": true,
+                "label": "SAPPHIRE PLATE [SPEED RAMP]"
+              },
+              {
+                "id": "v1_clip_b",
+                "media_id": "clip_b",
+                "timeline_start": 3.0,
+                "duration": 3.0,
+                "source_in": 0.35,
+                "transition_in": {
+                  "kind": "DiagonalWipe",
+                  "duration_sec": 0.55,
+                  "intensity": 1.25,
+                  "angle_rad": 0.42
+                },
+                "linked_audio_clip_id": "a1_clip_b",
+                "blend": "Alpha",
+                "enabled": true,
+                "label": "CRIMSON STUDIO PLATE [WIPE]"
+              }
+            ]
+          },
+          {
+            "id": "V2",
+            "name": "Chroma Key Emblem",
+            "enabled": true,
+            "locked": false,
+            "solo": false,
+            "opacity": 0.96,
+            "blend": "Alpha",
+            "clips": [
+              {
+                "id": "v2_keyed_emblem",
+                "media_id": "greenscreen",
+                "timeline_start": 1.0,
+                "duration": 3.6,
+                "source_in": 0.0,
+                "effect": {
+                  "chroma_key": {
+                    "enabled": true,
+                    "key_color": [0.0, 0.847, 0.0],
+                    "similarity": 0.34,
+                    "smoothness": 0.12,
+                    "spill_suppress": 0.72,
+                    "edge_shrink": 0.02
+                  },
+                  "mask": {
+                    "shape": "Ellipse",
+                    "center": [0.5, 0.5],
+                    "size": [0.56, 0.74],
+                    "corner_radius": 0.0,
+                    "rotation_rad": 0.0,
+                    "feather": 0.07,
+                    "invert": false
+                  },
+                  "opacity": 1.0
+                },
+                "blend": "Alpha",
+                "enabled": true,
+                "label": "GREENSCREEN KEY + ELLIPSE MASK"
+              }
+            ]
+          }
+        ],
+        "audio_tracks": [
+          {
+            "id": "A1",
+            "name": "Synth Beds (J-Cut)",
+            "mute": false,
+            "solo": false,
+            "locked": false,
+            "gain_db": 0.0,
+            "pan": 0.0,
+            "bus": "master",
+            "clips": [
+              {
+                "id": "a1_clip_a",
+                "media_id": "audio_a",
+                "timeline_start": 0.0,
+                "duration": 2.85,
+                "source_in": 0.0,
+                "gain_db": 0.0,
+                "pan": 0.0,
+                "fade_in": 0.08,
+                "fade_out": 0.30,
+                "is_voiceover": false,
+                "linked_video_clip_id": "v1_clip_a",
+                "muted": false,
+                "enabled": true,
+                "label": "COOL SYNTH BED A"
+              },
+              {
+                "id": "a1_clip_b",
+                "media_id": "audio_b",
+                "timeline_start": 2.55,
+                "duration": 3.45,
+                "source_in": 0.0,
+                "gain_db": 0.5,
+                "pan": 0.0,
+                "fade_in": 0.35,
+                "fade_out": 0.25,
+                "is_voiceover": false,
+                "linked_video_clip_id": "v1_clip_b",
+                "muted": false,
+                "enabled": true,
+                "label": "WARM J-CUT SWELL B (-0.45s PRE-LAP)"
+              }
+            ]
+          }
+        ],
+        "adjustment_tracks": [
+          {
+            "id": "ADJ1",
+            "name": "DaVinci Grade + 3D LUT",
+            "enabled": true,
+            "locked": false,
+            "opacity": 0.92,
+            "clips": [
+              {
+                "id": "adj_cinema_grade",
+                "timeline_start": 0.0,
+                "duration": 6.0,
+                "enabled": true,
+                "opacity": 1.0,
+                "lut_id": "builtin:cyber_teal_orange",
+                "lut_strength": 0.52,
+                "grade": {
+                  "lift": [-0.015, -0.004, 0.012],
+                  "gamma": [1.0, 1.01, 1.02],
+                  "gain": [1.03, 1.01, 0.98],
+                  "contrast": 1.08,
+                  "saturation": 1.12,
+                  "temperature": 0.04,
+                  "tint": -0.02
+                },
+                "curve_knots": {
+                  "luma": [[0.0, 0.01], [0.22, 0.19], [0.50, 0.51], [0.78, 0.82], [1.0, 0.96]],
+                  "red": [[0.0, 0.0], [0.5, 0.51], [1.0, 0.98]],
+                  "green": [[0.0, 0.0], [0.5, 0.50], [1.0, 0.96]],
+                  "blue": [[0.0, 0.02], [0.5, 0.50], [1.0, 0.94]]
+                },
+                "label": "CYBER TEAL-ORANGE 3D LUT + FILM S-CURVE"
+              }
+            ]
+          }
+        ],
+        "subtitle_tracks": [
+          {
+            "id": "SUB1",
+            "name": "Karaoke Captions (subtitles.srt)",
+            "enabled": true,
+            "locked": false,
+            "default_style": {
+              "family": "sans",
+              "font_size": 44.0,
+              "weight": 800,
+              "color": [0.96, 0.97, 1.0, 1.0],
+              "accent_color": [0.18, 0.90, 0.98, 1.0],
+              "outline_color": [0.02, 0.03, 0.06, 0.95],
+              "outline_px": 3.0,
+              "y_norm": 0.872,
+              "align": "center"
+            },
+            "cues": [
+              {
+                "id": "sub-01",
+                "start_sec": 0.25,
+                "end_sec": 1.90,
+                "text": "AI MULTI-TRACK NLE // SPEED RAMP",
+                "words": [
+                  { "start_sec": 0.25, "end_sec": 0.55, "text": "AI" },
+                  { "start_sec": 0.55, "end_sec": 0.95, "text": "MULTI-TRACK" },
+                  { "start_sec": 0.95, "end_sec": 1.25, "text": "NLE //" },
+                  { "start_sec": 1.25, "end_sec": 1.58, "text": "SPEED" },
+                  { "start_sec": 1.58, "end_sec": 1.90, "text": "RAMP" }
+                ]
+              },
+              {
+                "id": "sub-02",
+                "start_sec": 2.05,
+                "end_sec": 3.95,
+                "text": "GPU CHROMA KEY · FEATHERED ELLIPSE MASK",
+                "words": [
+                  { "start_sec": 2.05, "end_sec": 2.35, "text": "GPU" },
+                  { "start_sec": 2.35, "end_sec": 2.72, "text": "CHROMA" },
+                  { "start_sec": 2.72, "end_sec": 3.02, "text": "KEY ·" },
+                  { "start_sec": 3.02, "end_sec": 3.38, "text": "FEATHERED" },
+                  { "start_sec": 3.38, "end_sec": 3.68, "text": "ELLIPSE" },
+                  { "start_sec": 3.68, "end_sec": 3.95, "text": "MASK" }
+                ]
+              },
+              {
+                "id": "sub-03",
+                "start_sec": 4.10,
+                "end_sec": 5.75,
+                "text": "DAVINCI 3D LUT · J-CUT · FCPXML / OTIO",
+                "words": [
+                  { "start_sec": 4.10, "end_sec": 4.42, "text": "DAVINCI" },
+                  { "start_sec": 4.42, "end_sec": 4.74, "text": "3D LUT ·" },
+                  { "start_sec": 4.74, "end_sec": 5.08, "text": "J-CUT ·" },
+                  { "start_sec": 5.08, "end_sec": 5.42, "text": "FCPXML /" },
+                  { "start_sec": 5.42, "end_sec": 5.75, "text": "OTIO" }
+                ]
+              }
+            ]
+          }
+        ],
+        "markers": [
+          {
+            "id": "mk-intro",
+            "time_sec": 0.0,
+            "duration_sec": 0.0,
+            "name": "V1 SPEED RAMP",
+            "color": "#38BDF8",
+            "comment": "Fast-in 1.45x -> 0.55x slow-mo plateau -> 1.55x whip-out"
+          },
+          {
+            "id": "mk-key",
+            "time_sec": 1.0,
+            "duration_sec": 0.0,
+            "name": "V2 CHROMA KEY + ELLIPSE MASK",
+            "color": "#22C55E",
+            "comment": "Studio #00D800 GPU keyer with 0.72 spill suppression + feathered ellipse mask"
+          },
+          {
+            "id": "mk-jcut",
+            "time_sec": 2.55,
+            "duration_sec": 0.45,
+            "name": "A1 J-CUT PRE-LAP",
+            "color": "#F59E0B",
+            "comment": "Incoming bed_b.ogg enters 0.45s ahead of the 3.00s DiagonalWipe cut"
+          },
+          {
+            "id": "mk-wipe",
+            "time_sec": 3.0,
+            "duration_sec": 0.55,
+            "name": "DIAGONAL WIPE CUT",
+            "color": "#F43F5E",
+            "comment": "0.55s angled linear-HDR DiagonalWipe between clip_a and clip_b"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hud-top-strip",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "vector_2d",
+      "shape": "rounded_rect",
+      "x": 40,
+      "y": 28,
+      "width": 1840,
+      "height": 46,
+      "radius": 6,
+      "fill": "#090D16B8",
+      "stroke": "#38BDF855",
+      "stroke_width": 1.5
+    },
+    {
+      "id": "hud-title",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "text_2d",
+      "text": "VMOTION v2 // MULTI-TRACK NLE   [ V1:RAMP · V2:CHROMAKEY · A1:J-CUT · ADJ1:3DLUT · SUB1:KARAOKE ]",
+      "x": 62,
+      "y": 39,
+      "width": 1340,
+      "height": 30,
+      "font_size": 19,
+      "family": "mono",
+      "weight": 700,
+      "align": "left",
+      "color": "#E2E8F0",
+      "letter_spacing": 0.8
+    },
+    {
+      "id": "hud-timecode",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "text_2d",
+      "text": "TC $TIMECODE  ·  F$FRAME",
+      "x": 1440,
+      "y": 39,
+      "width": 416,
+      "height": 30,
+      "font_size": 19,
+      "family": "mono",
+      "weight": 700,
+      "align": "right",
+      "color": "#38BDF8"
+    },
+    {
+      "id": "hud-frame-brackets",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "vector_2d",
+      "shape": "bracket_box",
+      "x": 40,
+      "y": 90,
+      "width": 1840,
+      "height": 904,
+      "arm": 28,
+      "color": "#E2E8F066"
+    },
+    {
+      "id": "hud-status-badge-a",
+      "start_sec": 0.0,
+      "end_sec": 3.0,
+      "type": "text_2d",
+      "text": "ACT 01 · V1 SPEED RAMP (1.45x -> 0.55x -> 1.55x) · ADJ1 CYBER TEAL-ORANGE 3D LUT",
+      "x": 64,
+      "y": 106,
+      "width": 1160,
+      "height": 28,
+      "font_size": 17,
+      "family": "mono",
+      "weight": 600,
+      "align": "left",
+      "color": "#7DD3FC",
+      "shadow": true
+    },
+    {
+      "id": "hud-status-badge-b",
+      "start_sec": 3.0,
+      "end_sec": 6.0,
+      "type": "text_2d",
+      "text": "ACT 02 · DIAGONAL WIPE (0.55s) · A1 J-CUT PRE-LAP (-0.45s) · FILM S-CURVE GRADE",
+      "x": 64,
+      "y": 106,
+      "width": 1160,
+      "height": 28,
+      "font_size": 17,
+      "family": "mono",
+      "weight": 600,
+      "align": "left",
+      "color": "#FDA4AF",
+      "shadow": true
+    },
+    {
+      "id": "hud-v2-key-tag",
+      "start_sec": 1.0,
+      "end_sec": 4.6,
+      "type": "text_2d",
+      "text": "V2 LIVE KEYER // #00D800 SPILL 0.72 · ELLIPSE MASK",
+      "x": 1220,
+      "y": 106,
+      "width": 636,
+      "height": 28,
+      "font_size": 16,
+      "family": "mono",
+      "weight": 700,
+      "align": "right",
+      "color": "#4ADE80",
+      "shadow": true
+    },
+    {
+      "id": "hud-sub-pill",
+      "start_sec": 0.25,
+      "end_sec": 5.75,
+      "type": "vector_2d",
+      "shape": "rounded_rect",
+      "x": 280,
+      "y": 904,
+      "width": 1360,
+      "height": 74,
+      "radius": 10,
+      "fill": "#070B14BA",
+      "stroke": "#38BDF844",
+      "stroke_width": 1.2
+    },
+    {
+      "id": "hud-bottom-timeline",
+      "start_sec": 0.0,
+      "end_sec": 6.0,
+      "type": "vector_2d",
+      "shape": "timeline_bar",
+      "x": 40,
+      "y": 1018,
+      "width": 1840,
+      "height": 28,
+      "accent": "#38BDF8"
+    }
+  ]
+}

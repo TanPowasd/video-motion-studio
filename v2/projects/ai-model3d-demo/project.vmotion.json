@@ -1,0 +1,332 @@
+{
+  "version": 2,
+  "title": "AI 3D Modeling & Rigging — Valkyrie Sentinel Gallery",
+  "width": 1920,
+  "height": 1080,
+  "fps_num": 60,
+  "fps_den": 1,
+  "duration_sec": 5.0,
+  "seed": 20260804,
+  "audio": {
+    "bpm": 120.0,
+    "beat_offset_sec": 0.0,
+    "synth_cyber_pv": true,
+    "clips": [],
+    "voiceover_duck_db": -7.0,
+    "target_lufs": -14.0
+  },
+  "assets": {
+    "models_3d": {
+      "mecha": "mecha.vm3d.json"
+    }
+  },
+  "meshes": [
+    {
+      "id": 1,
+      "kind": "plane_xz",
+      "size_x": 28.0,
+      "size_z": 28.0
+    },
+    {
+      "id": 2,
+      "kind": "beveled_monolith",
+      "half": [0.38, 1.95, 0.38],
+      "bevel": 0.032
+    },
+    {
+      "id": 3,
+      "kind": "torus",
+      "major": 1.05,
+      "minor": 0.018,
+      "major_segs": 64,
+      "minor_segs": 14
+    },
+    {
+      "id": 4,
+      "kind": "beveled_monolith",
+      "half": [1.32, 0.04, 1.32],
+      "bevel": 0.012
+    }
+  ],
+  "tracks": [
+    {
+      "id": "studio-post-fx",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "post_fx",
+      "clear_color": "#E6E8E3",
+      "bloom_intensity": 0.16,
+      "bloom_threshold": 1.15,
+      "exposure": 0.96,
+      "vignette": 0.09
+    },
+    {
+      "id": "studio-orbit-cam",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "camera",
+      "eye": [
+        {
+          "keys": [
+            { "t": 0.0, "v": 2.05, "ease": "ease_in_out_cubic" },
+            { "t": 2.5, "v": 0.25, "ease": "ease_in_out_cubic" },
+            { "t": 5.0, "v": -1.75, "ease": "linear" }
+          ]
+        },
+        {
+          "keys": [
+            { "t": 0.0, "v": 1.48, "ease": "ease_in_out_cubic" },
+            { "t": 2.5, "v": 1.66, "ease": "ease_in_out_cubic" },
+            { "t": 5.0, "v": 1.42, "ease": "linear" }
+          ]
+        },
+        {
+          "keys": [
+            { "t": 0.0, "v": 3.25, "ease": "ease_in_out_cubic" },
+            { "t": 2.5, "v": 3.55, "ease": "ease_in_out_cubic" },
+            { "t": 5.0, "v": 3.15, "ease": "linear" }
+          ]
+        }
+      ],
+      "target": [0.0, 1.15, 0.0],
+      "fov_y_deg": 40.0,
+      "roll_rad": 0.0,
+      "dof_aperture": 0.0,
+      "spring_shake": 0.0
+    },
+    {
+      "id": "gallery-architecture",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "raster_3d",
+      "ambient_sky": [0.68, 0.72, 0.78],
+      "ambient_ground": [0.52, 0.50, 0.48],
+      "fog_density": 0.022,
+      "fog_color": [0.89, 0.90, 0.88],
+      "fog_start": 7.5,
+      "lights": [
+        {
+          "vector": [0.64, 0.92, 0.66],
+          "color": "#FFF7EE",
+          "intensity": 1.55,
+          "is_point": false
+        },
+        {
+          "vector": [-0.72, 0.48, -0.60],
+          "color": "#7DD3FC",
+          "intensity": 0.85,
+          "is_point": false
+        },
+        {
+          "vector": [0.0, 1.45, 1.25],
+          "color": "#E0F2FE",
+          "intensity": 0.42,
+          "is_point": true
+        }
+      ],
+      "materials": [
+        {
+          "shading": "ClayMatte",
+          "base_color": "#DBDED8",
+          "roughness": 0.78,
+          "metallic": 0.02,
+          "rim_strength": 0.10
+        },
+        {
+          "shading": "Pbr",
+          "base_color": "#CFD4CE",
+          "roughness": 0.55,
+          "metallic": 0.12,
+          "rim_strength": 0.18,
+          "wireframe_overlay": 0.08,
+          "wireframe_color": "#1E293B"
+        },
+        {
+          "shading": "Pbr",
+          "base_color": "#E11D48",
+          "emissive_strength": 0.25,
+          "roughness": 0.25,
+          "metallic": 0.45,
+          "rim_strength": 0.35
+        },
+        {
+          "shading": "Pbr",
+          "base_color": "#C9CED4",
+          "roughness": 0.42,
+          "metallic": 0.18,
+          "rim_strength": 0.20
+        }
+      ],
+      "instances": [
+        {
+          "mesh_id": 1,
+          "material_index": 0,
+          "position": [0.0, -0.04, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        {
+          "mesh_id": 4,
+          "material_index": 3,
+          "position": [0.0, -0.02, 0.0],
+          "rotation": [0.0, 0.785398, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        {
+          "mesh_id": 3,
+          "material_index": 2,
+          "position": [0.0, 0.025, 0.0],
+          "rotation": [0.0, { "base": 0.0, "ramp": 0.45 }, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        {
+          "mesh_id": 2,
+          "material_index": 1,
+          "position": [-2.75, 1.85, -3.4],
+          "rotation": [0.0, 0.25, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        {
+          "mesh_id": 2,
+          "material_index": 1,
+          "position": [2.75, 1.85, -3.4],
+          "rotation": [0.0, -0.25, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      ]
+    },
+    {
+      "id": "hero-sentinel-mecha",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "model_3d",
+      "model_id": "mecha",
+      "clip": "walk_and_wave",
+      "time_offset_sec": 0.0,
+      "position": [0.0, 0.025, 0.0],
+      "rotation": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0]
+    },
+    {
+      "id": "editorial-crop-frame",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "vector_2d",
+      "shape": "print_crop_frame",
+      "margin_x": 64,
+      "margin_y": 54,
+      "paper_color": "#E0E3DD",
+      "ink_color": "#181C26",
+      "swatches": ["#181C26", "#E11D48", "#22D3EE", "#D97706", "#94A3B8"]
+    },
+    {
+      "id": "editorial-dossier-title",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "text_2d",
+      "text": "AEGIS VALKYRIE // SENTINEL",
+      "x": 96,
+      "y": 86,
+      "width": 740,
+      "height": 58,
+      "font_size": 40,
+      "family": "sans",
+      "weight": 900,
+      "align": "left",
+      "color": "#141824",
+      "letter_spacing": 2.2
+    },
+    {
+      "id": "editorial-spec-sub",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "text_2d",
+      "text": "HYBRID SMOOTH SDF + PARAMETRIC · 22 BONES · 2-BONE IK · LOOK-AT · SPRING ANTENNA",
+      "x": 96,
+      "y": 146,
+      "width": 1020,
+      "height": 28,
+      "font_size": 16,
+      "family": "mono",
+      "weight": 700,
+      "align": "left",
+      "color": "#E11D48"
+    },
+    {
+      "id": "editorial-right-meta",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "text_2d",
+      "text": "4x MSAA · 2048² PCF SHADOWS\nCLIP: walk_and_wave · 120 BPM",
+      "x": 1340,
+      "y": 88,
+      "width": 480,
+      "height": 56,
+      "font_size": 17,
+      "family": "mono",
+      "weight": 700,
+      "align": "right",
+      "color": "#334155"
+    },
+    {
+      "id": "editorial-barcode",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "vector_2d",
+      "shape": "barcode",
+      "x": 1560,
+      "y": 154,
+      "width": 260,
+      "height": 34,
+      "seed": 804,
+      "color": "#181C26CC"
+    },
+    {
+      "id": "editorial-callout-left",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "text_2d",
+      "text": "MAT // CERAMIC PANEL-SEAMS · BRUSHED TITANIUM · GLASS IOR 1.52\nMORPH // visor_flare + chest_pulse · EXPORT: GLB 2.0 + BLENDER",
+      "x": 96,
+      "y": 918,
+      "width": 980,
+      "height": 56,
+      "font_size": 16,
+      "family": "mono",
+      "weight": 600,
+      "align": "left",
+      "color": "#334155"
+    },
+    {
+      "id": "editorial-timecode",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "text_2d",
+      "text": "TC $TIMECODE  ·  F$FRAME",
+      "x": 1440,
+      "y": 932,
+      "width": 380,
+      "height": 30,
+      "font_size": 18,
+      "family": "mono",
+      "weight": 700,
+      "align": "right",
+      "color": "#181C26"
+    },
+    {
+      "id": "editorial-ruler",
+      "start_sec": 0.0,
+      "end_sec": 5.0,
+      "type": "vector_2d",
+      "shape": "ruler_ticks",
+      "x": 96,
+      "y": 982,
+      "length": 1724,
+      "ticks": 60,
+      "major_every": 5,
+      "tick_size": 14,
+      "vertical": false,
+      "color": "#47556999"
+    }
+  ]
+}

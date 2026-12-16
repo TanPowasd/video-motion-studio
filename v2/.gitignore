@@ -1,5 +1,9 @@
 /target/
 /bench-out*/
+/release/
+/cli-demo-out/
+**/.vmotion/
+**/__pycache__/
 *.mp4
 *.wav
 *.png
