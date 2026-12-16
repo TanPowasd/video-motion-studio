@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "vmotion_studio"
+path = "src/lib.rs"
+
 [[bin]]
 name = "vmotion-studio"
 path = "src/main.rs"
@@ -14,6 +18,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+glam.workspace = true
+parking_lot.workspace = true
+png.workspace = true
 rfd.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
@@ -23,6 +30,12 @@ tracing-subscriber.workspace = true
 vmotion-audio.workspace = true
 vmotion-core.workspace = true
 vmotion-gpu.workspace = true
+vmotion-media.workspace = true
+vmotion-model3d.workspace = true
+vmotion-music.workspace = true
+vmotion-nle.workspace = true
+vmotion-project.workspace = true
+vmotion-runtime.workspace = true
 vmotion-service.workspace = true
 wgpu.workspace = true
 winit.workspace = true

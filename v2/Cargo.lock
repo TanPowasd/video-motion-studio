@@ -5133,6 +5133,9 @@ dependencies = [
 name = "vmotion-studio"
 version = "0.1.0-pre.1"
 dependencies = [
+ "glam",
+ "parking_lot 0.13.0",
+ "png",
  "rfd",
  "rust-embed",
  "serde",
@@ -5142,6 +5145,12 @@ dependencies = [
  "vmotion-audio",
  "vmotion-core",
  "vmotion-gpu",
+ "vmotion-media",
+ "vmotion-model3d",
+ "vmotion-music",
+ "vmotion-nle",
+ "vmotion-project",
+ "vmotion-runtime",
  "vmotion-service",
  "wgpu",
  "winit",

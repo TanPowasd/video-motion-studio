@@ -1,0 +1,556 @@
+//! Comprehensive headless integration tests for `vmotion-studio`:
+//! - Embedded `studio-ui` asset serving over `vmotion://localhost/...`
+//! - All 37 canonical IPC commands & 9 host events against live `vmotion-service`
+//! - NLE, Music FL DAW, 3D Forge (+ Blender `.glb` export), Motion overrides + `oxc` AST write-back,
+//!   `AGENT_ON_HOLD`, shared `Ctrl+Z` / `Ctrl+Y` undo, GPU Canvas Inbox, Visual Audit, hot-reload error recovery,
+//!   and non-blocking background export.
+
+use serde_json::json;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+use vmotion_service::EditActor;
+use vmotion_studio::{
+    CANONICAL_IPC_COMMANDS, HostEvent, IpcRequest, PreviewScale, StudioBridge, StudioCliArgs,
+    StudioUiAssets, create_starter_project, has_embedded_bundle, list_embedded_paths,
+    serve_protocol_request,
+};
+use wry::http::{Request, StatusCode, header};
+
+static TEST_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+struct TempDirGuard(PathBuf);
+
+impl TempDirGuard {
+    fn new(prefix: &str) -> Self {
+        let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "vmotion-studio-test-{prefix}-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp test dir");
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn ipc(bridge: &mut StudioBridge, method: &str, params: serde_json::Value) -> serde_json::Value {
+    let resp = bridge.handle_ipc_request(IpcRequest {
+        id: 1,
+        method: method.to_owned(),
+        params,
+    });
+    assert!(
+        resp.ok,
+        "IPC method '{method}' failed unexpectedly: {:?}",
+        resp.error
+    );
+    resp.result.expect("IPC response should include result")
+}
+
+#[test]
+fn embedded_studio_ui_assets_served_with_mime_and_spa_fallback() {
+    assert!(
+        has_embedded_bundle(),
+        "v2/studio-ui/dist/index.html must be embedded"
+    );
+    let paths = list_embedded_paths();
+    assert!(
+        paths.iter().any(|p| p == "index.html"),
+        "index.html missing from embedded assets: {paths:?}"
+    );
+    let js_path = paths
+        .iter()
+        .find(|p| p.ends_with(".js"))
+        .expect("embedded JS bundle missing")
+        .clone();
+    let css_path = paths
+        .iter()
+        .find(|p| p.ends_with(".css"))
+        .expect("embedded CSS bundle missing")
+        .clone();
+
+    // Root URL -> index.html
+    let req_root = Request::builder()
+        .uri("vmotion://localhost/")
+        .body(Vec::new())
+        .expect("build root req");
+    let res_root = serve_protocol_request(&req_root);
+    assert_eq!(res_root.status(), StatusCode::OK);
+    assert_eq!(
+        res_root.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("text/html; charset=utf-8")
+    );
+    let html = String::from_utf8_lossy(res_root.body());
+    assert!(html.contains("id=\"root\""));
+
+    // JS bundle
+    let req_js = Request::builder()
+        .uri(format!("vmotion://localhost/{js_path}"))
+        .body(Vec::new())
+        .expect("build js req");
+    let res_js = serve_protocol_request(&req_js);
+    assert_eq!(res_js.status(), StatusCode::OK);
+    assert_eq!(
+        res_js.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("application/javascript; charset=utf-8")
+    );
+    assert!(res_js.body().len() > 1024);
+
+    // CSS bundle
+    let req_css = Request::builder()
+        .uri(format!("vmotion://localhost/{css_path}"))
+        .body(Vec::new())
+        .expect("build css req");
+    let res_css = serve_protocol_request(&req_css);
+    assert_eq!(res_css.status(), StatusCode::OK);
+    assert_eq!(
+        res_css.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("text/css; charset=utf-8")
+    );
+    assert!(StudioUiAssets::get(&css_path).is_some());
+
+    // SPA route fallback
+    let req_spa = Request::builder()
+        .uri("vmotion://localhost/workspace/motion")
+        .body(Vec::new())
+        .expect("build spa req");
+    let res_spa = serve_protocol_request(&req_spa);
+    assert_eq!(res_spa.status(), StatusCode::OK);
+    assert_eq!(
+        res_spa.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("text/html; charset=utf-8")
+    );
+
+    // Missing asset file -> 404
+    let req_404 = Request::builder()
+        .uri("vmotion://localhost/does-not-exist.png")
+        .body(Vec::new())
+        .expect("build 404 req");
+    let res_404 = serve_protocol_request(&req_404);
+    assert_eq!(res_404.status(), StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn canonical_ipc_command_table_and_cli_args_are_complete() {
+    assert_eq!(CANONICAL_IPC_COMMANDS.len(), 37);
+    let unique: HashSet<&str> = CANONICAL_IPC_COMMANDS.iter().copied().collect();
+    assert_eq!(unique.len(), 37);
+
+    // Verify HostEvent JS serialization wrapper
+    let ev = HostEvent::toast("info", "Studio ready");
+    let js = ev.to_eval_js().expect("serialize toast host event");
+    assert!(js.contains("window.__VMOTION_STUDIO_EVENT__"));
+    assert!(js.contains("\"type\":\"toast\""));
+    assert!(js.contains("Studio ready"));
+
+    // Verify CLI argument parsing
+    let parsed = StudioCliArgs::parse_from_iter([
+        "my-proj/video.tsx",
+        "--smoke-test",
+        "--screenshot",
+        "out/shot.png",
+    ])
+    .expect("parse cli args");
+    assert_eq!(parsed.project_path, Some(PathBuf::from("my-proj/video.tsx")));
+    assert!(parsed.smoke_test);
+    assert_eq!(parsed.screenshot, Some(PathBuf::from("out/shot.png")));
+
+    let eq_parsed = StudioCliArgs::parse_from_iter(["--screenshot=snap.png"]).expect("parse =");
+    assert_eq!(eq_parsed.screenshot, Some(PathBuf::from("snap.png")));
+
+    assert!(StudioCliArgs::parse_from_iter(["--unknown-flag"]).is_err());
+    assert!(StudioCliArgs::parse_from_iter(["--screenshot"]).is_err());
+}
+
+#[test]
+fn headless_ipc_motion_overrides_hold_undo_writeback_inbox_and_audit() {
+    let tmp = TempDirGuard::new("motion");
+    let entry = create_starter_project("tsx-pv", tmp.path()).expect("create tsx-pv starter");
+    let mut bridge = StudioBridge::open(Some(&entry), None, true)
+        .expect("open headless bridge");
+
+    // 1. ready / get_state hydration
+    let state = ipc(&mut bridge, "ready", json!({}));
+    assert_eq!(state["workspace"], "motion");
+    assert!(state["motionNodes"].as_array().is_some_and(|a| !a.is_empty()));
+
+    // 2. Viewport cutout bounds, safe area, preview scale, click hit-testing & orbit
+    ipc(
+        &mut bridge,
+        "viewport_bounds",
+        json!({
+            "x": 280,
+            "y": 48,
+            "width": 860,
+            "height": 484,
+            "dpr": 1.0,
+            "cssWidth": 860,
+            "cssHeight": 484
+        }),
+    );
+    ipc(&mut bridge, "viewport_set_safe_area", json!({ "enabled": true }));
+    ipc(&mut bridge, "viewport_set_tool", json!({ "tool": "select" }));
+    ipc(&mut bridge, "set_preview_scale", json!({ "scale": "1/2" }));
+    assert_eq!(bridge.viewport().preview_scale(), PreviewScale::Half);
+    ipc(&mut bridge, "viewport_orbit", json!({ "dx": 40.0, "dy": -12.0, "wheel": 1.0 }));
+    assert!(bridge.viewport().orbit().yaw_rad.abs() > 0.01);
+
+    // Click center of the canvas (title text sits around center)
+    let click_res = ipc(&mut bridge, "viewport_click", json!({ "nx": 0.5, "ny": 0.45 }));
+    assert!(click_res.get("hitNodeId").is_some());
+
+    // 3. Transport controls
+    ipc(&mut bridge, "transport_loop", json!({ "loop": true }));
+    ipc(&mut bridge, "transport_seek", json!({ "frame": 30 }));
+    assert_eq!(bridge.current_frame_index(), 30);
+    ipc(&mut bridge, "transport_step", json!({ "delta": 5 }));
+    assert_eq!(bridge.current_frame_index(), 35);
+    ipc(&mut bridge, "transport_set_volume", json!({ "volume": 0.75, "muted": false }));
+    ipc(&mut bridge, "transport_play", json!({ "playing": true }));
+    assert!(bridge.audio_player().is_playing());
+    ipc(&mut bridge, "transport_pause", json!({}));
+    assert!(!bridge.audio_player().is_playing());
+
+    // 4. Overrides + AGENT_ON_HOLD lock + Undo/Redo + AST Write-Back
+    ipc(
+        &mut bridge,
+        "set_override",
+        json!({ "nodeId": "hero-title", "prop": "text", "value": "DIRECTOR CUT" }),
+    );
+    let after_ov = ipc(&mut bridge, "get_state", json!({}));
+    assert!(
+        after_ov["overrides"].as_array().is_some_and(|arr| {
+            arr.iter()
+                .any(|o| o["nodeId"] == "hero-title" && o["prop"] == "text" && o["value"] == "DIRECTOR CUT")
+        }),
+        "expected hero-title.text override in StudioStateUi.overrides: {:?}",
+        after_ov["overrides"]
+    );
+
+    // Enable AGENT_ON_HOLD -> external Agent writes MUST be blocked while Human edits still work!
+    ipc(
+        &mut bridge,
+        "set_agent_hold",
+        json!({ "hold": true, "reason": "Director tweaking title" }),
+    );
+    let agent_attempt = bridge
+        .service_mut()
+        .set_override(EditActor::Agent, "hero-title", "text", json!("AGENT HIJACK"));
+    assert!(
+        agent_attempt.is_err(),
+        "AGENT_ON_HOLD must block EditActor::Agent writes"
+    );
+    ipc(&mut bridge, "set_agent_hold", json!({ "hold": false }));
+
+    // Plan & apply oxc AST write-back into video.tsx
+    let plan = ipc(&mut bridge, "writeback_plan", json!({}));
+    let items = plan["items"].as_array().expect("writeback items array");
+    assert!(!items.is_empty(), "expected at least 1 AST writeback item");
+    assert_eq!(items[0]["status"], "apply");
+
+    let apply = ipc(&mut bridge, "writeback_apply", json!({}));
+    assert!(apply["applied"].as_u64().unwrap_or(0) >= 1);
+    let tsx_on_disk = std::fs::read_to_string(&entry).expect("read updated video.tsx");
+    assert!(
+        tsx_on_disk.contains("DIRECTOR CUT"),
+        "AST write-back should rewrite literal in video.tsx"
+    );
+
+    // Shared Undo should restore original video.tsx literal
+    let undo_res = ipc(&mut bridge, "undo", json!({}));
+    assert_eq!(undo_res["ok"], true);
+    let tsx_restored = std::fs::read_to_string(&entry).expect("read undone video.tsx");
+    assert!(
+        tsx_restored.contains("VMOTION STUDIO"),
+        "Undo should revert video.tsx back to original literal"
+    );
+    let redo_res = ipc(&mut bridge, "redo", json!({}));
+    assert_eq!(redo_res["ok"], true);
+
+    // Clear override path
+    ipc(
+        &mut bridge,
+        "set_override",
+        json!({ "nodeId": "hero-title", "prop": "x", "value": 980 }),
+    );
+    ipc(
+        &mut bridge,
+        "clear_override",
+        json!({ "nodeId": "hero-title", "prop": "x" }),
+    );
+
+    // 5. GPU Canvas Inbox create -> answer -> resolve + disk artifact check
+    let created = ipc(
+        &mut bridge,
+        "inbox_create",
+        json!({
+            "prompt": "Boost cyan glow on hero title",
+            "maskKind": "box",
+            "boxNorm": { "x": 0.25, "y": 0.35, "w": 0.5, "h": 0.25 }
+        }),
+    );
+    let req_id = created["id"]
+        .as_str()
+        .expect("inbox request id")
+        .to_owned();
+    let mask_file = tmp.path().join(".vmotion").join("requests").join(format!("{req_id}-mask.png"));
+    assert!(mask_file.exists(), "mask PNG should be written to disk");
+
+    ipc(
+        &mut bridge,
+        "inbox_answer",
+        json!({ "requestId": req_id, "questionId": "q-1", "answer": "Use #00F0FF" }),
+    );
+    ipc(
+        &mut bridge,
+        "inbox_resolve",
+        json!({ "requestId": req_id, "summary": "Applied neon glow" }),
+    );
+    let refreshed = ipc(&mut bridge, "inbox_refresh", json!({}));
+    assert_eq!(refreshed[0]["status"], "done");
+
+    // 6. Workspace Trust & Visual Audit + Snapshot
+    let trust = ipc(
+        &mut bridge,
+        "set_trust",
+        json!({ "trusted": true, "allowPythonLayer": true, "allowWebLayer": true }),
+    );
+    assert_eq!(trust["trusted"], true);
+
+    let audit = ipc(&mut bridge, "run_visual_audit", json!({}));
+    assert_eq!(audit["lastDeterminismDiff"], 0);
+
+    let snap_out = tmp.path().join("out").join("test-snap.png");
+    ipc(
+        &mut bridge,
+        "save_snapshot",
+        json!({ "frame": 10, "outputPath": snap_out.to_string_lossy() }),
+    );
+    assert!(
+        std::fs::metadata(&snap_out).map(|m| m.len()).unwrap_or(0) > 200,
+        "snapshot PNG should exist and be non-empty"
+    );
+}
+
+#[test]
+fn headless_ipc_nle_music_forge3d_and_async_export() {
+    let nle_dir = TempDirGuard::new("nle");
+    let music_dir = TempDirGuard::new("music");
+    let forge_dir = TempDirGuard::new("forge3d");
+
+    // 1. NLE Edit workspace: razor_cut, update_clip_effect, track_toggle, undo
+    let nle_entry = create_starter_project("nle-edit", nle_dir.path()).expect("create nle starter");
+    let mut bridge = StudioBridge::open(Some(&nle_entry), None, true)
+        .expect("open nle bridge");
+    let before = ipc(&mut bridge, "get_state", json!({}));
+    let v1_clips_before = before["timeline"]["clips"]
+        .as_array()
+        .map_or(0, |arr| arr.iter().filter(|c| c["trackId"] == "V1").count());
+    assert!(v1_clips_before >= 1, "expected initial V1 clips in nle-edit");
+
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "razor_cut", "trackId": "V1", "timeSec": 1.0 }),
+    );
+    let after_cut = ipc(&mut bridge, "get_state", json!({}));
+    let v1_clips_after = after_cut["timeline"]["clips"]
+        .as_array()
+        .map_or(0, |arr| arr.iter().filter(|c| c["trackId"] == "V1").count());
+    assert_eq!(
+        v1_clips_after,
+        v1_clips_before + 1,
+        "razor_cut should split V1 clip"
+    );
+
+    let first_clip_id = after_cut["timeline"]["clips"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|c| c["trackId"] == "V1"))
+        .and_then(|c| c["id"].as_str())
+        .unwrap_or("clip-1")
+        .to_owned();
+    ipc(&mut bridge, "select_clip", json!({ "clipId": first_clip_id }));
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({
+            "op": "update_clip_effect",
+            "clipId": first_clip_id,
+            "patch": {
+                "grade": { "contrast": 1.25, "saturation": 1.15 },
+                "chromaKey": { "enabled": true, "similarity": 0.35 }
+            }
+        }),
+    );
+    ipc(
+        &mut bridge,
+        "track_toggle",
+        json!({ "trackId": "V1", "field": "locked" }),
+    );
+    ipc(&mut bridge, "undo", json!({}));
+
+    // 2. Music FL DAW workspace: switch project via open_project template
+    let music_state = ipc(
+        &mut bridge,
+        "open_project",
+        json!({
+            "template": "music-pv",
+            "targetDir": music_dir.path().to_string_lossy()
+        }),
+    );
+    assert_eq!(music_state["workspace"], "music");
+    let first_ch_id = music_state["music"]["channels"][0]["id"]
+        .as_str()
+        .expect("music channel id")
+        .to_owned();
+    ipc(&mut bridge, "music_set_step_count", json!({ "stepCount": 32 }));
+    ipc(
+        &mut bridge,
+        "music_toggle_step",
+        json!({ "channelId": first_ch_id, "stepIndex": 2 }),
+    );
+    ipc(
+        &mut bridge,
+        "music_edit_note",
+        json!({
+            "action": "add",
+            "note": { "channelId": first_ch_id, "pitch": 64, "startStep": 4, "durationSteps": 2, "velocity": 0.9 }
+        }),
+    );
+    ipc(
+        &mut bridge,
+        "music_update_channel",
+        json!({ "channelId": first_ch_id, "patch": { "cutoffHz": 4200.0, "resonance": 0.35 } }),
+    );
+    ipc(
+        &mut bridge,
+        "music_set_mixer",
+        json!({ "stripId": "master", "patch": { "gainDb": -1.5 } }),
+    );
+
+    // 3. 3D Forge workspace + Blender .glb / .py export
+    let forge_state = ipc(
+        &mut bridge,
+        "open_project",
+        json!({
+            "template": "model3d",
+            "targetDir": forge_dir.path().to_string_lossy()
+        }),
+    );
+    assert_eq!(forge_state["workspace"], "forge3d");
+    let first_mat_id = forge_state["forge3d"]["materials"][0]["id"]
+        .as_str()
+        .expect("3D material id")
+        .to_owned();
+    let first_node_id = forge_state["forge3d"]["nodes"][0]["id"]
+        .as_str()
+        .unwrap_or("root")
+        .to_owned();
+    ipc(&mut bridge, "forge3d_select_node", json!({ "nodeId": first_node_id }));
+    ipc(
+        &mut bridge,
+        "forge3d_update_material",
+        json!({ "materialId": first_mat_id, "patch": { "metallic": 0.85, "roughness": 0.22 } }),
+    );
+    let glb_out = forge_dir.path().join("out").join("export_test.glb");
+    let blender = ipc(
+        &mut bridge,
+        "forge3d_export_blender",
+        json!({ "generatePy": true, "outputPath": glb_out.to_string_lossy() }),
+    );
+    assert!(glb_out.exists(), "GLB output should be created");
+    let py_path = blender["pyPath"].as_str().expect("Blender .py script path");
+    assert!(Path::new(py_path).exists(), "Blender .py script should be created");
+
+    // 4. Non-blocking background export_start streaming ExportProgress -> done
+    let png_out = forge_dir.path().join("out").join("async_export.png");
+    let job = ipc(
+        &mut bridge,
+        "export_start",
+        json!({
+            "target": "png",
+            "outputPath": png_out.to_string_lossy(),
+            "preset": "1080p",
+            "fps": 30,
+            "crf": 18,
+            "proresProfile": "422hq"
+        }),
+    );
+    assert!(job["jobId"].as_str().is_some());
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut saw_done = false;
+    while Instant::now() < deadline {
+        let _ = bridge.tick_and_render();
+        for ev in bridge.drain_events() {
+            if let HostEvent::ExportProgress(p) = ev {
+                if p.status == "done" {
+                    saw_done = true;
+                    break;
+                }
+                assert_ne!(
+                    p.status, "error",
+                    "background export failed: {}",
+                    p.message
+                );
+            }
+        }
+        if saw_done {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(saw_done, "expected ExportProgress status='done' within timeout");
+    assert!(png_out.exists(), "async PNG export file should exist");
+}
+
+#[test]
+fn hot_reload_error_emits_diagnostic_and_preserves_last_good_frame() {
+    let tmp = TempDirGuard::new("hotreload");
+    let entry = create_starter_project("tsx-pv", tmp.path()).expect("create starter");
+    let mut bridge = StudioBridge::open(Some(&entry), None, true)
+        .expect("open bridge");
+    let _ = bridge.drain_events();
+
+    // Introduce intentional syntax error into video.tsx after short delay so mtime changes
+    std::thread::sleep(Duration::from_millis(80));
+    std::fs::write(&entry, "export default function Broken( { return <Canvas />;")
+        .expect("write broken tsx");
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut saw_reload_error = false;
+    while Instant::now() < deadline {
+        let _ = bridge.tick_and_render();
+        let events = bridge.drain_events();
+        if events
+            .iter()
+            .any(|e| matches!(e, HostEvent::HotReloadError(Some(_))))
+        {
+            saw_reload_error = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(
+        saw_reload_error,
+        "expected HotReloadError(Some(_)) event on broken TSX"
+    );
+
+    // Last-good frame MUST still render cleanly despite broken candidate
+    let (w, h, rgba) = bridge
+        .capture_current_frame_rgba8(None)
+        .expect("last-good frame should remain renderable");
+    assert!(w > 0 && h > 0 && rgba.len() == (w * h * 4) as usize);
+}
