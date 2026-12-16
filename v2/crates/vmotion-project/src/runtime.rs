@@ -1,6 +1,10 @@
 //! Deterministic Layer 3 runtime (`PreparedProject`) implementing `vmotion_core::SceneProducer`
 //! directly from any validated `.vmotion.json` `ProjectSpec`.
 
+use crate::domain_runtime::{
+    NleEvalOutputs, PreparedModel3DLayer, PreparedNleLayer, evaluate_model3d_layer,
+    evaluate_nle_layer, prepare_model3d_layers, prepare_music_track, prepare_nle_layers,
+};
 use crate::error::ProjectError;
 use crate::schema::{
     LayerItemSpec, LayerKindSpec, MatteGroup2DSpec, MathCurve2DSpec, MeshGeneratorSpec,
@@ -25,12 +29,14 @@ use vmotion_core::{
     Camera3D, CustomShaderPass, DeterministicRng, DrawStream, Easing, EditClip, EditTimeline,
     EvalContext, FilledMesh2D, FrameClock, FramePlan, GradeSettings, HdrColor, ImageAsset,
     ImageQuad2D, Lut3D, MathCurve2D, MatteGroup2D, MeshBatch3D, MeshInstance3D, MeshMaterial3D,
-    Path2D, PvStylizeSettings, RadialGlow2D, RasterScene3D, Rational, RayTraceScene, Repeater2D,
-    RoundedRect2D, RtAreaLight, RtAtmosphere, RtCompositeMode, RtDenoiseMode, RtEnvironment,
-    RtHdriMap, RtInstance, RtMaterial, RtMesh, SceneLight3D, SceneProducer, Shape2D, Shape2DKind,
-    SpeedRamp, SpringCameraRig, TransitionSpec, WaterReflectionSettings, WireEdge3D,
+    NleClipEffect, Path2D, PvStylizeSettings, RadialGlow2D, RasterScene3D, Rational,
+    RayTraceScene, Repeater2D, RoundedRect2D, RtAreaLight, RtAtmosphere, RtCompositeMode,
+    RtDenoiseMode, RtEnvironment, RtHdriMap, RtInstance, RtMaterial, RtMesh, SceneLight3D,
+    SceneProducer, Shape2D, Shape2DKind, SpeedRamp, SpringCameraRig, TransitionSpec,
+    WaterReflectionSettings, WireEdge3D,
 };
 use vmotion_media::VideoClipDecoder;
+use vmotion_music::MusicTriggerTrack;
 
 struct MontageRuntime {
     layer_id: String,
@@ -58,6 +64,8 @@ pub struct PreparedProject {
     pub lyrics: LyricsTrack,
     /// Detected audio beat peaks (exposed to CLI/MCP diagnostics).
     pub beat_peaks: Vec<BeatPeak>,
+    /// Optional frame-accurate channel trigger track produced by `vmotion-music` (`music_song` / `music_file`).
+    pub music_triggers: Option<MusicTriggerTrack>,
 
     // Cached runtime assets
     meshes: HashMap<u64, RtMesh>,
@@ -66,6 +74,8 @@ pub struct PreparedProject {
     hdris: HashMap<String, RtHdriMap>,
     videos: HashMap<String, (u64, VideoClipDecoder)>,
     montages: HashMap<String, MontageRuntime>,
+    models_3d: HashMap<String, PreparedModel3DLayer>,
+    nle_layers: HashMap<String, PreparedNleLayer>,
     text_engine: TextEngine,
 }
 
@@ -96,27 +106,36 @@ impl PreparedProject {
         let fps = Rational::new(spec.fps_num, spec.fps_den)?;
         let total_frames = (spec.duration_sec * fps.as_f64()).round().max(1.0) as u64;
 
-        // 1. Multi-track audio mixing & loudness mastering
+        // 1. Multi-track audio mixing (external clips + vmotion-music + vmotion-nle audio) & loudness mastering
         let mut mixer = AudioMixer::new(48_000);
         mixer.voiceover_duck_db = spec.audio.voiceover_duck_db;
         mixer.target_lufs = spec.audio.target_lufs;
-        if spec.audio.clips.is_empty() && spec.audio.synth_cyber_pv {
+        let mut added_audio = false;
+
+        let (music_triggers, added_music) =
+            prepare_music_track(&spec, base_dir, fps, &mut mixer)?;
+        added_audio |= added_music;
+
+        let (nle_layers, added_nle_audio) = prepare_nle_layers(&spec, base_dir, &mut mixer)?;
+        added_audio |= added_nle_audio;
+
+        for clip in &spec.audio.clips {
+            let p = resolve_asset_path(base_dir, &clip.path);
+            let track = AudioTrack::from_file(&p)?;
+            let mut ac = AudioClip::new(track, clip.timeline_start_sec)
+                .with_gain_db(clip.gain_db)
+                .with_fades(clip.fade_in_sec, clip.fade_out_sec);
+            ac.source_in_sec = clip.source_in_sec.max(0.0);
+            ac.duration_sec = clip.duration_sec;
+            if clip.is_voiceover {
+                ac = ac.as_voiceover();
+            }
+            mixer.add_clip(ac);
+            added_audio = true;
+        }
+        if !added_audio && spec.audio.synth_cyber_pv {
             let synth = AudioTrack::synthesize_cyber_pv(spec.duration_sec, spec.audio.bpm, 48_000);
             mixer.add_clip(AudioClip::new(synth, 0.0).with_fades(0.03, 0.15));
-        } else {
-            for clip in &spec.audio.clips {
-                let p = resolve_asset_path(base_dir, &clip.path);
-                let track = AudioTrack::from_file(&p)?;
-                let mut ac = AudioClip::new(track, clip.timeline_start_sec)
-                    .with_gain_db(clip.gain_db)
-                    .with_fades(clip.fade_in_sec, clip.fade_out_sec);
-                ac.source_in_sec = clip.source_in_sec.max(0.0);
-                ac.duration_sec = clip.duration_sec;
-                if clip.is_voiceover {
-                    ac = ac.as_voiceover();
-                }
-                mixer.add_clip(ac);
-            }
         }
         let (audio_track, loudness) = mixer.mix_down(spec.duration_sec);
         let beat_clock = BeatClock::new(spec.audio.bpm, spec.audio.beat_offset_sec, 4)?;
@@ -193,6 +212,9 @@ impl PreparedProject {
             let mesh = build_mesh(m.id, &m.generator, &loaded_gltfs)?;
             meshes.insert(m.id, mesh);
         }
+
+        // Compile AI-native 3D models (`vmotion-model3d`) once during preparation.
+        let models_3d = prepare_model3d_layers(&spec, base_dir)?;
 
         // 5. Open external MP4/MOV video clip decoders + pre-build NLE timelines
         let mut videos = HashMap::new();
@@ -285,12 +307,15 @@ impl PreparedProject {
             audio_timeline,
             lyrics,
             beat_peaks,
+            music_triggers,
             meshes,
             images,
             luts,
             hdris,
             videos,
             montages,
+            models_3d,
+            nle_layers,
             text_engine,
         })
     }
@@ -400,6 +425,7 @@ impl SceneProducer for PreparedProject {
         let mut matte_groups_2d: Vec<MatteGroup2D> = Vec::new();
         let mut raster_3d: Option<RasterScene3D> = None;
         let mut ray_trace: Option<RayTraceScene> = None;
+        let mut nle_effects: Vec<NleClipEffect> = Vec::new();
         let mut custom_shaders: Vec<CustomShaderPass> = Vec::new();
         let mut pv_stylize = PvStylizeSettings::default();
         let mut bloom = BloomSettings {
@@ -1725,6 +1751,67 @@ impl SceneProducer for PreparedProject {
                         }
                     }
                 }
+                LayerKindSpec::Model3D {
+                    clip,
+                    time_offset_sec,
+                    position,
+                    rotation,
+                    scale,
+                    lights,
+                    ambient_sky,
+                    ambient_ground,
+                    fog_density,
+                    fog_color,
+                    fog_start,
+                    ..
+                } => {
+                    if let Some(prepared) = self.models_3d.get(&layer.id) {
+                        evaluate_model3d_layer(
+                            prepared,
+                            clip.as_deref(),
+                            lt + *time_offset_sec,
+                            position.eval(lt, audio),
+                            rotation.eval(lt, audio),
+                            scale.eval(lt, audio),
+                            lights,
+                            *ambient_sky,
+                            *ambient_ground,
+                            *fog_density,
+                            fog_color,
+                            *fog_start,
+                            &mut raster_3d,
+                        );
+                    }
+                }
+                LayerKindSpec::NleSequence {
+                    time_offset_sec, ..
+                } => {
+                    if let Some(prepared) = self.nle_layers.get(&layer.id) {
+                        let mut outputs = NleEvalOutputs {
+                            images: &mut images,
+                            image_quads: &mut image_quads,
+                            transition: &mut transition,
+                            nle_effects: &mut nle_effects,
+                            custom_shaders: &mut custom_shaders,
+                            grade: &mut grade,
+                            glyph_bitmaps: &mut glyph_bitmaps,
+                            text_glyphs: &mut text_glyphs,
+                        };
+                        evaluate_nle_layer(
+                            prepared,
+                            lt + *time_offset_sec,
+                            w,
+                            h,
+                            sx,
+                            sy,
+                            ui,
+                            audio,
+                            &self.luts,
+                            &self.text_engine,
+                            &mut outputs,
+                        );
+                    }
+                }
                 LayerKindSpec::CustomWgsl {
                     shader_id,
                     wgsl_source,
@@ -1765,6 +1852,7 @@ impl SceneProducer for PreparedProject {
             matte_groups_2d,
             raster_3d,
             ray_trace,
+            nle_effects,
             custom_shaders,
             pv_stylize,
             bloom,

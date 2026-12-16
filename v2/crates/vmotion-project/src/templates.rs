@@ -11,6 +11,9 @@ use crate::schema::{
     ProjectSpec, RasterInstanceSpec, RasterMaterialSpec, Repeater2DSpec, RtInstanceSpec,
     RtMaterialSpec, ScalarKey, Shape2DSpec, Vector2DShapeSpec,
 };
+pub use crate::domain_templates::{
+    starter_model3d_showcase, starter_music_pv, starter_nle_edit,
+};
 use std::collections::BTreeMap;
 use vmotion_core::{BlendMode, MeshShadingMode, PvStylizeSettings};
 

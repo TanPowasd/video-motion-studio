@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use vmotion_core::Rational;
 
 /// Atomic edit operations applied cleanly to a `ProjectSpec` (used by CLI & MCP).
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ProjectPatch {
@@ -85,6 +86,67 @@ pub enum ProjectPatch {
         /// Path to `.cube` file or `"builtin:cyber_teal_orange"`.
         path: String,
     },
+    /// Apply an atomic Premiere/DaVinci NLE editing operation to an `nle_sequence` layer.
+    ApplyNleOp {
+        /// Target `nle_sequence` layer `id`.
+        layer_id: String,
+        /// Atomic NLE operation (razor cut, ripple delete/trim, roll/slip/slide, J/L-cut, grade, etc.).
+        #[serde(rename = "nle_op")]
+        op: vmotion_nle::NleEditOp,
+    },
+    /// Attach or replace the inline declarative `MusicSongSpec` soundtrack on `audio.music_song`.
+    SetMusicSong {
+        /// Complete `MusicSongSpec` (`.vmmusic.json`) definition.
+        song: vmotion_music::MusicSongSpec,
+    },
+    /// Register or replace a named AI-native 3D model asset path (`.vm3d.json`).
+    SetModel3DAsset {
+        /// Asset key in `assets.models_3d`.
+        id: String,
+        /// Path to `.vm3d.json` file.
+        path: String,
+    },
+}
+
+/// Load a `.vmmusic.json` or `.mid`/`.midi` music file into a `MusicSongSpec`.
+pub fn load_music_song_file(path: impl AsRef<Path>) -> Result<vmotion_music::MusicSongSpec, ProjectError> {
+    let path = path.as_ref();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase());
+    if matches!(ext.as_deref(), Some("mid" | "midi")) {
+        Ok(vmotion_music::import_midi(path)?)
+    } else {
+        let text = std::fs::read_to_string(path)?;
+        let song: vmotion_music::MusicSongSpec = serde_json::from_str(&text)?;
+        Ok(song)
+    }
+}
+
+/// Load an AI-native `.vm3d.json` model specification from disk.
+pub fn load_model3d_file(path: impl AsRef<Path>) -> Result<vmotion_model3d::Model3DSpec, ProjectError> {
+    let text = std::fs::read_to_string(path.as_ref())?;
+    let spec: vmotion_model3d::Model3DSpec = serde_json::from_str(&text)?;
+    Ok(spec)
+}
+
+/// Load an NLE sequence specification from `.fcpxml`, `.otio`, or `.json`.
+pub fn load_nle_sequence_file(path: impl AsRef<Path>) -> Result<vmotion_nle::NleSequenceSpec, ProjectError> {
+    let path = path.as_ref();
+    let text = std::fs::read_to_string(path)?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("fcpxml" | "xml") => Ok(vmotion_nle::import_fcpxml(&text)?),
+        Some("otio") => Ok(vmotion_nle::import_otio(&text)?),
+        _ => {
+            let seq: vmotion_nle::NleSequenceSpec = serde_json::from_str(&text)?;
+            Ok(seq)
+        }
+    }
 }
 
 /// Resolve an asset path relative to `base_dir` (or leave absolute/builtin paths intact).
@@ -209,6 +271,54 @@ pub fn apply_patches(
             }
             ProjectPatch::SetLutAsset { id, path } => {
                 next.assets.luts.insert(id.clone(), path.clone());
+            }
+            ProjectPatch::ApplyNleOp { layer_id, op } => {
+                let target = next
+                    .tracks
+                    .iter_mut()
+                    .find(|l| l.id == *layer_id)
+                    .ok_or_else(|| {
+                        ProjectError::Validation(format!("layer `{layer_id}` does not exist"))
+                    })?;
+                match &mut target.kind {
+                    LayerKindSpec::NleSequence {
+                        sequence_id,
+                        spec: inline_spec,
+                        ..
+                    } => {
+                        if inline_spec.is_none() {
+                            let sid = sequence_id.as_ref().ok_or_else(|| {
+                                ProjectError::Validation(format!(
+                                    "nle_sequence layer `{layer_id}` has neither `spec` nor `sequence_id`"
+                                ))
+                            })?;
+                            let raw = next.assets.nle_sequences.get(sid).ok_or_else(|| {
+                                ProjectError::Validation(format!(
+                                    "unknown sequence_id `{sid}` in assets.nle_sequences"
+                                ))
+                            })?;
+                            let loaded = load_nle_sequence_file(resolve_asset_path(base_dir, raw))?;
+                            *inline_spec = Some(Box::new(loaded));
+                        }
+                        if let Some(seq_box) = inline_spec.as_mut() {
+                            vmotion_nle::apply_nle_op(seq_box, op)?;
+                        }
+                    }
+                    _ => {
+                        return Err(ProjectError::Validation(format!(
+                            "layer `{layer_id}` is not an `nle_sequence` layer"
+                        )));
+                    }
+                }
+            }
+            ProjectPatch::SetMusicSong { song } => {
+                if song.bpm.is_finite() && song.bpm > 10.0 && song.bpm < 400.0 {
+                    next.audio.bpm = song.bpm;
+                }
+                next.audio.music_song = Some(song.clone());
+            }
+            ProjectPatch::SetModel3DAsset { id, path } => {
+                next.assets.models_3d.insert(id.clone(), path.clone());
             }
         }
     }
@@ -346,6 +456,52 @@ pub fn validate_project(spec: &ProjectSpec, base_dir: &Path) -> ValidationReport
                 "missing_audio_clip",
                 format!("audio.clips[{idx}].path"),
                 format!("audio file not found: {}", p.display()),
+            );
+        }
+    }
+    if let Some(mf) = &spec.audio.music_file {
+        let p = resolve_asset_path(base_dir, mf);
+        if !p.is_file() {
+            push_err(
+                "missing_music_file",
+                "audio.music_file".into(),
+                format!("music song/MIDI file not found: {}", p.display()),
+            );
+        }
+    }
+    if let Some(song) = &spec.audio.music_song {
+        if !(song.bpm.is_finite() && song.bpm > 10.0 && song.bpm < 400.0) {
+            push_err(
+                "invalid_music_song",
+                "audio.music_song.bpm".into(),
+                format!("music_song bpm must be in (10, 400), got {}", song.bpm),
+            );
+        }
+        if song.sample_rate < 8_000 {
+            push_err(
+                "invalid_music_song",
+                "audio.music_song.sample_rate".into(),
+                format!("music_song sample_rate must be >= 8000 Hz, got {}", song.sample_rate),
+            );
+        }
+    }
+    for (id, raw) in &spec.assets.models_3d {
+        let p = resolve_asset_path(base_dir, raw);
+        if !p.is_file() {
+            push_err(
+                "missing_model3d_asset",
+                format!("assets.models_3d.{id}"),
+                format!("Model3D file not found: {}", p.display()),
+            );
+        }
+    }
+    for (id, raw) in &spec.assets.nle_sequences {
+        let p = resolve_asset_path(base_dir, raw);
+        if !p.is_file() {
+            push_err(
+                "missing_nle_sequence_asset",
+                format!("assets.nle_sequences.{id}"),
+                format!("NLE sequence file not found: {}", p.display()),
             );
         }
     }
@@ -535,6 +691,72 @@ pub fn validate_project(spec: &ProjectSpec, base_dir: &Path) -> ValidationReport
                         format!("tracks[{idx}].lut_id"),
                         format!("unknown lut_id `{lid}`"),
                     );
+                }
+            }
+            LayerKindSpec::Model3D {
+                model_id,
+                spec: inline_spec,
+                ..
+            } => {
+                if inline_spec.is_none() {
+                    match model_id {
+                        None => push_err(
+                            "missing_model3d_source",
+                            format!("tracks[{idx}]"),
+                            "model_3d layer requires either `model_id` or inline `spec`".into(),
+                        ),
+                        Some(mid) if !spec.assets.models_3d.contains_key(mid) => push_err(
+                            "unknown_model3d_ref",
+                            format!("tracks[{idx}].model_id"),
+                            format!("unknown model_id `{mid}` in assets.models_3d"),
+                        ),
+                        Some(_) => {}
+                    }
+                }
+            }
+            LayerKindSpec::NleSequence {
+                sequence_id,
+                spec: inline_spec,
+                ..
+            } => {
+                if let Some(seq) = inline_spec {
+                    if let Err(err) = seq.validate() {
+                        push_err(
+                            "invalid_nle_sequence",
+                            format!("tracks[{idx}].spec"),
+                            err.to_string(),
+                        );
+                    }
+                    let mut media_keys: Vec<&String> = seq.media_pool.keys().collect();
+                    media_keys.sort();
+                    for mid in media_keys {
+                        let item = &seq.media_pool[mid];
+                        if item.path.starts_with("builtin:") {
+                            continue;
+                        }
+                        let p = resolve_asset_path(base_dir, &item.path);
+                        if !p.is_file() {
+                            push_err(
+                                "missing_nle_media_asset",
+                                format!("tracks[{idx}].spec.media_pool.{mid}"),
+                                format!("NLE media file not found: {}", p.display()),
+                            );
+                        }
+                    }
+                } else {
+                    match sequence_id {
+                        None => push_err(
+                            "missing_nle_source",
+                            format!("tracks[{idx}]"),
+                            "nle_sequence layer requires either `sequence_id` or inline `spec`".into(),
+                        ),
+                        Some(sid) if !spec.assets.nle_sequences.contains_key(sid) => push_err(
+                            "unknown_nle_sequence_ref",
+                            format!("tracks[{idx}].sequence_id"),
+                            format!("unknown sequence_id `{sid}` in assets.nle_sequences"),
+                        ),
+                        Some(_) => {}
+                    }
                 }
             }
             _ => {}

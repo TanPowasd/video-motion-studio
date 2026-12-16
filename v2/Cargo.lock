@@ -5062,7 +5062,12 @@ dependencies = [
  "vmotion-assets",
  "vmotion-audio",
  "vmotion-core",
+ "vmotion-gpu",
  "vmotion-media",
+ "vmotion-model3d",
+ "vmotion-music",
+ "vmotion-native-cpp",
+ "vmotion-nle",
 ]
 
 [[package]]

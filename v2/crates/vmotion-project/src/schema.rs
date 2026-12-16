@@ -346,6 +346,13 @@ pub struct AudioSpec {
     /// Optional path to external `.lrc` or `.srt` subtitle/lyrics file.
     #[serde(default)]
     pub lyrics_file: Option<String>,
+    /// Optional inline AI-native music song (`vmotion-music`) rendered deterministically and mixed
+    /// into the soundtrack, exposing per-frame `music_triggers` on `PreparedProject`.
+    #[serde(default)]
+    pub music_song: Option<vmotion_music::MusicSongSpec>,
+    /// Optional path to an external `.vmmusic.json` or Standard MIDI (`.mid`) music file.
+    #[serde(default)]
+    pub music_file: Option<String>,
 }
 
 fn default_bpm() -> f64 {
@@ -369,6 +376,8 @@ impl Default for AudioSpec {
             target_lufs: default_target_lufs(),
             lyrics_lrc: None,
             lyrics_file: None,
+            music_song: None,
+            music_file: None,
         }
     }
 }
@@ -420,6 +429,12 @@ pub struct AssetsSpec {
     /// 3D glTF / `.glb` model ID -> path.
     #[serde(default)]
     pub models: BTreeMap<String, String>,
+    /// Declarative AI 3D model asset ID -> `.vm3d.json` path (`vmotion-model3d`).
+    #[serde(default)]
+    pub models_3d: BTreeMap<String, String>,
+    /// External NLE sequence ID -> `.otio` / `.fcpxml` / `.json` path (`vmotion-nle`).
+    #[serde(default)]
+    pub nle_sequences: BTreeMap<String, String>,
     /// 3D LUT ID -> `.cube` file path OR `"builtin:cyber_teal_orange"`.
     #[serde(default)]
     pub luts: BTreeMap<String, String>,
@@ -850,6 +865,66 @@ pub enum LayerKindSpec {
         /// `slide_px`, `tracking_spread`, `outline_px`).
         #[serde(flatten, default)]
         typo: EditorialTypoSpec,
+    },
+    /// AI-native 3D parametric + smooth SDF sculpted & rigged model (`vmotion-model3d`),
+    /// compiled once in `PreparedProject::prepare()` and rendered via GPU linear-blend skinning
+    /// with 4x MSAA and 2048² PCF soft shadows.
+    #[serde(rename = "model_3d")]
+    Model3D {
+        /// Optional asset key in `assets.models_3d` (`.vm3d.json`).
+        #[serde(default)]
+        model_id: Option<String>,
+        /// Optional inline `Model3DSpec` (takes precedence over `model_id` when set).
+        #[serde(default)]
+        spec: Option<Box<vmotion_model3d::Model3DSpec>>,
+        /// Optional animation clip name (`None` selects first clip or rest pose).
+        #[serde(default)]
+        clip: Option<String>,
+        /// Playback time offset in seconds applied to the animation clip.
+        #[serde(default)]
+        time_offset_sec: f64,
+        /// World position.
+        #[serde(default)]
+        position: AnimVec3,
+        /// Euler XYZ rotation in radians.
+        #[serde(default)]
+        rotation: AnimVec3,
+        /// World scale (`[1, 1, 1]` default).
+        #[serde(default = "default_scale_one")]
+        scale: AnimVec3,
+        /// Optional studio/point lights overriding the model's embedded lights.
+        #[serde(default)]
+        lights: Vec<LightSpec>,
+        /// Optional hemisphere sky ambient RGB.
+        #[serde(default)]
+        ambient_sky: Option<[f32; 3]>,
+        /// Optional hemisphere ground ambient RGB.
+        #[serde(default)]
+        ambient_ground: Option<[f32; 3]>,
+        /// Exponential fog density (`0.0` off).
+        #[serde(default)]
+        fog_density: f32,
+        /// Fog color.
+        #[serde(default)]
+        fog_color: ColorSpec,
+        /// Fog start distance.
+        #[serde(default = "default_fog_start")]
+        fog_start: f32,
+    },
+    /// Multi-track PR/DaVinci-grade Non-Linear Video Editing sequence (`vmotion-nle`):
+    /// V1..Vn clips, speed ramps, transitions, adjustment layers, GPU Chroma Key / Vector Mask /
+    /// 256-pt Curves / HSL Qualifier, word-level karaoke subtitles, and multi-track audio.
+    #[serde(rename = "nle_sequence")]
+    NleSequence {
+        /// Optional asset key in `assets.nle_sequences` (`.otio` / `.fcpxml` / `.json`).
+        #[serde(default)]
+        sequence_id: Option<String>,
+        /// Optional inline `NleSequenceSpec` (takes precedence over `sequence_id` when set).
+        #[serde(default)]
+        spec: Option<Box<vmotion_nle::NleSequenceSpec>>,
+        /// Playback time offset into the NLE sequence in seconds.
+        #[serde(default)]
+        time_offset_sec: f64,
     },
     /// Raw user/AI-authored WGSL full-screen shader pass consuming live GPU audio spectrum!
     CustomWgsl {
@@ -1817,6 +1892,8 @@ pub fn compact_schema_guide() -> serde_json::Value {
             "raster_repeater_3d": "3D geometry arrays: radial|burst|grid|spiral with accent_material & 3D wireframe boxes",
             "ray_trace_3d": "DXR 1.1 path tracer: spp, max_bounces, denoise(atrous/svgf/off), hdri_id, volumetric_density",
             "video_montage": "Multi-MP4 NLE clips OR auto_beat_cut:{video_ids,min_gap_sec,threshold,transition_duration}",
+            "nle_sequence": "PR/DaVinci multi-track NLE (sequence_id|spec): V/A/Adj/Sub tracks, speed ramps, GPU ChromaKey/Mask/Curves/HSL, FCPXML/OTIO",
+            "model_3d": "AI 3D parametric+SDF+Rig/IK/Morph (model_id|spec, clip, pos/rot/scale) -> GPU skinned 4xMSAA+PCF",
             "camera": "eye, target, fov_y_deg, roll_rad, dof_aperture, spring_shake",
             "glass_panel": "Frosted/refractive BackdropGlassRect2D, optional track_world_pos",
             "vector_2d": "rounded_rect|radial_glow|grid|crosshair|bracket_box|audio_waveform|timeline_bar|print_crop_frame|ruler_ticks|registration_mark|barcode",
@@ -1824,6 +1901,42 @@ pub fn compact_schema_guide() -> serde_json::Value {
             "text_2d": "family(serif|condensed|script|sans|mono|name), mode(standard|outlined|redaction_wipe|karaoke|stagger_reveal|cipher_reveal|stamp), italic, letter_spacing, vertical, rotation_rad, skew_x, rule_style, blend",
             "custom_wgsl": "Raw fullscreen WGSL shader with live audio spectrum",
             "post_fx": "clear_color, pv_stylize(quadtree/halftone/radial_blur/grain/halation), bloom, color_3way, lut_id"
-        }
+        },
+        "audio_music": "audio.music_song (inline MusicSongSpec) | audio.music_file (.vmmusic.json|.mid) -> PCM + MusicTriggerTrack",
+        "topics": ["overview", "tsx", "nle", "music", "model3d"]
     })
+}
+
+/// Topic-filtered compact schema reference (`< 3,000 bytes` per topic) for on-demand AI discovery
+/// via `vmotion schema --topic <overview|tsx|nle|music|model3d>` and MCP `schema_reference`.
+pub fn schema_guide_for_topic(topic: &str) -> serde_json::Value {
+    match topic.trim().to_ascii_lowercase().as_str() {
+        "nle" | "edit" | "timeline" => vmotion_nle::compact_nle_schema_guide(),
+        "music" | "daw" | "audio" => vmotion_music::compact_music_schema_guide(),
+        "model3d" | "model_3d" | "3d" | "blender" => vmotion_model3d::compact_model3d_schema_guide(),
+        "tsx" | "runtime" | "video.tsx" => serde_json::json!({
+            "topic": "tsx",
+            "sdk": "@vmotion/sdk (zero-Node embedded oxc + QuickJS-NG)",
+            "exports": {
+                "config": "{ width, height, fps, duration, bpm?, seed?, audio?, lyrics? }",
+                "prepare": "optional prepare(ctx) -> cached deterministically in .vmotion/cache/<sha256>",
+                "default": "function Video(clock, audio, prepared) returning JSX tree"
+            },
+            "clock": "{ frame, totalFrames, seconds, progress, fps, width, height, beat, beatPhase, bar }",
+            "audio": "{ spectrum: Float32Array(128), waveform: Float32Array(512), bands, beat, lyrics, musicTriggers }",
+            "globals": ["seedRandom(seed)", "ease.*", "lerp", "clamp", "smoothstep", "beat(n)", "timecode('mm:ss.ms')"],
+            "components": [
+                "Video", "Section", "Audio", "Text", "Shape2D", "Repeater2D", "Path2D", "MathCurve2D",
+                "MatteGroup", "Scene3D", "PointCloud", "Wireframe", "Mesh3D", "CardRing", "CardTexture",
+                "Canvas", "Shader", "PostFX", "VideoClip", "NleSequence", "Music", "Model3D",
+                "PythonLayer", "WebLayer"
+            ],
+            "canvas_binary": "<Canvas draw={(ctx, clock, audio) => ...} /> supports 100k+ drawPolylines/drawParticles3D/drawWires3D/drawRadialRays via zero-copy ArrayBuffer",
+            "escape_hatches": {
+                "PythonLayer": "<PythonLayer src='./sim.py' params={...} /> (memmap2 SHM, requires Workspace Trust)",
+                "WebLayer": "<WebLayer src='./stage.html' /> (deterministic offscreen WebView2, requires Workspace Trust)"
+            }
+        }),
+        _ => compact_schema_guide(),
+    }
 }

@@ -60,6 +60,15 @@ pub enum ProjectError {
     /// Media decode/probe failure.
     #[error("media error: {0}")]
     Media(#[from] vmotion_media::MediaError),
+    /// AI music composition/synthesis failure.
+    #[error("music error: {0}")]
+    Music(#[from] vmotion_music::MusicError),
+    /// AI 3D modeling/rigging failure.
+    #[error("model3d error: {0}")]
+    Model3D(#[from] vmotion_model3d::Model3DError),
+    /// Non-linear editing sequence error.
+    #[error("nle error: {0}")]
+    Nle(#[from] vmotion_nle::NleError),
     /// Project schema/semantic validation error.
     #[error("project validation failed: {0}")]
     Validation(String),
