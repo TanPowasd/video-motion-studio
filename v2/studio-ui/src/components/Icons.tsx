@@ -26,30 +26,45 @@ const Svg: React.FC<IconProps & { children: React.ReactNode }> = ({
   </svg>
 );
 
+export const VmotionMonogram: React.FC<IconProps> = ({ size = 18, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#vm-bg)" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+    <path d="M6.6 7.4L11.2 17.2L14.2 11.1" stroke="#F8FAFC" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M13.5 7.4L17.4 7.4L14.4 13.6" stroke="#38BDF8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="17.3" cy="16.4" r="1.7" fill="#E11D48" />
+    <defs>
+      <linearGradient id="vm-bg" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#1B2133" />
+        <stop offset="1" stopColor="#0E111A" />
+      </linearGradient>
+    </defs>
+  </svg>
+);
+
 export const PlayIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <polygon points="4,2.5 13.5,8 4,13.5" fill="currentColor" stroke="none" />
+    <polygon points="4.2,2.6 13.4,8 4.2,13.4" fill="currentColor" stroke="none" />
   </Svg>
 );
 
 export const PauseIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <rect x="3.5" y="2.5" width="3" height="11" rx="0.8" fill="currentColor" stroke="none" />
-    <rect x="9.5" y="2.5" width="3" height="11" rx="0.8" fill="currentColor" stroke="none" />
+    <rect x="3.5" y="2.6" width="3" height="10.8" rx="0.9" fill="currentColor" stroke="none" />
+    <rect x="9.5" y="2.6" width="3" height="10.8" rx="0.9" fill="currentColor" stroke="none" />
   </Svg>
 );
 
 export const StepBackIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <line x1="3.5" y1="3" x2="3.5" y2="13" />
-    <polygon points="12.5,3 6,8 12.5,13" fill="currentColor" stroke="none" />
+    <line x1="3.5" y1="3.2" x2="3.5" y2="12.8" />
+    <polygon points="12.5,3.2 6.2,8 12.5,12.8" fill="currentColor" stroke="none" />
   </Svg>
 );
 
 export const StepFwdIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <line x1="12.5" y1="3" x2="12.5" y2="13" />
-    <polygon points="3.5,3 10,8 3.5,13" fill="currentColor" stroke="none" />
+    <line x1="12.5" y1="3.2" x2="12.5" y2="12.8" />
+    <polygon points="3.5,3.2 9.8,8 3.5,12.8" fill="currentColor" stroke="none" />
   </Svg>
 );
 
@@ -78,14 +93,14 @@ export const RedoIcon: React.FC<IconProps> = (p) => (
 
 export const LockIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+    <rect x="3" y="7" width="10" height="7" rx="1.6" />
     <path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" />
   </Svg>
 );
 
 export const UnlockIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+    <rect x="3" y="7" width="10" height="7" rx="1.6" />
     <path d="M5.2 7V5a2.8 2.8 0 0 1 5.2-1.4" />
   </Svg>
 );
@@ -127,7 +142,7 @@ export const CursorIcon: React.FC<IconProps> = (p) => (
 
 export const BoxIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <rect x="2.5" y="2.5" width="11" height="11" rx="1" strokeDasharray="2.5 2" />
+    <rect x="2.5" y="2.5" width="11" height="11" rx="1.4" strokeDasharray="2.5 2" />
   </Svg>
 );
 
@@ -141,6 +156,13 @@ export const OrbitIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
     <circle cx="8" cy="8" r="2.2" />
     <ellipse cx="8" cy="8" rx="6.2" ry="2.7" transform="rotate(-24 8 8)" />
+  </Svg>
+);
+
+export const InboxIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M2.5 8.5L4.2 3.2h7.6l1.7 5.3v4.2a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
+    <path d="M2.5 8.5h3.2l1 1.6h2.6l1-1.6h3.2" />
   </Svg>
 );
 
@@ -183,7 +205,7 @@ export const MusicNoteIcon: React.FC<IconProps> = (p) => (
 
 export const FilmIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
-    <rect x="2" y="3" width="12" height="10" rx="1.2" />
+    <rect x="2" y="3" width="12" height="10" rx="1.4" />
     <line x1="5" y1="3" x2="5" y2="13" />
     <line x1="11" y1="3" x2="11" y2="13" />
   </Svg>
@@ -192,5 +214,82 @@ export const FilmIcon: React.FC<IconProps> = (p) => (
 export const SparkIcon: React.FC<IconProps> = (p) => (
   <Svg {...p}>
     <path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" />
+  </Svg>
+);
+
+export const SunIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="2.8" />
+    <path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
+  </Svg>
+);
+
+export const MoonIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M12.8 9.8A5.2 5.2 0 0 1 6.2 3.2a5.4 5.4 0 1 0 6.6 6.6z" />
+  </Svg>
+);
+
+export const SearchIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <circle cx="7.2" cy="7.2" r="4.5" />
+    <line x1="10.6" y1="10.6" x2="13.8" y2="13.8" />
+  </Svg>
+);
+
+export const ZenIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <polyline points="2.5,5.8 2.5,2.5 5.8,2.5" />
+    <polyline points="10.2,2.5 13.5,2.5 13.5,5.8" />
+    <polyline points="13.5,10.2 13.5,13.5 10.2,13.5" />
+    <polyline points="5.8,13.5 2.5,13.5 2.5,10.2" />
+  </Svg>
+);
+
+export const HelpIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M6.2 6.2a1.8 1.8 0 1 1 2.7 1.6c-.7.4-.9.8-.9 1.5" />
+    <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const ChevronDownIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <polyline points="4,6 8,10 12,6" />
+  </Svg>
+);
+
+export const ChevronRightIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <polyline points="6,4 10,8 6,12" />
+  </Svg>
+);
+
+export const SafeFrameIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.2" />
+    <rect x="4.5" y="4.8" width="7" height="6.4" rx="0.6" strokeDasharray="1.6 1.4" />
+  </Svg>
+);
+
+export const SendIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M13.8 2.4L7.4 8.8" />
+    <polygon points="13.8,2.4 9.5,13.6 7.4,8.8 2.4,6.5" />
+  </Svg>
+);
+
+export const PanelRightIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+    <line x1="10" y1="2.5" x2="10" y2="13.5" />
+  </Svg>
+);
+
+export const PanelBottomIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+    <line x1="2" y1="10" x2="14" y2="10" />
   </Svg>
 );

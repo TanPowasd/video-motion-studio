@@ -88,12 +88,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         <div className="modal-body">
-          <div className="mode-tabs" style={{ width: '100%' }}>
+          <div className="workspace-segment" style={{ width: '100%' }}>
             {TARGETS.map((t) => (
               <button
                 key={t.id}
                 type="button"
-                className={`mode-tab ${target === t.id ? 'active' : ''}`}
+                className={`ws-pill ${target === t.id ? 'active' : ''}`}
                 style={{ flex: 1, justifyContent: 'center' }}
                 onClick={() => setTarget(t.id)}
               >

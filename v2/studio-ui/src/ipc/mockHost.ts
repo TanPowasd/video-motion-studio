@@ -90,9 +90,28 @@ export function createMockHost(emit: (event: HostEvent) => void): (req: IpcReque
     const p = req.params as Record<string, unknown>;
     switch (req.method) {
       case 'get_state': return reply(req.id, structuredClone(state));
-      case 'open_project':
-        emit({ type: 'toast', payload: { level: 'info', message: `Loaded project (${String(p.template ?? 'current')})` } });
+      case 'open_project': {
+        const tpl = String(p.template ?? 'current');
+        if (tpl === 'tsx-pv') {
+          state.project = { ...state.project, name: 'world-execute-demo', entryFile: 'video.tsx', kind: 'tsx' };
+          state.workspace = 'motion';
+        } else if (tpl === 'geometry') {
+          state.project = { ...state.project, name: 'monolith-2d3d-promo', entryFile: 'project.vmotion.json', kind: 'vmotion-json' };
+          state.workspace = 'motion';
+        } else if (tpl === 'nle-edit') {
+          state.project = { ...state.project, name: 'ai-nle-montage', entryFile: 'project.vmotion.json', kind: 'nle' };
+          state.workspace = 'edit';
+        } else if (tpl === 'music-pv') {
+          state.project = { ...state.project, name: 'ai-music-daw', entryFile: 'project.vmotion.json', kind: 'music' };
+          state.workspace = 'music';
+        } else if (tpl === 'model3d') {
+          state.project = { ...state.project, name: 'aegis-mecha-3d', entryFile: 'project.vmotion.json', kind: 'model3d' };
+          state.workspace = 'forge3d';
+        }
+        pushSnapshot();
+        emit({ type: 'toast', payload: { level: 'info', message: `Loaded project (${state.project.name})` } });
         return reply(req.id, structuredClone(state));
+      }
       case 'set_workspace': state.workspace = p.workspace as StudioState['workspace']; pushSnapshot(); return reply(req.id, { ok: true });
       case 'viewport_bounds':
       case 'viewport_pointer': return reply(req.id, { ok: true, hitNodeId: state.selectedMotionNodeId });

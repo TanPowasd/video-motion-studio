@@ -6,11 +6,14 @@ import type {
   PianoNote,
   TransportState,
 } from '../ipc/types';
+import type { StudioTheme } from './TopBar';
+import { ScrubNumber } from './ScrubNumber';
 import { ExportIcon } from './Icons';
 
 interface MusicWorkspaceProps {
   music: MusicState;
   transport: TransportState;
+  theme: StudioTheme;
   onSelectPattern: (patternId: string) => void;
   onSetStepCount: (stepCount: 16 | 32) => void;
   onToggleStep: (channelId: string, stepIndex: number) => void;
@@ -20,7 +23,7 @@ interface MusicWorkspaceProps {
   onQuickExportMusic: (kind: 'midi' | 'stems') => void;
 }
 
-const KEY_W = 42;
+const KEY_W = 44;
 const PITCH_MIN = 48; // C3
 const PITCH_MAX = 79; // G5
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -29,6 +32,7 @@ const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   music,
   transport,
+  theme,
   onSelectPattern,
   onSetStepCount,
   onToggleStep,
@@ -61,7 +65,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
     return () => ro.disconnect();
   }, [subView]);
 
-  // High-DPI Interactive Piano Roll Canvas
+  // High-DPI Theme-Aware Interactive Piano Roll Canvas
   useEffect(() => {
     if (subView !== 'split') return;
     const canvas = rollCanvasRef.current;
@@ -72,6 +76,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const isLight = theme === 'light';
     ctx.save();
     ctx.scale(dpr, dpr);
     const { w, h } = rollSize;
@@ -80,24 +85,25 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
     const gridW = w - KEY_W;
     const stepW = gridW / music.stepCount;
 
-    // Background rows & left piano keyboard gutter
     for (let i = 0; i < pitchCount; i++) {
       const pitch = PITCH_MAX - i;
       const y = i * rowH;
       const semi = pitch % 12;
       const isBlack = BLACK_KEYS.has(semi);
 
-      ctx.fillStyle = isBlack ? '#0B0E15' : '#111622';
+      ctx.fillStyle = isLight
+        ? isBlack ? '#EAE9E3' : '#F8F8F4'
+        : isBlack ? '#0A0D14' : '#101521';
       ctx.fillRect(KEY_W, y, gridW, rowH);
 
-      ctx.fillStyle = isBlack ? '#151A27' : '#CBD5E1';
+      ctx.fillStyle = isBlack ? '#1C2231' : isLight ? '#FFFFFF' : '#D5DCE8';
       ctx.fillRect(0, y, KEY_W - 1, Math.max(1, rowH - 0.5));
 
       if (semi === 0) {
-        ctx.fillStyle = '#0B0D12';
+        ctx.fillStyle = '#0B0D14';
         ctx.font = '700 8.5px "JetBrains Mono", monospace';
-        ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, 4, y + rowH - 1.5);
-        ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+        ctx.fillText(`C${Math.floor(pitch / 12) - 1}`, 5, y + rowH - 1.5);
+        ctx.strokeStyle = isLight ? 'rgba(2,132,199,0.22)' : 'rgba(56,189,248,0.22)';
         ctx.beginPath();
         ctx.moveTo(KEY_W, y + rowH);
         ctx.lineTo(w, y + rowH);
@@ -105,22 +111,23 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
       }
     }
 
-    // Vertical step grid
     for (let s = 0; s <= music.stepCount; s++) {
       const x = Math.round(KEY_W + s * stepW) + 0.5;
-      ctx.strokeStyle = s % 4 === 0 ? 'rgba(56,189,248,0.24)' : 'rgba(255,255,255,0.05)';
+      ctx.strokeStyle =
+        s % 4 === 0
+          ? isLight ? 'rgba(2,132,199,0.22)' : 'rgba(56,189,248,0.22)'
+          : isLight ? 'rgba(17,21,32,0.06)' : 'rgba(255,255,255,0.045)';
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
     }
 
-    // Active playhead step column highlight
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    // Active playhead column glow
+    ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.09)' : 'rgba(56, 189, 248, 0.09)';
     ctx.fillRect(KEY_W + activeStep * stepW, 0, stepW, h);
 
-    // Notes
-    const noteColor = selectedChannel?.color ?? '#22C55E';
+    const noteColor = selectedChannel?.color ?? '#34D399';
     for (const note of channelNotes) {
       if (note.pitch < PITCH_MIN || note.pitch > PITCH_MAX) continue;
       const row = PITCH_MAX - note.pitch;
@@ -131,31 +138,30 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
 
       ctx.fillStyle = noteColor;
       ctx.beginPath();
-      ctx.roundRect(nx, ny, nw, nh, 2.5);
+      ctx.roundRect(nx, ny, nw, nh, 3.5);
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
       ctx.fillRect(nx + nw - 3, ny + 1, 2, nh - 2);
 
       if (nh >= 8 && nw >= 22) {
-        ctx.fillStyle = '#0B0D12';
+        ctx.fillStyle = '#08090D';
         ctx.font = '700 8px "JetBrains Mono", monospace';
         const label = `${NOTE_NAMES[note.pitch % 12]}${Math.floor(note.pitch / 12) - 1}`;
-        ctx.fillText(label, nx + 3, ny + nh - 1.5);
+        ctx.fillText(label, nx + 4, ny + nh - 1.5);
       }
     }
 
-    // Cyan playhead line
     const phX = KEY_W + ((transport.beat * 4) % music.stepCount) * stepW;
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isLight ? '#0284C7' : '#38BDF8';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(phX, 0);
     ctx.lineTo(phX, h);
     ctx.stroke();
 
     ctx.restore();
-  }, [subView, rollSize, music.stepCount, channelNotes, selectedChannel, activeStep, transport.beat]);
+  }, [subView, rollSize, music.stepCount, channelNotes, selectedChannel, activeStep, transport.beat, theme]);
 
   const handlePianoRollClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!selectedChannel) return;
@@ -195,13 +201,13 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
   };
 
   return (
-    <section className="studio-bottom music-expanded">
+    <section className="studio-bottom">
       <div className="bottom-toolbar">
         <div className="topbar-group">
-          <span className="tag crimson">AI FL STUDIO · 音乐编曲台</span>
+          <span className="tag crimson">AI MUSIC DAW</span>
           <select
             className="select-input"
-            style={{ width: 165, padding: '2px 6px' }}
+            style={{ width: 168, padding: '3px 7px' }}
             value={music.activePatternId}
             onChange={(e) => onSelectPattern(e.target.value)}
           >
@@ -212,7 +218,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
             ))}
           </select>
           <span className="tag cyan mono">{music.bpm} BPM</span>
-          <span className="tag violet">Scale: {music.scaleLock}</span>
+          <span className="tag violet">{music.scaleLock}</span>
 
           <div className="scale-group">
             {([16, 32] as const).map((sc) => (
@@ -227,46 +233,29 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
             ))}
           </div>
 
-          <button
-            type="button"
-            className={`pill-btn ${subView === 'split' ? 'cyan' : ''}`}
-            onClick={() => setSubView('split')}
-          >
-            Rack + Piano Roll 鼓机与卷帘
+          <button type="button" className={`pill-btn ${subView === 'split' ? 'cyan' : ''}`} onClick={() => setSubView('split')}>
+            Rack + Piano Roll
           </button>
-          <button
-            type="button"
-            className={`pill-btn ${subView === 'mixer' ? 'cyan' : ''}`}
-            onClick={() => setSubView('mixer')}
-          >
+          <button type="button" className={`pill-btn ${subView === 'mixer' ? 'cyan' : ''}`} onClick={() => setSubView('mixer')}>
             Mixer 混音台
           </button>
         </div>
 
         <div className="topbar-group">
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={() => onQuickExportMusic('midi')}
-          >
-            <ExportIcon size={11} /> Export .mid
+          <button type="button" className="pill-btn" onClick={() => onQuickExportMusic('midi')}>
+            <ExportIcon size={11} /> .mid
           </button>
-          <button
-            type="button"
-            className="pill-btn cyan"
-            onClick={() => onQuickExportMusic('stems')}
-          >
-            <ExportIcon size={11} /> Export Stems 分轨
+          <button type="button" className="pill-btn cyan" onClick={() => onQuickExportMusic('stems')}>
+            <ExportIcon size={11} /> Stems 分轨
           </button>
         </div>
       </div>
 
       {subView === 'split' ? (
         <div className="music-grid-split">
-          {/* 16/32-Step Drum & Channel Sequencer Rack */}
           <div className="drum-rack">
             <div className="field-row" style={{ marginBottom: 2 }}>
-              <span className="card-sub">CHANNEL RACK · STEP SEQUENCER (Click to toggle)</span>
+              <span className="card-sub">CHANNEL RACK · STEP SEQUENCER</span>
               <span className="card-sub mono">Step {activeStep + 1}/{music.stepCount}</span>
             </div>
             {music.channels.map((ch) => (
@@ -277,7 +266,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                   role="button"
                   tabIndex={0}
                 >
-                  <span style={{ width: 6, height: 14, borderRadius: 2, background: ch.color, flexShrink: 0 }} />
+                  <span style={{ width: 6, height: 14, borderRadius: 3, background: ch.color, flexShrink: 0 }} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                     {ch.name}
                   </span>
@@ -290,6 +279,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                   type="button"
                   className={`track-mini-btn ${ch.muted ? 'on-mute' : ''}`}
                   onClick={() => onSelectChannel(ch.id, { muted: !ch.muted })}
+                  title="Mute Channel"
                 >
                   M
                 </button>
@@ -308,7 +298,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                         on ? 'active' : '',
                         idx === activeStep ? 'playing' : '',
                       ].join(' ')}
-                      style={on ? { background: ch.color, borderColor: ch.color } : undefined}
+                      style={on ? { background: ch.color, color: ch.color } : undefined}
                       onClick={() => onToggleStep(ch.id, idx)}
                       title={`${ch.name} · Step ${idx + 1}`}
                     />
@@ -318,22 +308,19 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
             ))}
           </div>
 
-          {/* Interactive Piano Roll Canvas */}
           <div className="piano-roll-wrap" ref={rollWrapRef}>
             <div
               style={{
                 position: 'absolute',
-                top: 4,
-                right: 8,
+                top: 6,
+                right: 10,
                 zIndex: 4,
                 pointerEvents: 'none',
                 display: 'flex',
                 gap: 6,
               }}
             >
-              <span className="tag cyan">
-                Piano Roll · {selectedChannel?.name ?? 'Channel'}
-              </span>
+              <span className="tag cyan">Piano Roll · {selectedChannel?.name ?? 'Channel'}</span>
               <span className="tag">Click: Add/Del · Shift+Click: Length</span>
             </div>
             <canvas
@@ -345,17 +332,16 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
           </div>
         </div>
       ) : (
-        /* Multi-Channel Mixer Console */
         <div className="mixer-strip-row">
           {music.mixer.map((strip) => (
             <div key={strip.id} className="mixer-ch">
-              <div style={{ fontSize: 10.5, fontWeight: 600, textAlign: 'center' }}>{strip.name}</div>
+              <div style={{ fontSize: 11, fontWeight: 600, textAlign: 'center' }}>{strip.name}</div>
               {strip.sidechainSource ? (
                 <span className={`tag ${strip.sidechainActive ? 'crimson' : ''}`} style={{ fontSize: 8.5 }}>
                   SC←{strip.sidechainSource}
                 </span>
               ) : (
-                <span className="tag" style={{ fontSize: 8.5, opacity: 0.5 }}>No SC</span>
+                <span className="tag" style={{ fontSize: 8.5, opacity: 0.55 }}>No SC</span>
               )}
 
               <div className="meter-pair">
@@ -363,19 +349,18 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                 <div className="meter-bar" style={{ height: `${Math.round(strip.peakR * 100)}%` }} />
               </div>
 
-              <input
-                type="range"
-                className="range-slider"
-                min={-36}
-                max={6}
-                step={0.5}
-                value={strip.gainDb}
-                onChange={(e) => onSetMixer(strip.id, { gainDb: Number(e.target.value) })}
-                title="Channel Gain dB"
-              />
-              <span className="mono" style={{ fontSize: 9.5, color: 'var(--accent-cyan)' }}>
-                {strip.gainDb.toFixed(1)} dB
-              </span>
+              <div style={{ width: '100%' }}>
+                <ScrubNumber
+                  value={strip.gainDb}
+                  min={-36}
+                  max={6}
+                  step={0.5}
+                  precision={1}
+                  unit="dB"
+                  defaultValue={0}
+                  onChange={(gainDb) => onSetMixer(strip.id, { gainDb })}
+                />
+              </div>
 
               <input
                 type="range"
@@ -388,7 +373,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                 title={`Pan ${strip.pan.toFixed(2)}`}
               />
 
-              <div style={{ display: 'flex', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 5 }}>
                 <button
                   type="button"
                   className={`track-mini-btn ${strip.muted ? 'on-mute' : ''}`}
@@ -407,7 +392,6 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
             </div>
           ))}
 
-          {/* Master Bus Strip */}
           <div className="mixer-ch master">
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-crimson)' }}>MASTER</div>
             <span className="tag green mono">{music.masterLufs.toFixed(1)} LUFS</span>

@@ -10,6 +10,8 @@ import type {
 } from '../ipc/types';
 import { ColorAndEditInspector } from './ColorAndEditInspector';
 import { InspectorMetaTabs } from './InspectorMetaTabs';
+import { CollapsibleCard } from './CollapsibleCard';
+import { ScrubNumber } from './ScrubNumber';
 import { CubeIcon, ExportIcon } from './Icons';
 
 interface InspectorPanelProps {
@@ -56,10 +58,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
           Perf 性能
         </button>
         <button type="button" className={`inspector-tab ${activeTab === 'inbox' ? 'active' : ''}`} onClick={() => onTabChange('inbox')}>
-          Inbox 指令 {pendingInboxCount > 0 && <span className="badge-count">{pendingInboxCount}</span>}
+          Inbox {pendingInboxCount > 0 && <span className="badge-count">{pendingInboxCount}</span>}
         </button>
         <button type="button" className={`inspector-tab ${activeTab === 'diagnostics' ? 'active' : ''}`} onClick={() => onTabChange('diagnostics')}>
-          Diag 诊断 {diagCount > 0 && <span className="badge-count">{diagCount}</span>}
+          Diag {diagCount > 0 && <span className="badge-count">{diagCount}</span>}
         </button>
       </div>
 
@@ -82,85 +84,123 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
         {activeTab === 'properties' && state.workspace === 'motion' && (
           <>
-            <div className="card">
-              <div className="card-title">
-                <span>Layer / Node Tree 保留式节点树</span>
-                <span className="tag cyan">{state.motionNodes.length} nodes</span>
-              </div>
+            <CollapsibleCard
+              title="Layer / Node Tree 节点树"
+              right={<span className="tag cyan mono">{state.motionNodes.length}</span>}
+            >
               <div className="tree-list">
                 {state.motionNodes.map((node) => (
                   <button
                     key={node.id}
                     type="button"
                     className={`tree-item ${selectedMotion?.id === node.id ? 'selected' : ''}`}
-                    style={{ paddingLeft: 7 + node.depth * 14 }}
+                    style={{ paddingLeft: 8 + node.depth * 14 }}
                     onClick={() => props.onSelectMotionNode(node.id)}
                   >
-                    <span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       <strong style={{ fontWeight: 500 }}>{node.label}</strong>{' '}
                       <span className="mono card-sub">{node.sourceFile}:{node.sourceLine}</span>
                     </span>
-                    <span className={`tag ${node.hasOverride ? 'crimson' : ''}`}>{node.hasOverride ? 'OVR' : node.kind}</span>
+                    <span className={`tag ${node.hasOverride ? 'crimson' : ''}`}>
+                      {node.hasOverride ? 'OVR' : node.kind}
+                    </span>
                   </button>
                 ))}
               </div>
-            </div>
+            </CollapsibleCard>
 
             {selectedMotion && (
-              <div className="card">
-                <div className="card-title">
-                  <span>Live Overrides · {selectedMotion.id}</span>
-                  {selectedMotion.hasOverride && (
-                    <button type="button" className="tag crimson" onClick={() => props.onClearOverride(selectedMotion.id)}>
-                      Reset 重置
+              <CollapsibleCard
+                title={`Overrides · ${selectedMotion.label}`}
+                right={
+                  selectedMotion.hasOverride ? (
+                    <button
+                      type="button"
+                      className="tag crimson"
+                      onClick={() => props.onClearOverride(selectedMotion.id)}
+                      title="Reset all overrides on this node"
+                    >
+                      Reset All
                     </button>
-                  )}
-                </div>
-                {Object.entries(selectedMotion.props).map(([prop, val]) => (
-                  <div key={prop} className="field-row">
-                    <span className="field-label mono">{prop}</span>
-                    {typeof val === 'number' ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '62%' }}>
-                        <input
-                          type="range"
-                          className="range-slider"
-                          min={0}
-                          max={val > 10 ? Math.max(120, val * 2) : 5}
-                          step={val > 10 ? 1 : 0.05}
-                          value={val}
-                          onChange={(e) => props.onSetOverride(selectedMotion.id, prop, Number(e.target.value))}
-                        />
-                        <input
-                          type="number"
-                          className="num-input mono"
-                          style={{ width: 58 }}
-                          value={val}
-                          onChange={(e) => props.onSetOverride(selectedMotion.id, prop, Number(e.target.value))}
-                        />
+                  ) : (
+                    <span className="tag mono">{selectedMotion.kind}</span>
+                  )
+                }
+              >
+                {Object.entries(selectedMotion.props).map(([prop, val]) => {
+                  const ovr = state.overrides.find(
+                    (o) => o.nodeId === selectedMotion.id && o.prop === prop,
+                  );
+                  if (typeof val === 'number') {
+                    const isSmall = Math.abs(val) <= 5 && prop !== 'y' && prop !== 'x' && prop !== 'fontSize';
+                    const min = prop === 'opacity' || prop === 'glow' || prop === 'vignette' || prop === 'scanlines' ? 0 : isSmall ? 0 : -400;
+                    const max = prop === 'opacity' || prop === 'vignette' || prop === 'scanlines' ? 1 : isSmall ? 10 : Math.max(240, Math.abs(val) * 2.5);
+                    const step = isSmall ? 0.02 : 1;
+                    return (
+                      <ScrubNumber
+                        key={prop}
+                        label={prop}
+                        value={val}
+                        min={min}
+                        max={max}
+                        step={step}
+                        precision={isSmall ? 2 : 0}
+                        isModified={Boolean(ovr)}
+                        onChange={(next) => props.onSetOverride(selectedMotion.id, prop, next)}
+                        onReset={ovr ? () => props.onClearOverride(selectedMotion.id, prop) : undefined}
+                      />
+                    );
+                  }
+                  if (typeof val === 'string' && val.startsWith('#')) {
+                    return (
+                      <div key={prop} className="field-row">
+                        <span className="field-label mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {ovr && <span className="scrub-dot" />}
+                          {prop}
+                        </span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span className="mono card-sub">{val}</span>
+                          <input
+                            type="color"
+                            className="color-swatch-btn"
+                            value={val}
+                            onChange={(e) => props.onSetOverride(selectedMotion.id, prop, e.target.value)}
+                          />
+                        </div>
                       </div>
-                    ) : typeof val === 'string' && val.startsWith('#') ? (
-                      <input type="color" value={val} onChange={(e) => props.onSetOverride(selectedMotion.id, prop, e.target.value)} style={{ width: 42, height: 22, background: 'none', border: 'none' }} />
-                    ) : (
-                      <input type="text" className="text-input mono" style={{ width: '62%' }} value={String(val)} onChange={(e) => props.onSetOverride(selectedMotion.id, prop, e.target.value)} />
-                    )}
-                  </div>
-                ))}
-              </div>
+                    );
+                  }
+                  return (
+                    <div key={prop} className="field-row">
+                      <span className="field-label mono">{prop}</span>
+                      <input
+                        type="text"
+                        className="text-input mono"
+                        style={{ width: '62%' }}
+                        value={String(val)}
+                        onChange={(e) => props.onSetOverride(selectedMotion.id, prop, e.target.value)}
+                      />
+                    </div>
+                  );
+                })}
+                <div className="card-sub">
+                  Tip: Drag any numeric pill to scrub · Shift = 0.1× · Double-click to reset override
+                </div>
+              </CollapsibleCard>
             )}
           </>
         )}
 
         {activeTab === 'properties' && state.workspace === 'music' && selectedMusicCh && (
-          <div className="card">
-            <div className="card-title">
-              <span>Synth & Channel · {selectedMusicCh.name}</span>
-              <span className="tag violet">{selectedMusicCh.engine.toUpperCase()}</span>
-            </div>
+          <CollapsibleCard
+            title={`Synth · ${selectedMusicCh.name}`}
+            right={<span className="tag violet">{selectedMusicCh.engine.toUpperCase()}</span>}
+          >
             <div className="field-row">
               <span className="field-label">Engine 引擎</span>
               <select
                 className="select-input"
-                style={{ width: '58%' }}
+                style={{ width: '60%' }}
                 value={selectedMusicCh.engine}
                 onChange={(e) => props.onUpdateMusicChannel(selectedMusicCh.id, { engine: e.target.value as SynthEngineKind })}
               >
@@ -172,44 +212,37 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               </select>
             </div>
             {selectedMusicCh.sf2Preset && (
-              <div className="field-row"><span className="card-sub">SF2 Preset</span><span className="tag green">{selectedMusicCh.sf2Preset}</span></div>
+              <div className="field-row">
+                <span className="card-sub">SF2 Preset</span>
+                <span className="tag green">{selectedMusicCh.sf2Preset}</span>
+              </div>
             )}
-            {[
-              { key: 'cutoffHz', label: 'Cutoff 截止频率', min: 120, max: 18000, step: 50, unit: 'Hz' },
-              { key: 'resonance', label: 'Resonance 谐振', min: 0, max: 0.95, step: 0.02, unit: '' },
-              { key: 'attackMs', label: 'Attack 起音', min: 1, max: 400, step: 1, unit: 'ms' },
-              { key: 'releaseMs', label: 'Release 释音', min: 20, max: 1200, step: 10, unit: 'ms' },
-              { key: 'reverbSend', label: 'Reverb Send 混响', min: 0, max: 1, step: 0.02, unit: '' },
-              { key: 'delaySend', label: 'Delay Send 延迟', min: 0, max: 1, step: 0.02, unit: '' },
-            ].map((ctl) => {
-              const v = Number(selectedMusicCh[ctl.key as keyof MusicChannel] ?? 0);
-              return (
-                <div key={ctl.key}>
-                  <div className="field-row">
-                    <span className="card-sub">{ctl.label}</span>
-                    <span className="mono card-sub">{v.toFixed(ctl.step < 1 ? 2 : 0)}{ctl.unit}</span>
-                  </div>
-                  <input type="range" className="range-slider" min={ctl.min} max={ctl.max} step={ctl.step} value={v} onChange={(e) => props.onUpdateMusicChannel(selectedMusicCh.id, { [ctl.key]: Number(e.target.value) })} />
-                </div>
-              );
-            })}
-          </div>
+            <div className="field-grid-2">
+              <ScrubNumber label="Cutoff" value={selectedMusicCh.cutoffHz} min={120} max={18000} step={50} unit="Hz" onChange={(cutoffHz) => props.onUpdateMusicChannel(selectedMusicCh.id, { cutoffHz })} />
+              <ScrubNumber label="Resonance" value={selectedMusicCh.resonance} min={0} max={0.95} step={0.02} precision={2} onChange={(resonance) => props.onUpdateMusicChannel(selectedMusicCh.id, { resonance })} />
+              <ScrubNumber label="Attack" value={selectedMusicCh.attackMs} min={1} max={400} step={1} unit="ms" onChange={(attackMs) => props.onUpdateMusicChannel(selectedMusicCh.id, { attackMs })} />
+              <ScrubNumber label="Release" value={selectedMusicCh.releaseMs} min={20} max={1200} step={10} unit="ms" onChange={(releaseMs) => props.onUpdateMusicChannel(selectedMusicCh.id, { releaseMs })} />
+              <ScrubNumber label="Unison" value={selectedMusicCh.unison} min={1} max={8} step={1} onChange={(unison) => props.onUpdateMusicChannel(selectedMusicCh.id, { unison })} />
+              <ScrubNumber label="Detune" value={selectedMusicCh.detune} min={0} max={1} step={0.02} precision={2} onChange={(detune) => props.onUpdateMusicChannel(selectedMusicCh.id, { detune })} />
+              <ScrubNumber label="Reverb 混响" value={selectedMusicCh.reverbSend} min={0} max={1} step={0.02} precision={2} onChange={(reverbSend) => props.onUpdateMusicChannel(selectedMusicCh.id, { reverbSend })} />
+              <ScrubNumber label="Delay 延迟" value={selectedMusicCh.delaySend} min={0} max={1} step={0.02} precision={2} onChange={(delaySend) => props.onUpdateMusicChannel(selectedMusicCh.id, { delaySend })} />
+            </div>
+          </CollapsibleCard>
         )}
 
         {activeTab === 'properties' && state.workspace === 'forge3d' && (
           <>
-            <div className="card">
-              <div className="card-title">
-                <span>Parametric / SDF Tree 参数与雕刻树</span>
-                <span className="mono card-sub">{state.forge3d.triangleCount.toLocaleString()} tris</span>
-              </div>
+            <CollapsibleCard
+              title="Parametric / SDF Tree 雕刻树"
+              right={<span className="mono card-sub">{state.forge3d.triangleCount.toLocaleString()} tris</span>}
+            >
               <div className="tree-list">
                 {state.forge3d.nodes.map((node) => (
                   <button
                     key={node.id}
                     type="button"
                     className={`tree-item ${selectedForgeNode?.id === node.id ? 'selected' : ''}`}
-                    style={{ paddingLeft: 7 + node.depth * 14 }}
+                    style={{ paddingLeft: 8 + node.depth * 14 }}
                     onClick={() => props.onSelectForgeNode(node.id)}
                   >
                     <span>{node.name}</span>
@@ -217,52 +250,58 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   </button>
                 ))}
               </div>
-            </div>
+            </CollapsibleCard>
 
             {activeForgeMat && (
-              <div className="card">
-                <div className="card-title">
-                  <span>Material PBR · {activeForgeMat.name}</span>
-                  <input type="color" value={activeForgeMat.baseColor} onChange={(e) => props.onUpdateForgeMaterial(activeForgeMat.id, { baseColor: e.target.value })} style={{ width: 28, height: 18, background: 'none', border: 'none' }} />
+              <CollapsibleCard
+                title={`PBR · ${activeForgeMat.name}`}
+                right={
+                  <input
+                    type="color"
+                    className="color-swatch-btn"
+                    value={activeForgeMat.baseColor}
+                    onChange={(e) => props.onUpdateForgeMaterial(activeForgeMat.id, { baseColor: e.target.value })}
+                    title="Base Albedo Color"
+                  />
+                }
+              >
+                <div className="field-grid-2">
+                  <ScrubNumber label="Metallic" value={activeForgeMat.metallic} min={0} max={1} step={0.02} precision={2} onChange={(metallic) => props.onUpdateForgeMaterial(activeForgeMat.id, { metallic })} />
+                  <ScrubNumber label="Roughness" value={activeForgeMat.roughness} min={0.02} max={1} step={0.02} precision={2} onChange={(roughness) => props.onUpdateForgeMaterial(activeForgeMat.id, { roughness })} />
+                  <ScrubNumber label="Emissive" value={activeForgeMat.emissive} min={0} max={3} step={0.05} precision={2} onChange={(emissive) => props.onUpdateForgeMaterial(activeForgeMat.id, { emissive })} />
+                  <ScrubNumber label="Transmit" value={activeForgeMat.transmission} min={0} max={1} step={0.02} precision={2} onChange={(transmission) => props.onUpdateForgeMaterial(activeForgeMat.id, { transmission })} />
                 </div>
-                {([
-                  ['metallic', 'Metallic 金属度', 0, 1],
-                  ['roughness', 'Roughness 粗糙度', 0.02, 1],
-                  ['emissive', 'Emissive 自发光', 0, 3],
-                  ['transmission', 'Transmission 透射', 0, 1],
-                ] as const).map(([field, label, min, max]) => (
-                  <div key={field}>
-                    <div className="field-row"><span className="card-sub">{label}</span><span className="mono card-sub">{activeForgeMat[field].toFixed(2)}</span></div>
-                    <input type="range" className="range-slider" min={min} max={max} step={0.02} value={activeForgeMat[field]} onChange={(e) => props.onUpdateForgeMaterial(activeForgeMat.id, { [field]: Number(e.target.value) })} />
-                  </div>
-                ))}
-              </div>
+                <ScrubNumber label="IOR 折射率" value={activeForgeMat.ior} min={1} max={2.4} step={0.02} precision={2} defaultValue={1.5} onChange={(ior) => props.onUpdateForgeMaterial(activeForgeMat.id, { ior })} />
+              </CollapsibleCard>
             )}
 
-            <div className="card">
-              <div className="card-title">
-                <span>Skeleton / IK & Animation 骨骼与动画</span>
-                <span className="tag cyan">{state.forge3d.skeletonJoints.length} joints</span>
-              </div>
+            <CollapsibleCard
+              title="Skeleton / IK & Blender Bridge"
+              right={<span className="tag cyan">{state.forge3d.skeletonJoints.length} joints</span>}
+            >
               <select className="select-input" value={state.forge3d.activeAnimationId} onChange={(e) => props.onSelectForgeAnim(e.target.value)}>
                 {state.forge3d.animations.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name} · {a.durationSec}s {a.beatSync ? '(Beat Sync)' : ''}</option>
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {a.durationSec}s {a.beatSync ? '(Beat Sync)' : ''}
+                  </option>
                 ))}
               </select>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                 {state.forge3d.skeletonJoints.map((j) => (
-                  <span key={j.id} className={`tag ${j.ikTarget ? 'cyan' : ''}`}>{j.name}</span>
+                  <span key={j.id} className={`tag ${j.ikTarget ? 'cyan' : ''}`}>
+                    {j.name}
+                  </span>
                 ))}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 2 }}>
                 <button type="button" className="pill-btn primary" style={{ justifyContent: 'center' }} onClick={() => props.onExportBlender(false)}>
                   <CubeIcon size={12} /> Export .glb to Blender 导出标准GLB
                 </button>
                 <button type="button" className="pill-btn cyan" style={{ justifyContent: 'center' }} onClick={() => props.onExportBlender(true)}>
-                  <ExportIcon size={12} /> Generate import_to_blender.py 生成脚本
+                  <ExportIcon size={12} /> Generate import_to_blender.py
                 </button>
               </div>
-            </div>
+            </CollapsibleCard>
           </>
         )}
       </div>

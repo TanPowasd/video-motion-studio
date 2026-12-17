@@ -1,21 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
-  HotReloadError,
   InboxCreatePayload,
-  ProjectMeta,
+  PreviewScale,
+  StudioState,
   ViewportBounds,
   ViewportTool,
-  WorkspaceMode,
 } from '../ipc/types';
-import { AlertIcon, BoxIcon, BrushIcon, CloseIcon, CursorIcon, OrbitIcon } from './Icons';
+import {
+  AlertIcon,
+  BoxIcon,
+  BrushIcon,
+  CursorIcon,
+  InboxIcon,
+  OrbitIcon,
+  ZenIcon,
+} from './Icons';
+import { MockViewportCanvas } from './MockViewportCanvas';
+import { ViewportHud } from './ViewportHud';
 
 interface ViewportOverlayProps {
   isNativeHost: boolean;
-  workspace: WorkspaceMode;
-  project: ProjectMeta;
+  state: StudioState;
   tool: ViewportTool;
-  hotReloadError: HotReloadError | null;
+  zenMode: boolean;
+  layoutKey: string;
   onToolChange: (tool: ViewportTool) => void;
+  onQuickInbox: () => void;
+  onExitZen: () => void;
+  onPlayToggle: () => void;
+  onLoopToggle: () => void;
+  onStep: (delta: number) => void;
+  onPreviewScale: (scale: PreviewScale) => void;
   onBoundsChange: (bounds: ViewportBounds) => void;
   onViewportPointer: (payload: {
     kind: 'click' | 'orbit';
@@ -36,28 +51,38 @@ interface NormPoint {
 
 export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   isNativeHost,
-  workspace,
-  project,
+  state,
   tool,
-  hotReloadError,
+  zenMode,
+  layoutKey,
   onToolChange,
+  onQuickInbox,
+  onExitZen,
+  onPlayToggle,
+  onLoopToggle,
+  onStep,
+  onPreviewScale,
   onBoundsChange,
   onViewportPointer,
   onSubmitInbox,
   onOpenDiagnostics,
 }) => {
+  const { workspace, transport, diagnostics } = state;
+  const hotReloadError = diagnostics.hotReloadError;
+
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const lastBoundsRef = useRef<string>('');
   const [safeArea, setSafeArea] = useState(false);
   const [boundsInfo, setBoundsInfo] = useState<ViewportBounds | null>(null);
 
-  // Canvas Inbox overlay geometry (normalized 0..1)
   const [boxNorm, setBoxNorm] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [strokes, setStrokes] = useState<NormPoint[][]>([]);
   const [drawing, setDrawing] = useState(false);
   const dragOriginRef = useRef<NormPoint | null>(null);
   const orbitPrevRef = useRef<{ x: number; y: number } | null>(null);
   const [promptText, setPromptText] = useState('');
+  const [mockOrbit, setMockOrbit] = useState({ yaw: 0.45, pitch: 0.24, zoom: 1 });
 
   useEffect(() => {
     const el = slotRef.current;
@@ -84,14 +109,16 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     };
 
     emitBounds();
+    const rafId = window.requestAnimationFrame(emitBounds);
     const ro = new ResizeObserver(emitBounds);
     ro.observe(el);
     window.addEventListener('resize', emitBounds);
     return () => {
+      window.cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('resize', emitBounds);
     };
-  }, [onBoundsChange]);
+  }, [onBoundsChange, layoutKey]);
 
   const toNorm = (e: React.PointerEvent): NormPoint => {
     const rect = slotRef.current?.getBoundingClientRect();
@@ -144,11 +171,16 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   const handleDrawPointerUp = () => {
     setDrawing(false);
     dragOriginRef.current = null;
+    window.setTimeout(() => inputRef.current?.focus(), 20);
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.vp-hud-top-left, .vp-hud-top-right, .vp-hud-top-center, .vp-hud-bottom')) {
+    if (
+      target.closest(
+        '.vp-hud-top-left, .vp-hud-top-right, .vp-hud-top-center, .vp-tool-dock, .vp-bottom-stack',
+      )
+    ) {
       return;
     }
     if (tool === 'orbit') {
@@ -166,6 +198,13 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       const dy = e.clientY - orbitPrevRef.current.y;
       orbitPrevRef.current = { x: e.clientX, y: e.clientY };
       const pt = toNorm(e);
+      if (!isNativeHost) {
+        setMockOrbit((o) => ({
+          ...o,
+          yaw: o.yaw + dx * 0.012,
+          pitch: Math.max(-1.1, Math.min(1.1, o.pitch + dy * 0.01)),
+        }));
+      }
       onViewportPointer({ kind: 'orbit', nx: pt.x, ny: pt.y, dx, dy });
     }
   };
@@ -176,6 +215,12 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (workspace === 'forge3d' || tool === 'orbit') {
+      if (!isNativeHost) {
+        setMockOrbit((o) => ({
+          ...o,
+          zoom: Math.max(0.55, Math.min(1.85, o.zoom - e.deltaY * 0.001)),
+        }));
+      }
       onViewportPointer({ kind: 'orbit', nx: 0.5, ny: 0.5, wheel: e.deltaY });
     }
   };
@@ -198,6 +243,11 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     onToolChange('select');
   };
 
+  const appendChip = (chip: string) => {
+    setPromptText((prev) => (prev.trim() ? `${prev.trim()}，${chip}` : chip));
+    inputRef.current?.focus();
+  };
+
   return (
     <section
       id="viewport-slot"
@@ -208,38 +258,17 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       onPointerUp={tool === 'orbit' ? handleStagePointerUp : undefined}
       onWheel={handleWheel}
     >
-      {/* Standalone browser preview placeholder (never shown inside native wgpu host) */}
-      {!isNativeHost && (
-        <>
-          <div className="mock-stage-grid" />
-          <div className="mock-stage-center">
-            <div className="mock-stage-frame">
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-cyan)' }}>
-                ZERO-COPY WGPU VIEWPORT SLOT · 原生渲染视口槽位
-              </div>
-              <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                {project.width}×{project.height}@{project.fps}fps · Slot{' '}
-                {boundsInfo ? `${boundsInfo.width}×${boundsInfo.height}px (DPR ${boundsInfo.dpr.toFixed(2)})` : 'measuring…'}
-              </div>
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                Standalone Browser Mock Preview — transparent cutout in vmotion-studio.exe
-              </div>
-            </div>
-          </div>
-        </>
-      )}
+      {!isNativeHost && <MockViewportCanvas state={state} orbit={mockOrbit} />}
 
-      {/* Non-blocking Safe-Area Title (80%) & Action (90%) Guides */}
       {safeArea && (
         <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(56,189,248,0.55)" strokeWidth="0.25" strokeDasharray="1.2 1" />
-          <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(225,29,72,0.55)" strokeWidth="0.25" strokeDasharray="1 1" />
-          <line x1="50" y1="47" x2="50" y2="53" stroke="rgba(56,189,248,0.6)" strokeWidth="0.25" />
-          <line x1="47" y1="50" x2="53" y2="50" stroke="rgba(56,189,248,0.6)" strokeWidth="0.25" />
+          <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(56,189,248,0.52)" strokeWidth="0.22" strokeDasharray="1.2 1" />
+          <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(225,29,72,0.52)" strokeWidth="0.22" strokeDasharray="1 1" />
+          <line x1="50" y1="47.5" x2="50" y2="52.5" stroke="rgba(56,189,248,0.58)" strokeWidth="0.22" />
+          <line x1="47.5" y1="50" x2="52.5" y2="50" stroke="rgba(56,189,248,0.58)" strokeWidth="0.22" />
         </svg>
       )}
 
-      {/* Interactive Canvas Inbox Mask Surface (strictly mounted when Box/Brush active) */}
       {(tool === 'box' || tool === 'brush') && (
         <svg
           className="vp-draw-surface"
@@ -255,9 +284,10 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
               y={boxNorm.y * 1000}
               width={boxNorm.w * 1000}
               height={boxNorm.h * 1000}
+              rx="6"
               fill="rgba(56, 189, 248, 0.14)"
               stroke="#38BDF8"
-              strokeWidth="2.5"
+              strokeWidth="2.4"
               strokeDasharray="8 5"
             />
           )}
@@ -265,7 +295,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
             <polyline
               key={idx}
               fill="none"
-              stroke="rgba(225, 29, 72, 0.85)"
+              stroke="rgba(225, 29, 72, 0.86)"
               strokeWidth="16"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -275,40 +305,31 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         </svg>
       )}
 
-      {/* Edge-only Top-Left HUD */}
-      <div className="vp-hud-top-left">
+      <div className={`vp-hud-top-left ${zenMode ? 'zen-subtle' : ''}`}>
         <span className="vp-pill mono">
           <span
             style={{
               width: 6,
               height: 6,
               borderRadius: '50%',
-              background: isNativeHost ? 'var(--accent-green)' : 'var(--accent-amber)',
+              background: isNativeHost ? 'var(--accent-green)' : 'var(--accent-cyan)',
+              boxShadow: isNativeHost ? '0 0 8px var(--accent-green)' : '0 0 8px var(--accent-cyan)',
             }}
           />
-          {isNativeHost ? 'wgpu 0-copy' : 'mock-host'}
+          {isNativeHost ? 'wgpu 0-copy' : 'Live Preview'}
         </span>
-        <button
-          type="button"
-          className={`vp-pill ${safeArea ? 'active' : ''}`}
-          onClick={() => setSafeArea((v) => !v)}
-          title="Toggle Broadcast Title/Action Safe Area Guides 安全框"
-        >
-          Safe Area 安全框
-        </button>
-        {boundsInfo && (
+        {boundsInfo && !zenMode && (
           <span className="vp-pill mono" style={{ fontSize: 10 }}>
             {boundsInfo.width}×{boundsInfo.height}
           </span>
         )}
       </div>
 
-      {/* Edge-only Top-Center Last-Good-Frame Hot-Reload Error Banner */}
       {hotReloadError && (
         <div className="vp-hud-top-center">
           <div className="vp-error-banner" role="status">
             <AlertIcon size={14} />
-            <span className="tag crimson">Last-Good Frame 保留健康帧</span>
+            <span className="tag crimson">Last-Good Frame</span>
             <span className="vp-error-text mono">
               {hotReloadError.file}:{hotReloadError.line}:{hotReloadError.col} — {hotReloadError.message}
             </span>
@@ -319,95 +340,57 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         </div>
       )}
 
-      {/* Edge-only Top-Right Canvas Inbox Tool Toggle */}
-      <div className="vp-hud-top-right">
-        <button
-          type="button"
-          className={`vp-pill ${tool === 'select' ? 'active' : ''}`}
-          onClick={() => {
-            clearMask();
-            onToolChange('select');
-          }}
-          title="Select Node 选择"
-        >
-          <CursorIcon size={12} /> Select 选择
-        </button>
-        <button
-          type="button"
-          className={`vp-pill ${tool === 'box' ? 'active' : ''}`}
-          onClick={() => {
-            clearMask();
-            onToolChange('box');
-          }}
-          title="Canvas Inbox Box Mask 框选指令"
-        >
-          <BoxIcon size={12} /> Box 框选
-        </button>
-        <button
-          type="button"
-          className={`vp-pill ${tool === 'brush' ? 'active' : ''}`}
-          onClick={() => {
-            clearMask();
-            onToolChange('brush');
-          }}
-          title="Canvas Inbox Brush Mask 画笔涂抹"
-        >
-          <BrushIcon size={12} /> Brush 画笔
-        </button>
-        {workspace === 'forge3d' && (
-          <button
-            type="button"
-            className={`vp-pill ${tool === 'orbit' ? 'active' : ''}`}
-            onClick={() => {
-              clearMask();
-              onToolChange('orbit');
-            }}
-            title="Orbit 3D Viewport Camera 旋转视角"
-          >
-            <OrbitIcon size={12} /> Orbit 视角
+      {zenMode && (
+        <div className="vp-hud-top-right">
+          <button type="button" className="vp-pill active" onClick={onExitZen} title="Exit Zen Cinema Mode (Tab)">
+            <ZenIcon size={12} />
+            <span>Exit Zen</span>
+            <span className="kbd">Tab</span>
           </button>
-        )}
-      </div>
-
-      {/* Bottom-Edge Canvas Inbox Prompt Submission Bar (only shown while Box/Brush armed) */}
-      {(tool === 'box' || tool === 'brush') && (
-        <div className="vp-hud-bottom">
-          <form className="vp-inbox-bar" onSubmit={submitInbox}>
-            <span className="tag cyan">
-              {tool === 'box' ? 'BOX 框选' : 'BRUSH 画笔'}
-            </span>
-            <input
-              type="text"
-              className="vp-inbox-input"
-              placeholder={
-                hasMask
-                  ? 'Describe edit for external AI Agent… 输入给 AI 的修改指令'
-                  : 'Draw a region on the viewport first, then enter prompt… 先在画面框选或涂抹'
-              }
-              value={promptText}
-              onChange={(e) => setPromptText(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="pill-btn primary"
-              disabled={!hasMask || !promptText.trim()}
-            >
-              Send Inbox 派单
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => {
-                clearMask();
-                onToolChange('select');
-              }}
-              title="Cancel Mask"
-            >
-              <CloseIcon size={13} />
-            </button>
-          </form>
         </div>
       )}
+
+      {!zenMode && (
+        <div className="vp-tool-dock" role="toolbar" aria-label="Viewport tools">
+          <button type="button" className={`vp-tool-btn ${tool === 'select' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('select'); }} title="Select Node 选择节点 (V)">
+            <CursorIcon size={15} /><span className="vp-tool-key">V</span>
+          </button>
+          <button type="button" className={`vp-tool-btn ${tool === 'box' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('box'); }} title="Canvas Inbox Box Mask 框选指令 (B)">
+            <BoxIcon size={15} /><span className="vp-tool-key">B</span>
+          </button>
+          <button type="button" className={`vp-tool-btn ${tool === 'brush' ? 'active-crimson' : ''}`} onClick={() => { clearMask(); onToolChange('brush'); }} title="Canvas Inbox Brush Mask 画笔涂抹 (P)">
+            <BrushIcon size={15} /><span className="vp-tool-key">P</span>
+          </button>
+          <button type="button" className={`vp-tool-btn ${tool === 'orbit' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('orbit'); }} title="Orbit 3D Camera 3D视角旋转 (O)">
+            <OrbitIcon size={15} /><span className="vp-tool-key">O</span>
+          </button>
+          <div className="vp-tool-sep" />
+          <button type="button" className="vp-tool-btn" onClick={onQuickInbox} title="Quick AI Canvas Inbox 指哪改哪 (I)">
+            <InboxIcon size={15} /><span className="vp-tool-key">I</span>
+          </button>
+        </div>
+      )}
+
+      <ViewportHud
+        tool={tool}
+        transport={transport}
+        safeArea={safeArea}
+        hasMask={hasMask}
+        promptText={promptText}
+        inputRef={inputRef}
+        onPromptChange={setPromptText}
+        onAppendChip={appendChip}
+        onSubmitInbox={submitInbox}
+        onCancelMask={() => {
+          clearMask();
+          onToolChange('select');
+        }}
+        onPlayToggle={onPlayToggle}
+        onLoopToggle={onLoopToggle}
+        onStep={onStep}
+        onPreviewScale={onPreviewScale}
+        onToggleSafeArea={() => setSafeArea((v) => !v)}
+      />
     </section>
   );
 };

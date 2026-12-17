@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CurveChannels, EditInspectorState } from '../ipc/types';
+import { CollapsibleCard } from './CollapsibleCard';
+import { ScrubNumber } from './ScrubNumber';
 
 interface ColorAndEditInspectorProps {
   clipLabel: string | null;
@@ -18,14 +20,13 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
 
-  // Compute UI handle offsets from RGB tuple relative to neutral
   const dx = Math.max(-1, Math.min(1, (rgb[0] - rgb[2]) * 1.4));
   const dy = Math.max(-1, Math.min(1, ((rgb[0] + rgb[2]) * 0.5 - rgb[1]) * 1.4));
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const size = 82;
+    const size = 86;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size * dpr;
     canvas.height = size * dpr;
@@ -38,30 +39,28 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
     const cy = size / 2;
     const r = size / 2 - 3;
 
-    // Color wheel ring via conic hue segments
-    for (let deg = 0; deg < 360; deg += 3) {
+    for (let deg = 0; deg < 360; deg += 2) {
       const a0 = ((deg - 1) * Math.PI) / 180;
-      const a1 = ((deg + 3) * Math.PI) / 180;
+      const a1 = ((deg + 2) * Math.PI) / 180;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, a0, a1);
       ctx.closePath();
-      ctx.fillStyle = `hsl(${deg}, 75%, 45%)`;
+      ctx.fillStyle = `hsl(${deg}, 78%, 48%)`;
       ctx.fill();
     }
 
-    // Center obsidian fade for precision grading
     const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
-    grad.addColorStop(0, '#141926');
-    grad.addColorStop(0.72, 'rgba(20, 25, 38, 0.72)');
-    grad.addColorStop(1, 'rgba(20, 25, 38, 0.15)');
+    grad.addColorStop(0, '#121622');
+    grad.addColorStop(0.66, 'rgba(18, 22, 34, 0.72)');
+    grad.addColorStop(1, 'rgba(18, 22, 34, 0.14)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crosshair
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    // Precision crosshair + inner ring
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - r, cy);
@@ -70,14 +69,30 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
     ctx.lineTo(cx, cy + r);
     ctx.stroke();
 
-    // Reticle
-    const px = cx + dx * (r - 6);
-    const py = cy + dy * (r - 6);
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * 0.48, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.stroke();
+
+    // Glowing reticle + vector line from center
+    const px = cx + dx * (r - 7);
+    const py = cy + dy * (r - 7);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0B0D14';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.8;
+    ctx.shadowColor = '#38BDF8';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.arc(px, py, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
 
     ctx.restore();
   }, [dx, dy]);
@@ -111,7 +126,7 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
         onDoubleClick={() => onChange([neutral, neutral, neutral])}
         title="Drag to grade · Double-click to reset"
       />
-      <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{label}</span>
+      <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--text-secondary)' }}>{label}</span>
     </div>
   );
 };
@@ -125,17 +140,17 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
   const curveRef = useRef<HTMLCanvasElement | null>(null);
 
   const curveColors: Record<keyof CurveChannels, string> = {
-    luma: '#EEF2F8',
+    luma: '#F1F4FA',
     r: '#F43F5E',
-    g: '#22C55E',
+    g: '#34D399',
     b: '#38BDF8',
   };
 
   useEffect(() => {
     const canvas = curveRef.current;
     if (!canvas) return;
-    const w = 300;
-    const h = 118;
+    const w = 310;
+    const h = 126;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -144,10 +159,10 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#0E1118';
+    ctx.fillStyle = '#0C0F17';
     ctx.fillRect(0, 0, w, h);
 
-    // 4x4 grid + neutral diagonal
+    // Subtle 4x4 grid + neutral diagonal
     ctx.strokeStyle = 'rgba(255,255,255,0.06)';
     for (let i = 1; i < 4; i++) {
       ctx.beginPath();
@@ -168,21 +183,28 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
     const pts = [...state.curves[curveChannel]].sort((a, b) => a.x - b.x);
     ctx.strokeStyle = curveColors[curveChannel];
     ctx.lineWidth = 2;
+    ctx.shadowColor = curveColors[curveChannel];
+    ctx.shadowBlur = 8;
     ctx.beginPath();
     pts.forEach((p, i) => {
       const px = p.x * w;
       const py = (1 - p.y) * h;
       if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      else {
+        const prev = pts[i - 1];
+        const cpx = ((prev.x + p.x) * 0.5) * w;
+        ctx.quadraticCurveTo(cpx, (1 - prev.y) * h, px, py);
+      }
     });
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     for (const p of pts) {
-      ctx.fillStyle = '#0B0D12';
+      ctx.fillStyle = '#0C0F17';
       ctx.strokeStyle = curveColors[curveChannel];
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(p.x * w, (1 - p.y) * h, 4, 0, Math.PI * 2);
+      ctx.arc(p.x * w, (1 - p.y) * h, 4.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -199,85 +221,107 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
     onPatch({ curves: { ...state.curves, [curveChannel]: next } });
   };
 
+  const resetCurveChannel = () => {
+    onPatch({
+      curves: {
+        ...state.curves,
+        [curveChannel]: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }],
+      },
+    });
+  };
+
   const { transform, grade, chromaKey, vectorMask, scopes } = state;
+  const maxHist = Math.max(1, ...scopes.histogramLuma);
 
   return (
     <>
-      <div className="card">
-        <div className="card-title">
-          <span>Transform & Speed 变换与变速</span>
-          <span className="tag cyan">{clipLabel ?? 'Master'}</span>
-        </div>
-        <div className="field-grid-3">
-          <div>
-            <div className="card-sub">Pos X</div>
-            <input
-              type="number"
-              className="num-input mono"
-              value={transform.x}
-              onChange={(e) => onPatch({ transform: { ...transform, x: Number(e.target.value) } })}
-            />
-          </div>
-          <div>
-            <div className="card-sub">Pos Y</div>
-            <input
-              type="number"
-              className="num-input mono"
-              value={transform.y}
-              onChange={(e) => onPatch({ transform: { ...transform, y: Number(e.target.value) } })}
-            />
-          </div>
-          <div>
-            <div className="card-sub">Scale 缩放</div>
-            <input
-              type="number"
-              step={0.05}
-              className="num-input mono"
-              value={transform.scale}
-              onChange={(e) => onPatch({ transform: { ...transform, scale: Number(e.target.value) } })}
-            />
-          </div>
-        </div>
+      <CollapsibleCard
+        title="Transform & Speed 变换与变速"
+        right={<span className="tag cyan">{clipLabel ?? 'Master'}</span>}
+      >
         <div className="field-grid-2">
-          <div>
-            <div className="field-row">
-              <span className="card-sub">Speed Ramp 变速</span>
-              <span className="mono card-sub">{transform.speed.toFixed(2)}×</span>
-            </div>
-            <input
-              type="range"
-              className="range-slider"
-              min={0.25}
-              max={4}
-              step={0.05}
-              value={transform.speed}
-              onChange={(e) => onPatch({ transform: { ...transform, speed: Number(e.target.value) } })}
-            />
-          </div>
-          <div>
-            <div className="field-row">
-              <span className="card-sub">Crop L/R 裁剪</span>
-              <span className="mono card-sub">{Math.round(transform.cropLeft * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              className="range-slider"
-              min={0}
-              max={0.45}
-              step={0.01}
-              value={transform.cropLeft}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                onPatch({ transform: { ...transform, cropLeft: v, cropRight: v } });
-              }}
-            />
-          </div>
+          <ScrubNumber
+            label="Pos X"
+            value={transform.x}
+            min={-960}
+            max={960}
+            step={1}
+            unit="px"
+            defaultValue={0}
+            onChange={(x) => onPatch({ transform: { ...transform, x } })}
+          />
+          <ScrubNumber
+            label="Pos Y"
+            value={transform.y}
+            min={-540}
+            max={540}
+            step={1}
+            unit="px"
+            defaultValue={0}
+            onChange={(y) => onPatch({ transform: { ...transform, y } })}
+          />
+          <ScrubNumber
+            label="Scale"
+            value={transform.scale}
+            min={0.1}
+            max={4}
+            step={0.02}
+            precision={2}
+            unit="×"
+            defaultValue={1}
+            onChange={(scale) => onPatch({ transform: { ...transform, scale } })}
+          />
+          <ScrubNumber
+            label="Rotate"
+            value={transform.rotationDeg}
+            min={-180}
+            max={180}
+            step={0.5}
+            precision={1}
+            unit="°"
+            defaultValue={0}
+            onChange={(rotationDeg) => onPatch({ transform: { ...transform, rotationDeg } })}
+          />
+          <ScrubNumber
+            label="Speed 变速"
+            value={transform.speed}
+            min={0.25}
+            max={4}
+            step={0.05}
+            precision={2}
+            unit="×"
+            defaultValue={1}
+            onChange={(speed) => onPatch({ transform: { ...transform, speed } })}
+          />
+          <ScrubNumber
+            label="Crop 裁剪"
+            value={Math.round(transform.cropLeft * 100)}
+            min={0}
+            max={45}
+            step={1}
+            unit="%"
+            defaultValue={0}
+            onChange={(pct) => {
+              const v = Number((pct / 100).toFixed(3));
+              onPatch({ transform: { ...transform, cropLeft: v, cropRight: v } });
+            }}
+          />
         </div>
-      </div>
+        <ScrubNumber
+          label="Opacity 不透明度"
+          value={Math.round(transform.opacity * 100)}
+          min={0}
+          max={100}
+          step={1}
+          unit="%"
+          defaultValue={100}
+          onChange={(pct) => onPatch({ transform: { ...transform, opacity: Number((pct / 100).toFixed(2)) } })}
+        />
+      </CollapsibleCard>
 
-      <div className="card">
-        <div className="card-title">
-          <span>DaVinci 3-Way Color 三色轮</span>
+      <CollapsibleCard
+        title="DaVinci 3-Way Color 三色轮"
+        right={
           <button
             type="button"
             className="tag"
@@ -297,35 +341,24 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           >
             Reset
           </button>
-        </div>
+        }
+      >
         <div className="wheels-row">
           <ColorWheel label="Lift 暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } })} />
           <ColorWheel label="Gamma 中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } })} />
           <ColorWheel label="Gain 高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } })} />
         </div>
         <div className="field-grid-2">
-          <div>
-            <div className="field-row"><span className="card-sub">Contrast 对比</span><span className="mono card-sub">{grade.contrast.toFixed(2)}</span></div>
-            <input type="range" className="range-slider" min={0.5} max={1.8} step={0.02} value={grade.contrast} onChange={(e) => onPatch({ grade: { ...grade, contrast: Number(e.target.value) } })} />
-          </div>
-          <div>
-            <div className="field-row"><span className="card-sub">Saturation 饱和</span><span className="mono card-sub">{grade.saturation.toFixed(2)}</span></div>
-            <input type="range" className="range-slider" min={0} max={2} step={0.02} value={grade.saturation} onChange={(e) => onPatch({ grade: { ...grade, saturation: Number(e.target.value) } })} />
-          </div>
-          <div>
-            <div className="field-row"><span className="card-sub">Temp 色温</span><span className="mono card-sub">{grade.temperature.toFixed(2)}</span></div>
-            <input type="range" className="range-slider" min={-1} max={1} step={0.02} value={grade.temperature} onChange={(e) => onPatch({ grade: { ...grade, temperature: Number(e.target.value) } })} />
-          </div>
-          <div>
-            <div className="field-row"><span className="card-sub">Tint 色调</span><span className="mono card-sub">{grade.tint.toFixed(2)}</span></div>
-            <input type="range" className="range-slider" min={-1} max={1} step={0.02} value={grade.tint} onChange={(e) => onPatch({ grade: { ...grade, tint: Number(e.target.value) } })} />
-          </div>
+          <ScrubNumber label="Contrast" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } })} />
+          <ScrubNumber label="Saturation" value={grade.saturation} min={0} max={2} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } })} />
+          <ScrubNumber label="Temp 色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } })} />
+          <ScrubNumber label="Tint 色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } })} />
         </div>
-      </div>
+      </CollapsibleCard>
 
-      <div className="card">
-        <div className="card-title">
-          <span>RGB / Luma Curve 曲线</span>
+      <CollapsibleCard
+        title="RGB / Luma Curve 曲线"
+        right={
           <div style={{ display: 'flex', gap: 3 }}>
             {(['luma', 'r', 'g', 'b'] as const).map((ch) => (
               <button
@@ -338,36 +371,60 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
               </button>
             ))}
           </div>
-        </div>
-        <canvas ref={curveRef} className="curve-canvas" onClick={handleCurveClick} title="Click to place curve control point" />
-      </div>
+        }
+      >
+        <canvas
+          ref={curveRef}
+          className="curve-canvas"
+          onClick={handleCurveClick}
+          onDoubleClick={resetCurveChannel}
+          title="Click to place control point · Double-click to reset channel"
+        />
+      </CollapsibleCard>
 
-      <div className="card">
-        <div className="card-title">
-          <span>Chroma Key & Vector Mask 抠像与遮罩</span>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5 }}>
+      <CollapsibleCard
+        title="Chroma Key & Vector Mask 抠像与遮罩"
+        right={
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={chromaKey.enabled}
               onChange={(e) => onPatch({ chromaKey: { ...chromaKey, enabled: e.target.checked } })}
             />
-            Key 绿幕
+            Key
           </label>
+        }
+      >
+        <div className="field-row">
+          <span className="field-label">Key Color 绿幕色</span>
+          <input
+            type="color"
+            className="color-swatch-btn"
+            value={chromaKey.keyColor}
+            onChange={(e) => onPatch({ chromaKey: { ...chromaKey, keyColor: e.target.value } })}
+          />
         </div>
         <div className="field-grid-2">
-          <div className="field-row">
-            <span className="card-sub">Key Color</span>
-            <input
-              type="color"
-              value={chromaKey.keyColor}
-              onChange={(e) => onPatch({ chromaKey: { ...chromaKey, keyColor: e.target.value } })}
-              style={{ width: 28, height: 20, background: 'none', border: 'none' }}
-            />
-          </div>
-          <div>
-            <div className="field-row"><span className="card-sub">Spill 溢色抑制</span><span className="mono card-sub">{Math.round(chromaKey.spillSuppress * 100)}%</span></div>
-            <input type="range" className="range-slider" min={0} max={1} step={0.02} value={chromaKey.spillSuppress} onChange={(e) => onPatch({ chromaKey: { ...chromaKey, spillSuppress: Number(e.target.value) } })} />
-          </div>
+          <ScrubNumber
+            label="Similarity"
+            value={Math.round(chromaKey.similarity * 100)}
+            min={0}
+            max={100}
+            step={1}
+            unit="%"
+            defaultValue={32}
+            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, similarity: Number((v / 100).toFixed(2)) } })}
+          />
+          <ScrubNumber
+            label="Spill 溢色"
+            value={Math.round(chromaKey.spillSuppress * 100)}
+            min={0}
+            max={100}
+            step={1}
+            unit="%"
+            defaultValue={60}
+            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, spillSuppress: Number((v / 100).toFixed(2)) } })}
+          />
         </div>
         <div className="field-grid-2">
           <select
@@ -379,42 +436,60 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             <option value="rect">Mask: Rect 矩形</option>
             <option value="ellipse">Mask: Ellipse 椭圆</option>
           </select>
-          <div className="field-row">
-            <span className="card-sub">Feather {vectorMask.featherPx}px</span>
-            <label style={{ fontSize: 10 }}>
-              <input
-                type="checkbox"
-                checked={vectorMask.invert}
-                onChange={(e) => onPatch({ vectorMask: { ...vectorMask, invert: e.target.checked } })}
-              /> Inv
-            </label>
-          </div>
+          <ScrubNumber
+            label="Feather"
+            value={vectorMask.featherPx}
+            min={0}
+            max={120}
+            step={1}
+            unit="px"
+            defaultValue={18}
+            onChange={(featherPx) => onPatch({ vectorMask: { ...vectorMask, featherPx } })}
+          />
         </div>
-      </div>
+        <label className="field-row" style={{ cursor: 'pointer' }}>
+          <span className="card-sub">Invert Vector Mask 反转遮罩</span>
+          <input
+            type="checkbox"
+            checked={vectorMask.invert}
+            onChange={(e) => onPatch({ vectorMask: { ...vectorMask, invert: e.target.checked } })}
+          />
+        </label>
+      </CollapsibleCard>
 
-      <div className="card">
-        <div className="card-title">
-          <span>Live Video Scopes 实时示波器</span>
-          <span className="mono card-sub">Skin Δ{scopes.skinDeviationDeg.toFixed(1)}°</span>
-        </div>
-        <div className="scope-bars">
-          {[
-            { label: 'LUMA', val: scopes.lumaMean, color: '#EEF2F8' },
-            { label: 'R', val: scopes.rMean, color: '#F43F5E' },
-            { label: 'G', val: scopes.gMean, color: '#22C55E' },
-            { label: 'B', val: scopes.bMean, color: '#38BDF8' },
-          ].map((b) => (
-            <div key={b.label} className="scope-col">
-              <div className="scope-fill" style={{ height: `${Math.round(b.val * 100)}%`, background: b.color }} />
-              <span className="mono" style={{ fontSize: 9, color: 'var(--text-muted)' }}>{b.label}</span>
-            </div>
-          ))}
+      <CollapsibleCard
+        title="Live Video Scopes 实时示波器"
+        right={<span className="mono card-sub">Skin Δ{scopes.skinDeviationDeg.toFixed(1)}°</span>}
+      >
+        <div className="scope-grid">
+          <div className="scope-hist" title="Luma Histogram">
+            {scopes.histogramLuma.map((v, i) => (
+              <div
+                key={i}
+                className="scope-hist-bar"
+                style={{ height: `${Math.max(5, Math.round((v / maxHist) * 100))}%` }}
+              />
+            ))}
+          </div>
+          <div className="scope-bars" title="RGB + Luma Parade">
+            {[
+              { label: 'Y', val: scopes.lumaMean, color: '#EEF2F8' },
+              { label: 'R', val: scopes.rMean, color: '#F43F5E' },
+              { label: 'G', val: scopes.gMean, color: '#34D399' },
+              { label: 'B', val: scopes.bMean, color: '#38BDF8' },
+            ].map((b) => (
+              <div key={b.label} className="scope-col">
+                <div className="scope-fill" style={{ height: `${Math.round(b.val * 100)}%`, background: b.color }} />
+                <span className="mono" style={{ fontSize: 9, color: 'var(--text-muted)' }}>{b.label}</span>
+              </div>
+            ))}
+          </div>
         </div>
         <div className="field-row mono card-sub">
           <span>Black Clip: {scopes.blackClipPct.toFixed(1)}%</span>
           <span>White Clip: {scopes.whiteClipPct.toFixed(1)}%</span>
         </div>
-      </div>
+      </CollapsibleCard>
     </>
   );
 };

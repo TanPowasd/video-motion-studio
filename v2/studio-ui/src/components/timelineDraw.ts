@@ -1,7 +1,8 @@
 import type { TimelineClip, TimelineState } from '../ipc/types';
+import type { StudioTheme } from './TopBar';
 
 export const RULER_H = 26;
-export const TRACK_H = 38;
+export const TRACK_H = 34;
 
 export type TimelineDrag =
   | { kind: 'scrub' }
@@ -14,10 +15,25 @@ interface DrawTimelineArgs {
   height: number;
   timeline: TimelineState;
   playheadSec: number;
+  fps: number;
   pxPerSec: number;
   beatSec: number;
   durationSec: number;
   drag: TimelineDrag | null;
+  hoverSec: number | null;
+  hoverClipId: string | null;
+  theme: StudioTheme;
+}
+
+function fmtHoverTc(sec: number, fps: number): string {
+  const safeFps = Math.max(1, Math.round(fps));
+  const totalFrames = Math.max(0, Math.round(sec * safeFps));
+  const ff = totalFrames % safeFps;
+  const totalSec = Math.floor(totalFrames / safeFps);
+  const ss = totalSec % 60;
+  const mm = Math.floor(totalSec / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(mm)}:${pad(ss)}:${pad(ff)}`;
 }
 
 export function drawTimelineCanvas({
@@ -26,10 +42,14 @@ export function drawTimelineCanvas({
   height,
   timeline,
   playheadSec,
+  fps,
   pxPerSec,
   beatSec,
   durationSec,
   drag,
+  hoverSec,
+  hoverClipId,
+  theme,
 }: DrawTimelineArgs): void {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.floor(width * dpr);
@@ -37,16 +57,59 @@ export function drawTimelineCanvas({
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const isLight = theme === 'light';
+  const pal = isLight
+    ? {
+        bg: '#F2F2EE',
+        ruler: '#EAE9E3',
+        rulerBorder: 'rgba(17,21,32,0.1)',
+        rowEven: '#F6F6F2',
+        rowOdd: '#EFEFE9',
+        rowBorder: 'rgba(17,21,32,0.07)',
+        barLine: 'rgba(2,132,199,0.14)',
+        beatLine: 'rgba(17,21,32,0.045)',
+        tickBar: '#768299',
+        tickSub: '#C5C7C0',
+        tickText: '#4A5568',
+        markerBg: 'rgba(255,255,255,0.92)',
+        clipText: '#111520',
+        mutedOverlay: 'rgba(242,242,238,0.58)',
+        playhead: '#0284C7',
+        hoverLine: 'rgba(17,21,32,0.28)',
+        hoverPillBg: '#111520',
+        hoverPillText: '#FFFFFF',
+      }
+    : {
+        bg: '#090B11',
+        ruler: '#0F121B',
+        rulerBorder: 'rgba(255,255,255,0.075)',
+        rowEven: '#0B0E15',
+        rowOdd: '#0E121B',
+        rowBorder: 'rgba(255,255,255,0.05)',
+        barLine: 'rgba(56,189,248,0.14)',
+        beatLine: 'rgba(255,255,255,0.035)',
+        tickBar: '#66738E',
+        tickSub: '#273046',
+        tickText: '#8694B0',
+        markerBg: 'rgba(16,20,30,0.92)',
+        clipText: '#F1F4FA',
+        mutedOverlay: 'rgba(9,11,17,0.56)',
+        playhead: '#38BDF8',
+        hoverLine: 'rgba(255,255,255,0.24)',
+        hoverPillBg: '#1C2231',
+        hoverPillText: '#F1F4FA',
+      };
+
   ctx.save();
   ctx.scale(dpr, dpr);
 
-  ctx.fillStyle = '#0B0D12';
+  ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, width, height);
 
   // Ruler
-  ctx.fillStyle = '#111520';
+  ctx.fillStyle = pal.ruler;
   ctx.fillRect(0, 0, width, RULER_H);
-  ctx.strokeStyle = '#1E2433';
+  ctx.strokeStyle = pal.rulerBorder;
   ctx.beginPath();
   ctx.moveTo(0, RULER_H + 0.5);
   ctx.lineTo(width, RULER_H + 0.5);
@@ -57,22 +120,22 @@ export function drawTimelineCanvas({
   for (let b = 0; b * beatSec <= maxVisSec; b++) {
     const x = Math.round(b * beatSec * pxPerSec) + 0.5;
     const isBar = b % 4 === 0;
-    ctx.strokeStyle = isBar ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = isBar ? pal.barLine : pal.beatLine;
     ctx.beginPath();
     ctx.moveTo(x, RULER_H);
     ctx.lineTo(x, height);
     ctx.stroke();
 
-    ctx.strokeStyle = isBar ? '#64708A' : '#2C354C';
+    ctx.strokeStyle = isBar ? pal.tickBar : pal.tickSub;
     ctx.beginPath();
-    ctx.moveTo(x, isBar ? 8 : 16);
+    ctx.moveTo(x, isBar ? 9 : 18);
     ctx.lineTo(x, RULER_H);
     ctx.stroke();
 
     if (isBar && pxPerSec >= 22) {
-      ctx.fillStyle = '#7E8BA6';
+      ctx.fillStyle = pal.tickText;
       ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(`${(b * beatSec).toFixed(1)}s`, x + 3, 12);
+      ctx.fillText(`${(b * beatSec).toFixed(1)}s`, x + 4, 13);
     }
   }
 
@@ -82,30 +145,32 @@ export function drawTimelineCanvas({
     ctx.fillStyle = m.color;
     ctx.fillRect(mx, 14, 2, RULER_H - 14);
     ctx.font = '600 9.5px "Inter", "Segoe UI", sans-serif';
-    const lw = ctx.measureText(m.label).width + 8;
-    ctx.fillStyle = 'rgba(19, 23, 34, 0.9)';
-    ctx.fillRect(mx + 2, 13, lw, 12);
+    const lw = ctx.measureText(m.label).width + 10;
+    ctx.fillStyle = pal.markerBg;
+    ctx.beginPath();
+    ctx.roundRect(mx + 3, 13, lw, 13, 4);
+    ctx.fill();
     ctx.fillStyle = m.color;
-    ctx.fillText(m.label, mx + 5, 22);
+    ctx.fillText(m.label, mx + 7, 22.5);
   }
 
   // Track rows
   timeline.tracks.forEach((tr, idx) => {
     const y = RULER_H + idx * TRACK_H;
-    ctx.fillStyle = idx % 2 === 0 ? '#0C0F16' : '#0F131C';
+    ctx.fillStyle = idx % 2 === 0 ? pal.rowEven : pal.rowOdd;
     ctx.fillRect(0, y, width, TRACK_H);
     if (tr.muted) {
-      ctx.fillStyle = 'rgba(11, 13, 18, 0.52)';
+      ctx.fillStyle = pal.mutedOverlay;
       ctx.fillRect(0, y, width, TRACK_H);
     }
-    ctx.strokeStyle = '#192030';
+    ctx.strokeStyle = pal.rowBorder;
     ctx.beginPath();
     ctx.moveTo(0, y + TRACK_H + 0.5);
     ctx.lineTo(width, y + TRACK_H + 0.5);
     ctx.stroke();
   });
 
-  // Clips + Stereo PCM waveforms
+  // Clips + Stereo PCM waveforms + Crisp Left/Right Trim Handles
   for (const clip of timeline.clips) {
     const trackIdx = timeline.tracks.findIndex((t) => t.id === clip.trackId);
     if (trackIdx < 0) continue;
@@ -123,81 +188,127 @@ export function drawTimelineCanvas({
     }
 
     const x = startSec * pxPerSec;
-    const cw = Math.max(8, durSec * pxPerSec);
+    const cw = Math.max(10, durSec * pxPerSec);
     const y = RULER_H + trackIdx * TRACK_H + 4;
     const ch = TRACK_H - 8;
     const isSel = timeline.selectedClipId === clip.id;
+    const isHover = hoverClipId === clip.id;
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x, y, cw, ch, 4);
-    ctx.fillStyle = `${clip.color}33`;
+    ctx.roundRect(x, y, cw, ch, 6);
+    ctx.fillStyle = isLight ? `${clip.color}24` : `${clip.color}2E`;
     ctx.fill();
-    ctx.lineWidth = isSel ? 1.6 : 1;
-    ctx.strokeStyle = isSel ? '#38BDF8' : `${clip.color}AA`;
+    ctx.lineWidth = isSel ? 1.7 : isHover ? 1.3 : 1;
+    ctx.strokeStyle = isSel ? pal.playhead : isHover ? clip.color : `${clip.color}99`;
     ctx.stroke();
     ctx.clip();
 
+    // Top accent bar
     ctx.fillStyle = clip.color;
     ctx.fillRect(x, y, cw, 3);
 
+    // Stereo waveform
     if (clip.waveform && clip.waveform.left.length > 0) {
       const { left, right } = clip.waveform;
-      const midY = y + ch * 0.56;
-      const amp = ch * 0.36;
-      const bars = Math.min(left.length, Math.max(12, Math.floor(cw / 2.5)));
+      const midY = y + ch * 0.58;
+      const amp = ch * 0.34;
+      const bars = Math.min(left.length, Math.max(12, Math.floor(cw / 2.6)));
       const stepX = cw / bars;
       for (let i = 0; i < bars; i++) {
         const si = Math.floor((i / bars) * left.length);
         const lv = (left[si] ?? 0) * amp;
         const rv = (right[si] ?? lv) * amp;
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-        ctx.fillRect(x + i * stepX, midY - lv, Math.max(1, stepX - 0.8), lv);
-        ctx.fillStyle = 'rgba(20, 184, 166, 0.5)';
-        ctx.fillRect(x + i * stepX, midY, Math.max(1, stepX - 0.8), rv);
+        ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.55)' : 'rgba(56, 189, 248, 0.58)';
+        ctx.fillRect(x + i * stepX, midY - lv, Math.max(1, stepX - 0.9), lv);
+        ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.48)' : 'rgba(52, 211, 153, 0.48)';
+        ctx.fillRect(x + i * stepX, midY, Math.max(1, stepX - 0.9), rv);
       }
     }
 
     if (clip.transitionIn) {
-      ctx.fillStyle = 'rgba(225, 29, 72, 0.45)';
+      ctx.fillStyle = 'rgba(225, 29, 72, 0.42)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.min(26, cw * 0.3), y);
+      ctx.lineTo(x + Math.min(26, cw * 0.28), y);
       ctx.lineTo(x, y + ch);
       ctx.closePath();
       ctx.fill();
     }
 
-    ctx.fillStyle = '#EEF2F8';
+    // Crisp left/right trim grab handles on selected or hovered clips
+    if ((isSel || isHover) && cw >= 26) {
+      ctx.fillStyle = isSel ? pal.playhead : 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.roundRect(x + 2, y + 6, 3, ch - 10, 2);
+      ctx.roundRect(x + cw - 5, y + 6, 3, ch - 10, 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = pal.clipText;
     ctx.font = '500 10.5px "Inter", "Segoe UI", sans-serif';
-    ctx.fillText(clip.label, x + 6, y + 14);
+    ctx.fillText(clip.label, x + (isSel || isHover ? 9 : 7), y + 15);
     if (clip.hasOverride) {
       ctx.fillStyle = '#E11D48';
       ctx.beginPath();
-      ctx.arc(x + cw - 7, y + 9, 3, 0, Math.PI * 2);
+      ctx.arc(x + cw - 10, y + 10, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Cyan playhead
+  // Hover timecode crosshair + floating pill on ruler
+  if (hoverSec !== null && !drag) {
+    const hx = hoverSec * pxPerSec;
+    ctx.save();
+    ctx.strokeStyle = pal.hoverLine;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(hx + 0.5, RULER_H);
+    ctx.lineTo(hx + 0.5, height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const label = fmtHoverTc(hoverSec, fps);
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    const tw = ctx.measureText(label).width + 10;
+    const px = Math.max(4, Math.min(width - tw - 4, hx - tw * 0.5));
+    ctx.fillStyle = pal.hoverPillBg;
+    ctx.beginPath();
+    ctx.roundRect(px, 4, tw, 17, 5);
+    ctx.fill();
+    ctx.strokeStyle = pal.playhead;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = pal.hoverPillText;
+    ctx.fillText(label, px + 5, 15.5);
+    ctx.restore();
+  }
+
+  // Glowing playhead
   const phX = playheadSec * pxPerSec;
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 1.5;
+  ctx.save();
+  ctx.strokeStyle = pal.playhead;
+  ctx.lineWidth = 1.6;
+  ctx.shadowColor = pal.playhead;
+  ctx.shadowBlur = 8;
   ctx.beginPath();
   ctx.moveTo(phX + 0.5, 0);
   ctx.lineTo(phX + 0.5, height);
   ctx.stroke();
+  ctx.shadowBlur = 0;
 
-  ctx.fillStyle = '#38BDF8';
+  ctx.fillStyle = pal.playhead;
   ctx.beginPath();
   ctx.moveTo(phX - 6, 0);
   ctx.lineTo(phX + 6, 0);
-  ctx.lineTo(phX + 6, 7);
-  ctx.lineTo(phX, 13);
-  ctx.lineTo(phX - 6, 7);
+  ctx.lineTo(phX + 6, 8);
+  ctx.lineTo(phX, 14);
+  ctx.lineTo(phX - 6, 8);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 
   ctx.restore();
 }
