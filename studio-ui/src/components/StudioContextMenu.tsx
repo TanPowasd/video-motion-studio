@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import type { NleOp, PreviewScale, StudioState } from '../ipc/types';
+import type { NleOp, PreviewScale, StudioState, ViewportTool } from '../ipc/types';
+import { shortcutDisplay } from '../config/keybindings';
 
 export type ContextZone = 'timeline' | 'media' | 'viewer' | 'ae';
 
@@ -19,6 +20,9 @@ interface StudioContextMenuProps {
   onUndo: () => void;
   onRedo: () => void;
   onPreviewScale: (scale: PreviewScale) => void;
+  onResetViewportView: () => void;
+  onResetSelectedTransform: () => void;
+  onSetVpTool: (tool: ViewportTool) => void;
   onToggleInspector: () => void;
   onToggleZen: () => void;
   onOpenExport: () => void;
@@ -44,6 +48,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
   onUndo,
   onRedo,
   onPreviewScale,
+  onResetViewportView,
+  onResetSelectedTransform,
+  onSetVpTool,
   onToggleInspector,
   onToggleZen,
   onOpenExport,
@@ -76,7 +83,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       {
         kind: 'item',
         label: '导入本地媒体…',
-        shortcut: 'Ctrl+I',
+        shortcut: shortcutDisplay('import_media'),
         onSelect: () => onNleOp({ op: 'import_media', autoAppend: false }),
       },
       {
@@ -87,12 +94,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       { kind: 'sep' },
       {
         kind: 'item',
-        label: '新建空白工程',
+        label: '新建空白剪辑工程',
         onSelect: () => onOpenProject('nle-empty'),
       },
       {
         kind: 'item',
-        label: inspectorOpen ? '收起检查器' : '展开检查器',
+        label: inspectorOpen ? '收起右侧检查器' : '展开右侧检查器',
+        shortcut: shortcutDisplay('toggle_right'),
         onSelect: onToggleInspector,
       },
     );
@@ -100,46 +108,63 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     entries.push(
       {
         kind: 'item',
-        label: '预览质量 1/1 (全分辨率)',
+        label: '画面适应视口 (100% 居中)',
+        onSelect: onResetViewportView,
+      },
+      {
+        kind: 'item',
+        label: '复位选中元素位置与缩放',
+        onSelect: onResetSelectedTransform,
+      },
+      { kind: 'sep' },
+      {
+        kind: 'item',
+        label: 'AI 框选区域派单',
+        shortcut: shortcutDisplay('vp_box'),
+        onSelect: () => onSetVpTool('box'),
+      },
+      {
+        kind: 'item',
+        label: 'AI 画笔涂抹派单',
+        shortcut: shortcutDisplay('vp_brush'),
+        onSelect: () => onSetVpTool('brush'),
+      },
+      { kind: 'sep' },
+      {
+        kind: 'item',
+        label: '预览画质：1/1 全分辨率',
         onSelect: () => onPreviewScale('1/1'),
       },
       {
         kind: 'item',
-        label: '预览质量 1/2',
+        label: '预览画质：1/2 半分辨率',
         onSelect: () => onPreviewScale('1/2'),
       },
       {
         kind: 'item',
-        label: '预览质量 1/4',
+        label: '预览画质：1/4 流畅代理',
         onSelect: () => onPreviewScale('1/4'),
       },
       { kind: 'sep' },
       {
         kind: 'item',
-        label: zenMode ? '退出全屏预览' : '全屏预览',
-        shortcut: 'Tab',
+        label: zenMode ? '退出全屏审片' : '全屏沉浸审片',
+        shortcut: shortcutDisplay('zen'),
         onSelect: onToggleZen,
       },
       {
         kind: 'item',
-        label: inspectorOpen ? '收起检查器' : '打开检查器',
-        onSelect: onToggleInspector,
-      },
-      { kind: 'sep' },
-      {
-        kind: 'item',
-        label: '快速导出…',
-        shortcut: 'Ctrl+Shift+E',
+        label: '导出视频 / 工程…',
+        shortcut: shortcutDisplay('export'),
         onSelect: onOpenExport,
       },
     );
   } else {
-    // Timeline or AE workspace context actions
     entries.push(
       {
         kind: 'item',
-        label: '在播放头位置切开 (切刀)',
-        shortcut: 'B',
+        label: selectedClip ? `切开「${selectedClip.label}」` : '在播放头位置切开',
+        shortcut: shortcutDisplay('nle_razor'),
         disabled: !selectedClip,
         onSelect: () =>
           selectedClip &&
@@ -152,7 +177,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       {
         kind: 'item',
         label: '波纹删除选中片段',
-        shortcut: 'Del',
+        shortcut: shortcutDisplay('ripple_delete'),
         danger: true,
         disabled: !selectedClip,
         onSelect: () =>
@@ -167,11 +192,12 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       {
         kind: 'item',
         label: '导入本地媒体并上轨…',
+        shortcut: shortcutDisplay('import_media'),
         onSelect: () => onNleOp({ op: 'import_media', autoAppend: true }),
       },
       {
         kind: 'item',
-        label: '添加字幕 / 标题',
+        label: '在播放头添加字幕 / 标题',
         onSelect: () =>
           onNleOp({
             op: 'add_subtitle',
@@ -182,7 +208,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       },
       {
         kind: 'item',
-        label: '添加调整图层',
+        label: '在播放头添加调整层',
         onSelect: () =>
           onNleOp({
             op: 'add_adjustment',
@@ -194,7 +220,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       { kind: 'sep' },
       {
         kind: 'item',
-        label: '新建 AE 文字层',
+        label: '新建 AE 文字图层',
         onSelect: () =>
           onNleOp({
             op: 'add_ae_layer',
@@ -216,36 +242,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
             durationSec: 4.0,
           }),
       },
-      {
-        kind: 'item',
-        label: '新建 AE 毛玻璃层',
-        onSelect: () =>
-          onNleOp({
-            op: 'add_ae_layer',
-            kind: 'glass',
-            startSec: state.transport.seconds,
-            durationSec: 4.0,
-          }),
-      },
       { kind: 'sep' },
       {
         kind: 'item',
         label: '撤销',
-        shortcut: 'Ctrl+Z',
+        shortcut: shortcutDisplay('undo'),
         disabled: !state.transport.canUndo,
         onSelect: onUndo,
       },
       {
         kind: 'item',
         label: '重做',
-        shortcut: 'Ctrl+Y',
+        shortcut: shortcutDisplay('redo'),
         disabled: !state.transport.canRedo,
         onSelect: onRedo,
       },
     );
   }
 
-  const menuW = 216;
+  const menuW = 228;
   const approxH = entries.reduce((acc, it) => acc + (it.kind === 'sep' ? 9 : 26), 10);
   const left = Math.max(6, Math.min(window.innerWidth - menuW - 8, menu.x));
   const top = Math.max(6, Math.min(window.innerHeight - approxH - 8, menu.y));

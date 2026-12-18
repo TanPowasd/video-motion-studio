@@ -39,31 +39,29 @@ export const WritebackModal: React.FC<WritebackModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="源码字面量写回审阅">
         <div className="modal-header">
           <div className="modal-title">
             <DiffIcon size={15} />
-            <span>oxc AST Source Write-Back · 源码字面量写回审阅</span>
+            <span>源码字面量写回审阅 (oxc AST)</span>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
             <CloseIcon size={14} />
           </button>
         </div>
 
         <div className="modal-body">
           {loading || !plan ? (
-            <div className="card-sub">Computing oxc AST write-back plan via Rust host…</div>
+            <div className="card-sub">正在计算 AST 源码写回计划…</div>
           ) : (
             <>
-              <div className="card">
+              <div className="card" style={{ border: '1px solid var(--border-subtle)', borderRadius: 3 }}>
                 <div className="card-title">
-                  <span>Pending Overrides ({plan.items.length})</span>
-                  <span className="card-sub">
-                    Literal props apply cleanly; dynamic expressions stay safe in overrides.json
-                  </span>
+                  <span>待写回微调项 ({plan.items.length})</span>
+                  <span className="card-sub">字面量直接写回源码，动态表达式将安全保留在 overrides.json</span>
                 </div>
                 {plan.items.length === 0 ? (
-                  <div className="card-sub">No pending overrides to write back.</div>
+                  <div className="card-sub">当前没有待写回的可视化微调。</div>
                 ) : (
                   plan.items.map((item) => {
                     const isApply = item.status === 'apply';
@@ -85,19 +83,15 @@ export const WritebackModal: React.FC<WritebackModalProps> = ({
                             checked={selected.has(item.id)}
                             onChange={() => toggle(item.id)}
                           />
-                          <span className="mono">
-                            {item.nodeId}.{item.prop}
-                          </span>
-                          <span className="mono card-sub">
-                            ({item.file}:{item.line})
-                          </span>
+                          <span className="mono">{item.nodeId}.{item.prop}</span>
+                          <span className="mono card-sub">({item.file}:{item.line})</span>
                         </label>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span className="mono card-sub">
-                            {item.oldExpr} → <strong style={{ color: 'var(--accent-cyan)' }}>{item.newLiteral}</strong>
+                            {item.oldExpr} → <strong style={{ color: 'var(--accent-ai-text)' }}>{item.newLiteral}</strong>
                           </span>
                           <span className={`tag ${isApply ? 'green' : 'amber'}`} title={item.reason}>
-                            {isApply ? 'Apply 可写回' : 'Skip Dynamic 动态跳过'}
+                            {isApply ? '可写回' : '动态跳过'}
                           </span>
                         </div>
                       </div>
@@ -106,9 +100,9 @@ export const WritebackModal: React.FC<WritebackModalProps> = ({
                 )}
               </div>
 
-              <div className="card">
+              <div className="card" style={{ border: '1px solid var(--border-subtle)', borderRadius: 3 }}>
                 <div className="card-title">
-                  <span>Unified Diff 预览</span>
+                  <span>Diff 变更预览</span>
                 </div>
                 <div className="diff-box">
                   {diffLines.map((line, idx) => {
@@ -133,7 +127,7 @@ export const WritebackModal: React.FC<WritebackModalProps> = ({
 
         <div className="modal-footer">
           <button type="button" className="pill-btn" onClick={onClose}>
-            Cancel 取消
+            取消
           </button>
           <button
             type="button"
@@ -141,7 +135,7 @@ export const WritebackModal: React.FC<WritebackModalProps> = ({
             disabled={!plan || selected.size === 0}
             onClick={() => onApply(Array.from(selected))}
           >
-            Apply Write-Back ({selected.size}) 写回源码
+            确认写回 ({selected.size})
           </button>
         </div>
       </div>

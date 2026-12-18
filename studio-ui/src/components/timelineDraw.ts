@@ -1,40 +1,56 @@
-import type { TimelineClip, TimelineState } from '../ipc/types';
+import type { InboxRequest, TimelineClip, TimelineState } from '../ipc/types';
 import type { StudioTheme } from './TopBar';
+import { formatTimecode } from './ViewportHud';
 
 export const RULER_H = 24;
 export const TRACK_H = 38;
 
 export type TimelineDrag =
   | { kind: 'scrub' }
-  | { kind: 'move'; clip: TimelineClip; originSec: number; startMouseSec: number; previewSec: number }
-  | { kind: 'trim'; clip: TimelineClip; edge: 'in' | 'out'; startMouseSec: number; previewDeltaSec: number };
+  | {
+      kind: 'move';
+      clip: TimelineClip;
+      originSec: number;
+      originTrackId: string;
+      startMouseSec: number;
+      previewSec: number;
+      previewTrackId: string;
+    }
+  | {
+      kind: 'trim';
+      clip: TimelineClip;
+      edge: 'in' | 'out';
+      startMouseSec: number;
+      previewDeltaSec: number;
+    };
+
+export interface TimelineDropPreview {
+  trackId: string;
+  startSec: number;
+  durationSec: number;
+  label: string;
+}
 
 interface DrawTimelineArgs {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
   timeline: TimelineState;
+  inbox: InboxRequest[];
   playheadSec: number;
   fps: number;
   pxPerSec: number;
   beatSec: number;
   durationSec: number;
   drag: TimelineDrag | null;
+  dropPreview: TimelineDropPreview | null;
   hoverSec: number | null;
   hoverClipId: string | null;
   theme: StudioTheme;
 }
 
-function fmtResolveRulerTc(sec: number, fps: number): string {
-  const safeFps = Math.max(1, Math.round(fps));
-  const totalFrames = Math.max(0, Math.round(sec * safeFps));
-  const ff = totalFrames % safeFps;
-  const totalSec = Math.floor(totalFrames / safeFps);
-  const ss = totalSec % 60;
-  const mm = Math.floor(totalSec / 60) % 60;
-  const hh = 1 + Math.floor(totalSec / 3600);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+function fmtRulerTc(sec: number, fps: number): string {
+  return formatTimecode(Math.max(0, Math.round(sec * Math.max(1, fps))), fps);
 }
 
 export function drawTimelineCanvas({
@@ -42,12 +58,14 @@ export function drawTimelineCanvas({
   width,
   height,
   timeline,
+  inbox,
   playheadSec,
   fps,
   pxPerSec,
   beatSec,
   durationSec,
   drag,
+  dropPreview,
   hoverSec,
   hoverClipId,
   theme,
@@ -91,14 +109,14 @@ export function drawTimelineCanvas({
         beatLine: 'rgba(255,255,255,0.02)',
         tickBar: '#565660',
         tickSub: '#2d2d34',
-        tickText: '#6c6c76',
+        tickText: '#7a7a86',
         markerBg: 'rgba(30,30,35,0.95)',
-        clipText: '#dcdce2',
+        clipText: '#e4e4ec',
         mutedOverlay: 'rgba(20,20,24,0.62)',
-        playhead: '#dcdce2',
+        playhead: '#e4e4ec',
         hoverLine: 'rgba(255,255,255,0.16)',
         hoverPillBg: '#26262a',
-        hoverPillText: '#dcdce2',
+        hoverPillText: '#e4e4ec',
       };
 
   ctx.save();
@@ -116,8 +134,8 @@ export function drawTimelineCanvas({
   ctx.lineTo(width, RULER_H + 0.5);
   ctx.stroke();
 
-  // BPM beat grid ticks
-  const maxVisSec = Math.min(durationSec + 2, width / pxPerSec + 1);
+  // BPM beat grid ticks (consistent 00:00:00:00 timecode base!)
+  const maxVisSec = Math.min(durationSec + 4, width / pxPerSec + 1);
   for (let b = 0; b * beatSec <= maxVisSec; b++) {
     const x = Math.round(b * beatSec * pxPerSec) + 0.5;
     const isBar = b % 4 === 0;
@@ -136,7 +154,7 @@ export function drawTimelineCanvas({
     if (isBar && pxPerSec >= 24) {
       ctx.fillStyle = pal.tickText;
       ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(fmtResolveRulerTc(b * beatSec, fps), x + 4, 12);
+      ctx.fillText(fmtRulerTc(b * beatSec, fps), x + 4, 12);
     }
   }
 
@@ -145,20 +163,35 @@ export function drawTimelineCanvas({
     const mx = m.timeSec * pxPerSec;
     ctx.fillStyle = m.color;
     ctx.fillRect(mx, 14, 2, RULER_H - 14);
-    ctx.font = '600 9.5px "Inter", "Segoe UI", sans-serif';
+    ctx.font = '600 9.5px "Segoe UI", sans-serif';
     const lw = ctx.measureText(m.label).width + 10;
     ctx.fillStyle = pal.markerBg;
     ctx.beginPath();
-    ctx.roundRect(mx + 3, 13, lw, 13, 4);
+    ctx.roundRect(mx + 3, 12, lw, 12, 3);
     ctx.fill();
     ctx.fillStyle = m.color;
-    ctx.fillText(m.label, mx + 7, 22.5);
+    ctx.fillText(m.label, mx + 7, 21);
+  }
+
+  // Pending AI Inbox markers on ruler
+  for (const req of inbox) {
+    if (req.status === 'done') continue;
+    const rx = req.seconds * pxPerSec;
+    ctx.save();
+    ctx.translate(rx, 6);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = req.status === 'question' ? '#c78b36' : '#348a74';
+    ctx.fillRect(-3.5, -3.5, 7, 7);
+    ctx.restore();
   }
 
   // Track rows
   timeline.tracks.forEach((tr, idx) => {
     const y = RULER_H + idx * TRACK_H;
-    ctx.fillStyle = idx % 2 === 0 ? pal.rowEven : pal.rowOdd;
+    const isDropTarget =
+      (drag?.kind === 'move' && drag.previewTrackId === tr.id && drag.originTrackId !== tr.id) ||
+      dropPreview?.trackId === tr.id;
+    ctx.fillStyle = isDropTarget ? 'rgba(76, 134, 196, 0.14)' : idx % 2 === 0 ? pal.rowEven : pal.rowOdd;
     ctx.fillRect(0, y, width, TRACK_H);
     if (tr.muted) {
       ctx.fillStyle = pal.mutedOverlay;
@@ -171,9 +204,11 @@ export function drawTimelineCanvas({
     ctx.stroke();
   });
 
-  // Clips + Stereo PCM waveforms + Crisp Left/Right Trim Handles
+  // Clips + Stereo waveforms + Crisp Trim Handles
   for (const clip of timeline.clips) {
-    const trackIdx = timeline.tracks.findIndex((t) => t.id === clip.trackId);
+    const effectiveTrackId =
+      drag?.kind === 'move' && drag.clip.id === clip.id ? drag.previewTrackId : clip.trackId;
+    const trackIdx = timeline.tracks.findIndex((t) => t.id === effectiveTrackId);
     if (trackIdx < 0) continue;
 
     let startSec = clip.startSec;
@@ -200,16 +235,14 @@ export function drawTimelineCanvas({
     ctx.roundRect(x, y, cw, ch, 2);
     ctx.fillStyle = isLight ? `${clip.color}2a` : `${clip.color}44`;
     ctx.fill();
-    ctx.lineWidth = isSel ? 1.4 : 1;
-    ctx.strokeStyle = isSel ? '#dcdce2' : isHover ? '#9c9ca5' : `${clip.color}88`;
+    ctx.lineWidth = isSel ? 1.5 : 1;
+    ctx.strokeStyle = isSel ? '#ffffff' : isHover ? '#9c9ca5' : `${clip.color}88`;
     ctx.stroke();
     ctx.clip();
 
-    // Top accent bar
     ctx.fillStyle = clip.color;
     ctx.fillRect(x, y, cw, 3);
 
-    // Stereo waveform
     if (clip.waveform && clip.waveform.left.length > 0) {
       const { left, right } = clip.waveform;
       const midY = y + ch * 0.58;
@@ -228,18 +261,17 @@ export function drawTimelineCanvas({
     }
 
     if (clip.transitionIn) {
-      ctx.fillStyle = 'rgba(225, 29, 72, 0.42)';
+      ctx.fillStyle = 'rgba(201, 72, 68, 0.45)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.min(26, cw * 0.28), y);
+      ctx.lineTo(x + Math.min(24, cw * 0.28), y);
       ctx.lineTo(x, y + ch);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Crisp left/right trim grab handles on selected or hovered clips
     if ((isSel || isHover) && cw >= 26) {
-      ctx.fillStyle = isSel ? pal.playhead : 'rgba(255,255,255,0.45)';
+      ctx.fillStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.45)';
       ctx.beginPath();
       ctx.roundRect(x + 2, y + 6, 3, ch - 10, 2);
       ctx.roundRect(x + cw - 5, y + 6, 3, ch - 10, 2);
@@ -247,15 +279,40 @@ export function drawTimelineCanvas({
     }
 
     ctx.fillStyle = pal.clipText;
-    ctx.font = '500 10.5px "Inter", "Segoe UI", sans-serif';
+    ctx.font = '500 10.5px "Segoe UI", sans-serif';
     ctx.fillText(clip.label, x + (isSel || isHover ? 9 : 7), y + 15);
     if (clip.hasOverride) {
-      ctx.fillStyle = '#E11D48';
+      ctx.fillStyle = '#4c86c4';
       ctx.beginPath();
       ctx.arc(x + cw - 10, y + 10, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  // Media Pool drag-over drop ghost preview
+  if (dropPreview) {
+    const trackIdx = timeline.tracks.findIndex((t) => t.id === dropPreview.trackId);
+    if (trackIdx >= 0) {
+      const gx = dropPreview.startSec * pxPerSec;
+      const gw = Math.max(24, dropPreview.durationSec * pxPerSec);
+      const gy = RULER_H + trackIdx * TRACK_H + 4;
+      const gh = TRACK_H - 8;
+      ctx.save();
+      ctx.fillStyle = 'rgba(76, 134, 196, 0.28)';
+      ctx.strokeStyle = '#7db0e3';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.roundRect(gx, gy, gw, gh, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '500 10px "Segoe UI", sans-serif';
+      ctx.fillText(`+ ${dropPreview.label}`, gx + 7, gy + 16);
+      ctx.restore();
+    }
   }
 
   // Hover timecode crosshair + floating pill on ruler
@@ -271,15 +328,15 @@ export function drawTimelineCanvas({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const label = fmtResolveRulerTc(hoverSec, fps);
+    const label = fmtRulerTc(hoverSec, fps);
     ctx.font = '600 9.5px "JetBrains Mono", monospace';
     const tw = ctx.measureText(label).width + 10;
     const px = Math.max(4, Math.min(width - tw - 4, hx - tw * 0.5));
     ctx.fillStyle = pal.hoverPillBg;
     ctx.beginPath();
-    ctx.roundRect(px, 4, tw, 17, 5);
+    ctx.roundRect(px, 4, tw, 17, 3);
     ctx.fill();
-    ctx.strokeStyle = pal.playhead;
+    ctx.strokeStyle = '#565662';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = pal.hoverPillText;
@@ -287,11 +344,11 @@ export function drawTimelineCanvas({
     ctx.restore();
   }
 
-  // Clean DaVinci Resolve 20 silver-white hairline playhead (no neon glow)
+  // Playhead
   const phX = playheadSec * pxPerSec;
   ctx.save();
   ctx.strokeStyle = pal.playhead;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   ctx.moveTo(phX + 0.5, 0);
   ctx.lineTo(phX + 0.5, height);

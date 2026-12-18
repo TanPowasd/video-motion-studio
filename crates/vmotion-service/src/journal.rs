@@ -254,6 +254,9 @@ pub struct JournalEntry {
     pub actor: EditActor,
     /// Human-readable operation summary (displayed in Studio undo tooltip & CLI/MCP output).
     pub label: String,
+    /// Optional coalescing key used to merge rapid continuous UI drags into one undo step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coalesce_key: Option<String>,
     /// One or more files atomically changed in this step.
     pub files: Vec<FileSnapshot>,
 }
@@ -361,6 +364,74 @@ impl ProjectJournal {
         )
     }
 
+    /// Atomically write a single UTF-8 file and coalesce rapid consecutive drags that share the
+    /// same `coalesce_key` within `window_ms` into a single undo entry preserving the original
+    /// pre-drag `before` snapshot.
+    pub fn record_write_coalesced(
+        &self,
+        actor: EditActor,
+        label: impl Into<String>,
+        file_path: impl AsRef<Path>,
+        new_content: &str,
+        coalesce_key: Option<&str>,
+        window_ms: u64,
+    ) -> ServiceResult<JournalEntry> {
+        let Some(key) = coalesce_key.filter(|k| !k.is_empty()) else {
+            return self.record_write(actor, label, file_path, new_content);
+        };
+        self.hold_lock.ensure_writable(actor)?;
+        let abs = self.resolve_abs_path(file_path.as_ref());
+        let stored_path = self.encode_stored_path(&abs);
+        let now = now_epoch_ms();
+        let label_str = label.into();
+
+        let mut data = self.load_persisted()?;
+        if let Some(top) = data.undo_stack.last_mut()
+            && top.actor == actor
+            && top.coalesce_key.as_deref() == Some(key)
+            && top.files.len() == 1
+            && top.files[0].path == stored_path
+            && now.saturating_sub(top.timestamp_ms) <= window_ms
+        {
+            atomic_write_text(&abs, new_content)?;
+            top.timestamp_ms = now;
+            top.label = label_str;
+            top.files[0].after = Some(new_content.to_owned());
+            let updated = top.clone();
+            data.redo_stack.clear();
+            self.save_persisted(&data)?;
+            return Ok(updated);
+        }
+
+        let before = if abs.is_file() {
+            Some(std::fs::read_to_string(&abs)?)
+        } else {
+            None
+        };
+        atomic_write_text(&abs, new_content)?;
+        data.next_seq = data.next_seq.saturating_add(1);
+        let entry = JournalEntry {
+            id: format!("jrn-{:06}", data.next_seq),
+            timestamp_ms: now,
+            actor,
+            label: label_str,
+            coalesce_key: Some(key.to_owned()),
+            files: vec![FileSnapshot {
+                path: stored_path,
+                before,
+                after: Some(new_content.to_owned()),
+            }],
+        };
+        data.undo_stack.push(entry.clone());
+        if data.undo_stack.len() > MAX_JOURNAL_ENTRIES {
+            let excess = data.undo_stack.len() - MAX_JOURNAL_ENTRIES;
+            data.undo_stack.drain(0..excess);
+        }
+        data.redo_stack.clear();
+        self.save_persisted(&data)?;
+        Ok(entry)
+    }
+
     /// Atomically write/delete multiple UTF-8 files in one undoable journal step
     /// (e.g. writing patched `video.tsx` and updated `.vmotion/overrides.json` together).
     pub fn record_multi_write(
@@ -406,6 +477,7 @@ impl ProjectJournal {
             timestamp_ms: now_epoch_ms(),
             actor,
             label: label.into(),
+            coalesce_key: None,
             files: snapshots,
         };
         data.undo_stack.push(entry.clone());
@@ -573,5 +645,49 @@ impl ProjectJournal {
         } else {
             self.project_dir.join(p)
         }
+    }
+}
+
+#[cfg(test)]
+mod coalesce_tests {
+    use super::*;
+
+    #[test]
+    fn coalesced_drag_writes_merge_into_single_undo_step() {
+        let dir = std::env::temp_dir().join(format!("vmotion-jrn-coalesce-{}", now_epoch_ms()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("project.vmotion.json");
+        std::fs::write(&target, "{\"x\":0}").unwrap();
+
+        let journal = ProjectJournal::new(&dir);
+        journal
+            .record_write_coalesced(
+                EditActor::Human,
+                "Drag X -> 10",
+                &target,
+                "{\"x\":10}",
+                Some("gizmo:clip"),
+                5_000,
+            )
+            .unwrap();
+        journal
+            .record_write_coalesced(
+                EditActor::Human,
+                "Drag X -> 42",
+                &target,
+                "{\"x\":42}",
+                Some("gizmo:clip"),
+                5_000,
+            )
+            .unwrap();
+
+        let status = journal.status().unwrap();
+        assert_eq!(status.undo_depth, 1);
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"x\":42}");
+
+        journal.undo(EditActor::Human).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"x\":0}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

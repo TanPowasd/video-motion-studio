@@ -1,7 +1,7 @@
-export type WorkspaceMode = 'edit' | 'motion' | 'music' | 'forge3d';
+export type WorkspaceMode = 'edit' | 'motion' | 'music' | 'forge3d' | 'overview';
 export type PreviewScale = '1/1' | '1/2' | '1/4';
-export type ViewportTool = 'select' | 'box' | 'brush' | 'orbit';
-export type InspectorTab = 'properties' | 'perf' | 'inbox' | 'diagnostics';
+export type ViewportTool = 'select' | 'hand' | 'box' | 'brush' | 'orbit';
+export type InspectorTab = 'properties' | 'copilot';
 export type NleToolMode = 'select' | 'razor' | 'ripple' | 'slip';
 
 export interface ViewportBounds {
@@ -40,6 +40,8 @@ export interface TransportState {
   canRedo: boolean;
   undoLabel: string | null;
   redoLabel: string | null;
+  peakL?: number;
+  peakR?: number;
 }
 
 export interface WorkspaceTrustState {
@@ -246,7 +248,7 @@ export type NleOp =
   | { op: 'append_clip'; mediaId: string; trackId?: string; startSec?: number }
   | { op: 'add_subtitle'; text: string; startSec?: number; durationSec?: number }
   | { op: 'add_adjustment'; label?: string; startSec?: number; durationSec?: number }
-  | { op: 'update_clip_effect'; clipId: string; patch: Partial<EditInspectorState>; timeSec?: number }
+  | { op: 'update_clip_effect'; clipId: string; patch: Partial<EditInspectorState>; timeSec?: number; coalesceKey?: string }
   | { op: 'set_keyframe'; clipId: string; channel: string; timeSec: number; value: number; easing?: string }
   | { op: 'delete_keyframe'; clipId: string; channel: string; timeSec: number }
   | { op: 'clear_keyframes'; clipId: string; channel: string }
@@ -254,12 +256,12 @@ export type NleOp =
   | { op: 'set_clip_blend'; clipId: string; blend: string }
   | { op: 'set_clip_transition'; clipId: string; kind: string; durationSec?: number }
   | { op: 'add_ae_layer'; kind: 'text' | 'shape' | 'glass'; text?: string; shape?: string; startSec?: number; durationSec?: number }
-  | { op: 'update_ae_layer'; layerId: string; patch: Record<string, unknown>; timeSec?: number }
+  | { op: 'update_ae_layer'; layerId: string; patch: Record<string, unknown>; timeSec?: number; coalesceKey?: string }
   | { op: 'set_ae_layer_keyframe'; layerId: string; channel: string; timeSec: number; value: number; easing?: string }
   | { op: 'delete_ae_layer_keyframe'; layerId: string; channel: string; timeSec: number }
   | { op: 'apply_ae_layer_preset'; layerId: string; preset: string }
   | { op: 'delete_ae_layer'; layerId: string }
-  | { op: 'update_post_fx'; patch: Partial<CompPostFxState> };
+  | { op: 'update_post_fx'; patch: Partial<CompPostFxState>; coalesceKey?: string };
 
 export interface MotionNode {
   id: string;
@@ -529,7 +531,7 @@ export interface StudioCommandMap {
   };
   select_clip: { params: { clipId: string | null }; result: { ok: boolean } };
   select_motion_node: { params: { nodeId: string | null }; result: { ok: boolean } };
-  set_override: { params: { nodeId: string; prop: string; value: number | string | boolean }; result: { ok: boolean } };
+  set_override: { params: { nodeId: string; prop: string; value: number | string | boolean; coalesceKey?: string }; result: { ok: boolean } };
   clear_override: { params: { nodeId: string; prop?: string }; result: { ok: boolean } };
   writeback_plan: { params: Record<string, never>; result: WritebackPlan };
   writeback_apply: { params: { itemIds: string[] }; result: { applied: number; skipped: number } };

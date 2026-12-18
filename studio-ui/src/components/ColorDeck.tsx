@@ -5,7 +5,7 @@ import { ScrubNumber } from './ScrubNumber';
 
 interface ColorDeckProps {
   state: EditInspectorState;
-  onPatch: (patch: Partial<EditInspectorState>) => void;
+  onPatch: (patch: Partial<EditInspectorState>, coalesceKey?: string) => void;
 }
 
 export const ColorDeck: React.FC<ColorDeckProps> = ({ state, onPatch }) => {
@@ -70,149 +70,98 @@ export const ColorDeck: React.FC<ColorDeckProps> = ({ state, onPatch }) => {
   };
 
   return (
-    <section className="resolve-color-deck" aria-label="DaVinci Color Primary Deck">
+    <section className="resolve-color-deck" aria-label="一级调色台">
       {/* Left Pane: Primary Color Wheels (Lift / Gamma / Gain) */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
           <span>三色轮</span>
           <button type="button" className="resolve-tl-tool" onClick={resetGrade}>
-            重置
+            重置全部
           </button>
         </div>
         <div className="resolve-color-pane-body">
           <div className="wheels-row">
             <ColorWheel
-              label="Lift 暗部"
+              label="暗部 Lift"
               rgb={grade.lift}
               neutral={0}
-              size={104}
-              onChange={(lift) => onPatch({ grade: { ...grade, lift } })}
+              size={100}
+              onChange={(lift) => onPatch({ grade: { ...grade, lift } }, 'deck:grade:lift')}
             />
             <ColorWheel
-              label="Gamma 中灰"
+              label="中灰 Gamma"
               rgb={grade.gamma}
               neutral={1}
-              size={104}
-              onChange={(gamma) => onPatch({ grade: { ...grade, gamma } })}
+              size={100}
+              onChange={(gamma) => onPatch({ grade: { ...grade, gamma } }, 'deck:grade:gamma')}
             />
             <ColorWheel
-              label="Gain 高光"
+              label="高光 Gain"
               rgb={grade.gain}
               neutral={1}
-              size={104}
-              onChange={(gain) => onPatch({ grade: { ...grade, gain } })}
+              size={100}
+              onChange={(gain) => onPatch({ grade: { ...grade, gain } }, 'deck:grade:gain')}
             />
           </div>
         </div>
       </div>
 
-      {/* Middle Pane: Primary Bars & Quick Resolve Look Presets */}
+      {/* Middle Pane: Primary Controls & Film Look Presets */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
           <span>一级校色</span>
-          <span className="mono" style={{ color: 'var(--text-muted)' }}>
-            Rec.709
-          </span>
+          <span className="mono" style={{ color: 'var(--text-muted)' }}>Rec.709</span>
         </div>
         <div className="resolve-color-pane-body">
           <div className="field-grid-2">
-            <ScrubNumber
-              label="Contrast 对比"
-              value={grade.contrast}
-              min={0.3}
-              max={2.2}
-              step={0.02}
-              precision={2}
-              isModified={Math.abs(grade.contrast - 1) > 0.01}
-              onChange={(contrast) => onPatch({ grade: { ...grade, contrast } })}
-              onReset={() => onPatch({ grade: { ...grade, contrast: 1 } })}
-            />
-            <ScrubNumber
-              label="Saturation 饱和"
-              value={grade.saturation}
-              min={0}
-              max={2.5}
-              step={0.02}
-              precision={2}
-              isModified={Math.abs(grade.saturation - 1) > 0.01}
-              onChange={(saturation) => onPatch({ grade: { ...grade, saturation } })}
-              onReset={() => onPatch({ grade: { ...grade, saturation: 1 } })}
-            />
-            <ScrubNumber
-              label="Temp 色温"
-              value={grade.temperature}
-              min={-1}
-              max={1}
-              step={0.02}
-              precision={2}
-              isModified={Math.abs(grade.temperature) > 0.01}
-              onChange={(temperature) => onPatch({ grade: { ...grade, temperature } })}
-              onReset={() => onPatch({ grade: { ...grade, temperature: 0 } })}
-            />
-            <ScrubNumber
-              label="Tint 色调"
-              value={grade.tint}
-              min={-1}
-              max={1}
-              step={0.02}
-              precision={2}
-              isModified={Math.abs(grade.tint) > 0.01}
-              onChange={(tint) => onPatch({ grade: { ...grade, tint } })}
-              onReset={() => onPatch({ grade: { ...grade, tint: 0 } })}
-            />
+            <ScrubNumber label="对比度" value={grade.contrast} min={0.4} max={2.0} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } }, 'deck:grade:contrast')} />
+            <ScrubNumber label="饱和度" value={grade.saturation} min={0} max={2.0} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } }, 'deck:grade:sat')} />
+            <ScrubNumber label="色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } }, 'deck:grade:temp')} />
+            <ScrubNumber label="色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } }, 'deck:grade:tint')} />
           </div>
-          <div className="field-row" style={{ gap: 4 }}>
-            <span className="field-label">Quick Look 预设</span>
-            <div style={{ display: 'flex', gap: 3 }}>
-              <button type="button" className="resolve-tl-tool" onClick={() => applyLook('teal_orange')}>Teal/Orange</button>
-              <button type="button" className="resolve-tl-tool" onClick={() => applyLook('film_2383')}>2383 Film</button>
-              <button type="button" className="resolve-tl-tool" onClick={() => applyLook('bleach')}>Bleach</button>
-            </div>
+          <div className="field-grid-2" style={{ gap: 5 }}>
+            <button type="button" className="pill-btn" style={{ justifyContent: 'center' }} onClick={() => applyLook('neutral')}>
+              中性还原
+            </button>
+            <button type="button" className="pill-btn" style={{ justifyContent: 'center' }} onClick={() => applyLook('teal_orange')}>
+              青橙电影
+            </button>
+            <button type="button" className="pill-btn" style={{ justifyContent: 'center' }} onClick={() => applyLook('film_2383')}>
+              2383 胶片
+            </button>
+            <button type="button" className="pill-btn" style={{ justifyContent: 'center' }} onClick={() => applyLook('bleach')}>
+              银留白
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Right Pane: Live Video Scopes (Histogram + RGB Parade) */}
+      {/* Right Pane: Real-Time Scopes */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
           <span>实时示波器</span>
           <span className="mono" style={{ color: 'var(--text-muted)' }}>
-            Y {Math.round(scopes.lumaMean * 100)}%
+            亮度 {Math.round(scopes.lumaMean * 100)}%
           </span>
         </div>
         <div className="resolve-color-pane-body">
-          <div className="scope-grid">
-            <div className="scope-hist" title="Luma Histogram">
-              {scopes.histogramLuma.map((v, idx) => (
-                <div
-                  key={idx}
-                  className="scope-hist-bar"
-                  style={{ height: `${Math.max(4, Math.round((v / maxBin) * 100))}%` }}
-                />
-              ))}
-            </div>
-            <div className="scope-bars" title="RGB / Y Parade">
-              {[
-                { k: 'R', v: scopes.rMean, c: '#e05a54' },
-                { k: 'G', v: scopes.gMean, c: '#4ab883' },
-                { k: 'B', v: scopes.bMean, c: '#5492ce' },
-                { k: 'Y', v: scopes.lumaMean, c: '#c8c8d2' },
-              ].map((col) => (
-                <div key={col.k} className="scope-col">
-                  <div
-                    className="scope-fill"
-                    style={{ height: `${Math.max(5, Math.round(col.v * 100))}%`, background: col.c }}
-                  />
-                  <span className="mono" style={{ fontSize: 9, color: 'var(--text-muted)' }}>
-                    {col.k}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <div className="scope-hist" style={{ height: 76 }}>
+            {scopes.histogramLuma.map((v, i) => (
+              <div
+                key={i}
+                className="scope-hist-bar"
+                style={{ height: `${Math.max(4, Math.round((v / maxBin) * 100))}%` }}
+              />
+            ))}
           </div>
-          <div className="field-row mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            <span>Black Clip: {scopes.blackClipPct.toFixed(1)}%</span>
-            <span>White Clip: {scopes.whiteClipPct.toFixed(1)}%</span>
+          <div className="field-row mono card-sub">
+            <span>暗部裁切 {scopes.blackClipPct.toFixed(1)}%</span>
+            <span>高光裁切 {scopes.whiteClipPct.toFixed(1)}%</span>
+          </div>
+          <div className="field-row mono card-sub">
+            <span>R {Math.round(scopes.rMean * 100)}%</span>
+            <span>G {Math.round(scopes.gMean * 100)}%</span>
+            <span>B {Math.round(scopes.bMean * 100)}%</span>
           </div>
         </div>
       </div>

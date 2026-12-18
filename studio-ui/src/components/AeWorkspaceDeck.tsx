@@ -7,15 +7,11 @@ import type {
   StudioState,
 } from '../ipc/types';
 import { ScrubNumber } from './ScrubNumber';
-import { LoopIcon, PauseIcon, PlayIcon, StepBackIcon, StepFwdIcon } from './Icons';
 
 interface AeWorkspaceDeckProps {
   state: StudioState;
   selectedAeLayerId: string | null;
   onSelectAeLayer: (layerId: string | null) => void;
-  onPlayToggle: () => void;
-  onLoopToggle: () => void;
-  onStep: (delta: number) => void;
   onSeek: (frame: number) => void;
   onNleOp: (op: NleOp) => void;
   onEditPatch: (patch: Partial<EditInspectorState>) => void;
@@ -115,9 +111,6 @@ export const AeWorkspaceDeck: React.FC<AeWorkspaceDeckProps> = ({
   state,
   selectedAeLayerId,
   onSelectAeLayer,
-  onPlayToggle,
-  onLoopToggle,
-  onStep,
   onSeek,
   onNleOp,
   onEditPatch,
@@ -504,51 +497,29 @@ export const AeWorkspaceDeck: React.FC<AeWorkspaceDeckProps> = ({
         </div>
 
         <div className="dr-spine-center">
-          <button type="button" className="icon-btn" onClick={() => onSeek(0)} title="跳到开头">
-            <StepBackIcon size={12} />
-          </button>
-          <button type="button" className="icon-btn" onClick={() => onStep(-1)} title="上一帧">
-            <StepBackIcon size={10} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${state.transport.playing ? 'active' : ''}`}
-            onClick={onPlayToggle}
-            title="播放 / 暂停 (Space)"
-          >
-            {state.transport.playing ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-          </button>
-          <button type="button" className="icon-btn" onClick={() => onStep(1)} title="下一帧">
-            <StepFwdIcon size={10} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${state.transport.loop ? 'active' : ''}`}
-            onClick={onLoopToggle}
-            title="循环播放"
-          >
-            <LoopIcon size={12} />
-          </button>
+          <span className="card-sub">
+            当前目标：{selectedLayer ? `AE 图层 · ${selectedLayer.name || selectedLayer.id}` : selectedClip ? `视频片段 · ${selectedClip.label}` : '主合成'}
+          </span>
         </div>
 
         <div className="dr-spine-right">
-          <div className="seg-group">
+          <div className="scale-group">
             <button
               type="button"
-              className={`seg-btn ${viewMode === 'graph' ? 'active' : ''}`}
+              className={`scale-btn ${viewMode === 'graph' ? 'active' : ''}`}
               onClick={() => setViewMode('graph')}
             >
               曲线图
             </button>
             <button
               type="button"
-              className={`seg-btn ${viewMode === 'dopesheet' ? 'active' : ''}`}
+              className={`scale-btn ${viewMode === 'dopesheet' ? 'active' : ''}`}
               onClick={() => setViewMode('dopesheet')}
             >
               关键帧轨
             </button>
           </div>
-          <span className="dr-spine-tc">{formatTc(state.transport.seconds, state.transport.fps)}</span>
+          <span className="mono card-sub">{formatTc(state.transport.seconds, state.transport.fps)}</span>
         </div>
       </div>
 

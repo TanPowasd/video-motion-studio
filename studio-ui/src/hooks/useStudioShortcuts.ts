@@ -1,14 +1,24 @@
 import { useEffect } from 'react';
 import { ipcBridge } from '../ipc/bridge';
-import type { StudioState, ViewportTool } from '../ipc/types';
+import type { NleToolMode, StudioState, ViewportTool } from '../ipc/types';
+import type { StudioPage } from '../config/keybindings';
 
 interface StudioShortcutHandlers {
   state: StudioState | null;
+  activePage: StudioPage;
+  selectedAeLayerId: string | null;
+  onSelectPage: (page: StudioPage) => void;
   onTogglePalette: () => void;
   onToggleZen: () => void;
   onToggleShortcuts: () => void;
+  onOpenExport: () => void;
+  onOpenWriteback: () => void;
+  onImportMedia: () => void;
   onSetVpTool: (tool: ViewportTool) => void;
-  onArmQuickInbox: () => void;
+  onSetNleTool: (tool: NleToolMode) => void;
+  onToggleSnap: () => void;
+  onDeleteSelected: (ripple: boolean) => void;
+  onToggleLeft: () => void;
   onToggleBottom: () => void;
   onToggleInspector: () => void;
   onEscape: () => void;
@@ -16,32 +26,76 @@ interface StudioShortcutHandlers {
 
 export function useStudioShortcuts({
   state,
+  activePage,
+  selectedAeLayerId,
+  onSelectPage,
   onTogglePalette,
   onToggleZen,
   onToggleShortcuts,
+  onOpenExport,
+  onOpenWriteback,
+  onImportMedia,
   onSetVpTool,
-  onArmQuickInbox,
+  onSetNleTool,
+  onToggleSnap,
+  onDeleteSelected,
+  onToggleLeft,
   onToggleBottom,
   onToggleInspector,
   onEscape,
 }: StudioShortcutHandlers): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      const mod = e.ctrlKey || e.metaKey;
+      const lower = e.key.toLowerCase();
+
+      // Always-available modifier shortcuts
+      if (mod && lower === 'k') {
         e.preventDefault();
         onTogglePalette();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+      if (mod && lower === 'o') {
         e.preventDefault();
         void ipcBridge.call('open_project', {});
         return;
       }
+      if (mod && lower === 'i' && !e.shiftKey) {
+        e.preventDefault();
+        onImportMedia();
+        return;
+      }
+      if (mod && e.shiftKey && lower === 'e') {
+        e.preventDefault();
+        onOpenExport();
+        return;
+      }
+      if (mod && e.shiftKey && lower === 'w') {
+        e.preventDefault();
+        onOpenWriteback();
+        return;
+      }
 
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        if (e.key === 'Escape') {
+          target?.blur();
+          onEscape();
+        }
+        return;
+      }
 
-      const lower = e.key.toLowerCase();
+      if (mod && lower === 'z') {
+        e.preventDefault();
+        void ipcBridge.call(e.shiftKey ? 'redo' : 'undo', {});
+        return;
+      }
+      if (mod && lower === 'y') {
+        e.preventDefault();
+        void ipcBridge.call('redo', {});
+        return;
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -49,68 +103,154 @@ export function useStudioShortcuts({
           document.activeElement.blur();
         }
         if (state) void ipcBridge.call('transport_play', { playing: !state.transport.playing });
-      } else if (e.key === 'Home') {
+        return;
+      }
+
+      if (e.key === 'Home') {
         e.preventDefault();
         void ipcBridge.call('transport_seek', { frame: 0 });
-      } else if (e.key === 'End') {
+        return;
+      }
+      if (e.key === 'End') {
         e.preventDefault();
         if (state) void ipcBridge.call('transport_seek', { frame: Math.max(0, state.transport.totalFrames - 1) });
-      } else if (e.key === 'Tab') {
+        return;
+      }
+      if (e.key === 'Tab') {
         e.preventDefault();
         onToggleZen();
-      } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        return;
+      }
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
         e.preventDefault();
         onToggleShortcuts();
-      } else if ((e.ctrlKey || e.metaKey) && lower === 'z') {
-        e.preventDefault();
-        void ipcBridge.call(e.shiftKey ? 'redo' : 'undo', {});
-      } else if ((e.ctrlKey || e.metaKey) && lower === 'y') {
-        e.preventDefault();
-        void ipcBridge.call('redo', {});
-      } else if (e.key === 'ArrowLeft') {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
         void ipcBridge.call('transport_step', { delta: e.shiftKey ? -10 : -1 });
-      } else if (e.key === 'ArrowRight') {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
         e.preventDefault();
         void ipcBridge.call('transport_step', { delta: e.shiftKey ? 10 : 1 });
-      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (lower === 'j') {
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        onDeleteSelected(e.shiftKey);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onEscape();
+        return;
+      }
+
+      if (mod || e.altKey) return;
+
+      // Single-key shortcuts (Zero Conflicts!)
+      switch (lower) {
+        // 5-page switching
+        case '1':
+          onSelectPage('edit');
+          break;
+        case '2':
+          onSelectPage('motion');
+          break;
+        case '3':
+          onSelectPage('color');
+          break;
+        case '4':
+          onSelectPage('music');
+          break;
+        case '5':
+          onSelectPage('forge3d');
+          break;
+        case '6':
+          onSelectPage('overview');
+          break;
+
+        // J/K/L Shuttle
+        case 'j':
           if (state?.transport.playing) void ipcBridge.call('transport_play', { playing: false });
           void ipcBridge.call('transport_step', { delta: -5 });
-        } else if (lower === 'k') {
+          break;
+        case 'k':
           void ipcBridge.call('transport_play', { playing: false });
-        } else if (lower === 'l') {
+          break;
+        case 'l':
           void ipcBridge.call('transport_play', { playing: true });
-        } else if (lower === 'v') {
+          break;
+
+        // Timeline NLE tools (B is strictly Blade!)
+        case 'a':
+          onSetNleTool('select');
+          break;
+        case 'b':
+          if (activePage === 'edit') onSetNleTool('razor');
+          break;
+        case 't':
+          if (activePage === 'edit') onSetNleTool('ripple');
+          break;
+        case 'y':
+          if (activePage === 'edit') onSetNleTool('slip');
+          break;
+        case 'n':
+          onToggleSnap();
+          break;
+
+        // Viewport & AI tools (Q/W completely separate from B!)
+        case 'v':
           onSetVpTool('select');
-        } else if (lower === 'b') {
+          break;
+        case 'g':
+          onSetVpTool('hand');
+          break;
+        case 'q':
           onSetVpTool('box');
-        } else if (lower === 'p') {
+          break;
+        case 'w':
           onSetVpTool('brush');
-        } else if (lower === 'o') {
+          break;
+        case 'o':
           onSetVpTool('orbit');
-        } else if (lower === 'i') {
-          onArmQuickInbox();
-        } else if (lower === 'h') {
+          break;
+        case 'h':
           if (state) void ipcBridge.call('set_agent_hold', { hold: !state.transport.agentOnHold });
-        } else if (e.key === '[') {
+          break;
+
+        // Panel toggles
+        case '\\':
+          onToggleLeft();
+          break;
+        case '[':
           onToggleBottom();
-        } else if (e.key === ']') {
+          break;
+        case ']':
           onToggleInspector();
-        } else if (e.key === 'Escape') {
-          onEscape();
-        }
+          break;
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     state,
+    activePage,
+    selectedAeLayerId,
+    onSelectPage,
     onTogglePalette,
     onToggleZen,
     onToggleShortcuts,
+    onOpenExport,
+    onOpenWriteback,
+    onImportMedia,
     onSetVpTool,
-    onArmQuickInbox,
+    onSetNleTool,
+    onToggleSnap,
+    onDeleteSelected,
+    onToggleLeft,
     onToggleBottom,
     onToggleInspector,
     onEscape,

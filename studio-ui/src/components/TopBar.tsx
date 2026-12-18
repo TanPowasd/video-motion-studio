@@ -4,18 +4,22 @@ import type {
   TransportState,
   WorkspaceTrustState,
 } from '../ipc/types';
-import type { LeftPaneTab } from './MediaPoolPane';
+import { STUDIO_PAGES, type StudioPage } from '../config/keybindings';
 import {
   ChevronDownIcon,
+  DiffIcon,
   ExportIcon,
-  FilmIcon,
   FolderIcon,
   InboxIcon,
+  LockIcon,
+  PanelBottomIcon,
+  PanelLeftIcon,
   PanelRightIcon,
   RedoIcon,
+  SearchIcon,
   ShieldIcon,
-  SparkIcon,
   UndoIcon,
+  UnlockIcon,
   ZenIcon,
 } from './Icons';
 
@@ -36,17 +40,28 @@ export const SHOWCASE_PRESETS: Array<{
 
 interface TopBarProps {
   project: ProjectMeta;
-  leftTab: LeftPaneTab;
+  activePage: StudioPage;
   transport: TransportState;
   trust: WorkspaceTrustState;
-  inspectorOpen: boolean;
+  pendingInboxCount: number;
+  hasInboxQuestion: boolean;
+  overridesCount: number;
+  leftOpen: boolean;
+  bottomOpen: boolean;
+  rightOpen: boolean;
+  copilotOpen: boolean;
   zenMode: boolean;
-  onLeftTabChange: (tab: LeftPaneTab) => void;
-  onToggleInspector: () => void;
-  onToggleZen: () => void;
   onOpenProject: (template?: string) => void;
   onUndo: () => void;
   onRedo: () => void;
+  onOpenCopilot: () => void;
+  onOpenWriteback: () => void;
+  onToggleHold: () => void;
+  onToggleLeft: () => void;
+  onToggleBottom: () => void;
+  onToggleRight: () => void;
+  onToggleZen: () => void;
+  onOpenPalette: () => void;
   onOpenExport: () => void;
   onTrustWorkspace: () => void;
   onInspectTrust: () => void;
@@ -54,17 +69,28 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   project,
-  leftTab,
+  activePage,
   transport,
   trust,
-  inspectorOpen,
+  pendingInboxCount,
+  hasInboxQuestion,
+  overridesCount,
+  leftOpen,
+  bottomOpen,
+  rightOpen,
+  copilotOpen,
   zenMode,
-  onLeftTabChange,
-  onToggleInspector,
-  onToggleZen,
   onOpenProject,
   onUndo,
   onRedo,
+  onOpenCopilot,
+  onOpenWriteback,
+  onToggleHold,
+  onToggleLeft,
+  onToggleBottom,
+  onToggleRight,
+  onToggleZen,
+  onOpenPalette,
   onOpenExport,
   onTrustWorkspace,
   onInspectTrust,
@@ -88,55 +114,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     };
   }, [menuOpen]);
 
+  const pageLabel = STUDIO_PAGES.find((p) => p.id === activePage)?.label ?? '剪辑';
+
   return (
     <>
       <header className="topbar">
-        {/* Left: Quiet DaVinci Resolve 20 Left-Pane Switcher */}
+        {/* Left: Brand + Project Switcher + Shared Undo/Redo */}
         <div className="topbar-left">
-          <button
-            type="button"
-            className={`dr-top-tab ${leftTab === 'media' ? 'active' : ''}`}
-            onClick={() => onLeftTabChange('media')}
-          >
-            <FolderIcon size={11} />
-            <span>媒体池</span>
-          </button>
-          <button
-            type="button"
-            className={`dr-top-tab ${leftTab === 'titles' ? 'active' : ''}`}
-            onClick={() => onLeftTabChange('titles')}
-          >
-            <SparkIcon size={11} />
-            <span>字幕与调整层</span>
-          </button>
-          <button
-            type="button"
-            className={`dr-top-tab ${leftTab === 'ae' ? 'active' : ''}`}
-            onClick={() => onLeftTabChange('ae')}
-          >
-            <SparkIcon size={11} />
-            <span>AE 特效</span>
-          </button>
-          <button
-            type="button"
-            className={`dr-top-tab ${leftTab === 'nodes' ? 'active' : ''}`}
-            onClick={() => onLeftTabChange('nodes')}
-          >
-            <FilmIcon size={11} />
-            <span>节点</span>
-          </button>
-          <button
-            type="button"
-            className={`dr-top-tab ${leftTab === 'ai' ? 'active' : ''}`}
-            onClick={() => onLeftTabChange('ai')}
-          >
-            <InboxIcon size={11} />
-            <span>AI 协同 · MCP</span>
-          </button>
-        </div>
+          <span className="brand-mark" title="Vmotion Studio v2">
+            V
+          </span>
 
-        {/* Center: Quiet DaVinci Project Title */}
-        <div className="topbar-center">
           <div className="project-switcher" ref={switcherRef}>
             <button
               type="button"
@@ -154,7 +142,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {menuOpen && (
               <div className="popover-menu" role="menu">
-                <div className="popover-section-label">新建与示例</div>
+                <div className="popover-section-label">新建与示例工程</div>
                 {SHOWCASE_PRESETS.map((preset) => (
                   <button
                     key={preset.template}
@@ -187,15 +175,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <FolderIcon size={12} />
                     <span>打开本地工程…</span>
                   </span>
-                  <span className="kbd">Ctrl O</span>
+                  <span className="kbd">Ctrl+O</span>
                 </button>
               </div>
             )}
           </div>
-        </div>
 
-        {/* Right: Quiet Monochrome DaVinci Controls (Quick Export / Fullscreen / Inspector) */}
-        <div className="topbar-right">
+          <div className="topbar-sep" />
+
           <button
             type="button"
             className="icon-btn"
@@ -216,30 +203,116 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <RedoIcon size={12} />
           </button>
+        </div>
 
-          <div className="topbar-sep" />
+        {/* Center: Quiet Active Context Indicator */}
+        <div className="topbar-center">
+          <span className="tag" style={{ background: 'var(--bg-input)', color: 'var(--text-secondary)' }}>
+            {pageLabel}工作区
+          </span>
+          <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+            {project.entryFile}
+          </span>
+        </div>
 
-          <button type="button" className="dr-top-tab" onClick={onOpenExport} title="快速导出 MP4 / ProRes / 音频">
-            <ExportIcon size={11} />
-            <span>快速导出</span>
-          </button>
+        {/* Right: First-Class AI Co-Edit Capsule + Layout Toggles + Global Actions */}
+        <div className="topbar-right">
+          <div className="ai-capsule" role="group" aria-label="AI 协同状态">
+            <button
+              type="button"
+              className={`ai-cap-btn ${hasInboxQuestion ? 'warn' : copilotOpen ? 'active' : ''}`}
+              onClick={onOpenCopilot}
+              title="打开右侧 AI 协同与画布批注流"
+            >
+              <InboxIcon size={11} />
+              <span>AI 协同</span>
+              {pendingInboxCount > 0 && <span className="ai-cap-badge">{pendingInboxCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`ai-cap-btn ${overridesCount > 0 ? 'active' : ''}`}
+              onClick={onOpenWriteback}
+              title="审阅可视化微调并写回源码 (Ctrl+Shift+W)"
+            >
+              <DiffIcon size={11} />
+              <span>写回</span>
+              {overridesCount > 0 && <span className="ai-cap-badge">{overridesCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`ai-cap-btn ${transport.agentOnHold ? 'hold' : ''}`}
+              onClick={onToggleHold}
+              title={
+                transport.agentOnHold
+                  ? '已暂停外部 AI 写入 · 点击恢复 (H)'
+                  : '允许外部 AI 写入 · 点击锁定防覆盖 (H)'
+              }
+            >
+              {transport.agentOnHold ? <LockIcon size={11} /> : <UnlockIcon size={11} />}
+              <span>{transport.agentOnHold ? 'AI 已锁' : 'AI 锁'}</span>
+            </button>
+          </div>
+
+          <div className="panel-toggle-group" role="group" aria-label="面板显隐">
+            <button
+              type="button"
+              className={`panel-toggle-btn ${leftOpen ? 'active' : ''}`}
+              onClick={onToggleLeft}
+              title="展开 / 折叠左侧栏 (\)"
+              aria-label="切换左侧栏"
+            >
+              <PanelLeftIcon size={12} />
+            </button>
+            <button
+              type="button"
+              className={`panel-toggle-btn ${bottomOpen ? 'active' : ''}`}
+              onClick={onToggleBottom}
+              title="展开 / 折叠底部栏 ([)"
+              aria-label="切换底部栏"
+            >
+              <PanelBottomIcon size={12} />
+            </button>
+            <button
+              type="button"
+              className={`panel-toggle-btn ${rightOpen ? 'active' : ''}`}
+              onClick={onToggleRight}
+              title="展开 / 折叠右侧检查器 (])"
+              aria-label="切换右侧检查器"
+            >
+              <PanelRightIcon size={12} />
+            </button>
+          </div>
+
           <button
             type="button"
-            className={`dr-top-tab ${zenMode ? 'active' : ''}`}
+            className="icon-btn"
+            onClick={onOpenPalette}
+            title="命令面板 (Ctrl+K)"
+            aria-label="命令面板"
+          >
+            <SearchIcon size={12} />
+          </button>
+
+          <button
+            type="button"
+            className={`icon-btn ${zenMode ? 'active' : ''}`}
             onClick={onToggleZen}
-            title="全屏审片 (Tab)"
+            title="全屏沉浸审片 (Tab)"
+            aria-label="全屏审片"
           >
-            <ZenIcon size={11} />
-            <span>全屏</span>
+            <ZenIcon size={12} />
           </button>
+
           <button
             type="button"
-            className={`dr-top-tab ${inspectorOpen ? 'active' : ''}`}
-            onClick={onToggleInspector}
-            title="展开或收起右侧检查器 (])"
+            className="pill-btn primary"
+            onClick={onOpenExport}
+            title="导出 MP4 / GLB / 音频 / 非编工程 (Ctrl+Shift+E)"
           >
-            <PanelRightIcon size={11} />
-            <span>检查器</span>
+            <ExportIcon size={11} />
+            <span>导出</span>
           </button>
         </div>
       </header>
@@ -248,18 +321,23 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="trust-banner" role="alert">
           <div className="trust-banner-left">
             <span className="trust-banner-icon">
-              <ShieldIcon size={12} />
+              <ShieldIcon size={11} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              安全预览模式：外部目录已禁用脚本与越界读取 ({trust.workspacePath})
+              安全预览模式：已限制脚本与越界读取（{trust.workspacePath}）
             </span>
           </div>
           <div className="topbar-group">
-            <button type="button" className="pill-btn" onClick={onInspectTrust}>
-              详情
+            <button type="button" className="resolve-tl-tool" onClick={onInspectTrust}>
+              查看详情
             </button>
-            <button type="button" className="pill-btn primary" onClick={onTrustWorkspace}>
-              信任目录
+            <button
+              type="button"
+              className="pill-btn primary"
+              style={{ height: 20, padding: '0 8px', fontSize: 10 }}
+              onClick={onTrustWorkspace}
+            >
+              信任此目录
             </button>
           </div>
         </div>

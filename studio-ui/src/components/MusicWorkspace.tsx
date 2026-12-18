@@ -202,12 +202,12 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
 
   return (
     <section className="studio-bottom">
-      <div className="bottom-toolbar">
+      <div className="bottom-toolbar" style={{ display: 'flex', justifyContent: 'space-between' }}>
         <div className="topbar-group">
-          <span className="tag crimson">AI MUSIC DAW</span>
+          <span className="tag cyan">音乐编曲台</span>
           <select
             className="select-input"
-            style={{ width: 168, padding: '3px 7px' }}
+            style={{ width: 164, padding: '2px 7px', height: 22 }}
             value={music.activePatternId}
             onChange={(e) => onSelectPattern(e.target.value)}
           >
@@ -217,7 +217,7 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
               </option>
             ))}
           </select>
-          <span className="tag cyan mono">{music.bpm} BPM</span>
+          <span className="tag mono">{music.bpm} BPM</span>
           <span className="tag violet">{music.scaleLock}</span>
 
           <div className="scale-group">
@@ -228,25 +228,27 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                 className={`scale-btn mono ${music.stepCount === sc ? 'active' : ''}`}
                 onClick={() => onSetStepCount(sc)}
               >
-                {sc} Step
+                {sc} 步
               </button>
             ))}
           </div>
 
-          <button type="button" className={`pill-btn ${subView === 'split' ? 'cyan' : ''}`} onClick={() => setSubView('split')}>
-            Rack + Piano Roll
-          </button>
-          <button type="button" className={`pill-btn ${subView === 'mixer' ? 'cyan' : ''}`} onClick={() => setSubView('mixer')}>
-            Mixer 混音台
-          </button>
+          <div className="scale-group">
+            <button type="button" className={`scale-btn ${subView === 'split' ? 'active' : ''}`} onClick={() => setSubView('split')}>
+              音序 + 钢琴卷帘
+            </button>
+            <button type="button" className={`scale-btn ${subView === 'mixer' ? 'active' : ''}`} onClick={() => setSubView('mixer')}>
+              混音台
+            </button>
+          </div>
         </div>
 
         <div className="topbar-group">
-          <button type="button" className="pill-btn" onClick={() => onQuickExportMusic('midi')}>
-            <ExportIcon size={11} /> .mid
+          <button type="button" className="resolve-tl-tool" onClick={() => onQuickExportMusic('midi')}>
+            <ExportIcon size={11} /> 导出 MIDI
           </button>
-          <button type="button" className="pill-btn cyan" onClick={() => onQuickExportMusic('stems')}>
-            <ExportIcon size={11} /> Stems 分轨
+          <button type="button" className="pill-btn cyan" style={{ height: 22, padding: '0 8px', fontSize: 10.5 }} onClick={() => onQuickExportMusic('stems')}>
+            <ExportIcon size={11} /> 分轨 Stems
           </button>
         </div>
       </div>
@@ -255,8 +257,8 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
         <div className="music-grid-split">
           <div className="drum-rack">
             <div className="field-row" style={{ marginBottom: 2 }}>
-              <span className="card-sub">CHANNEL RACK · STEP SEQUENCER</span>
-              <span className="card-sub mono">Step {activeStep + 1}/{music.stepCount}</span>
+              <span className="card-sub">步进音序器 (Step Sequencer)</span>
+              <span className="card-sub mono">第 {activeStep + 1}/{music.stepCount} 步</span>
             </div>
             {music.channels.map((ch) => (
               <div key={ch.id} className="drum-row">
@@ -320,8 +322,8 @@ export const MusicWorkspace: React.FC<MusicWorkspaceProps> = ({
                 gap: 6,
               }}
             >
-              <span className="tag cyan">Piano Roll · {selectedChannel?.name ?? 'Channel'}</span>
-              <span className="tag">Click: Add/Del · Shift+Click: Length</span>
+              <span className="tag cyan">钢琴卷帘 · {selectedChannel?.name ?? '音轨'}</span>
+              <span className="tag">单击增删音符 · Shift+单击调时值</span>
             </div>
             <canvas
               ref={rollCanvasRef}

@@ -338,6 +338,11 @@ fn handle_set_workspace(
     bridge.workspace = ws;
     if ws == WorkspaceMode::Forge3d {
         bridge.viewport.set_tool(ViewportTool::Orbit);
+    } else if ws == WorkspaceMode::Overview {
+        // Pure final-export master screening: no selection box overlays or ad-hoc orbit offsets.
+        bridge.viewport.set_tool(ViewportTool::Select);
+        bridge.viewport.reset_orbit();
+        bridge.viewport.set_selected_bbox(None);
     } else if bridge.viewport.tool() == ViewportTool::Orbit {
         bridge.viewport.set_tool(ViewportTool::Select);
         bridge.viewport.reset_orbit();

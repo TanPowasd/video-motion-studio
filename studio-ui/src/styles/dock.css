@@ -138,6 +138,10 @@
   overflow: hidden;
   background: var(--bg-track-lane);
 }
+.timeline-body.drop-active {
+  outline: 1px dashed var(--accent-blue);
+  outline-offset: -2px;
+}
 .track-headers {
   width: 106px;
   flex-shrink: 0;
@@ -145,7 +149,7 @@
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow-y: hidden;
 }
 .track-header-spacer {
   height: 24px;
@@ -487,4 +491,163 @@
   color: var(--text-primary);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
+}
+
+/* ── Final Export Overview Page (Master Storyboard Deck & Composition List) ── */
+.ov-deck {
+  background: var(--bg-base);
+}
+.ov-storyboard-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-track-lane);
+}
+.ov-story-card {
+  width: 158px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1f1f24;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  text-align: left;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.ov-story-card:hover {
+  border-color: var(--border-strong);
+  background: #25252b;
+}
+.ov-story-card.active {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 1px rgba(76, 134, 196, 0.35);
+  background: #252a33;
+}
+.ov-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #111216;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.ov-thumb-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ov-thumb-tc {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(12, 12, 16, 0.84);
+  color: #e4e4ec;
+  font-size: 9px;
+}
+.ov-thumb-ae {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(76, 134, 196, 0.85);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+}
+.ov-story-meta {
+  padding: 4px 6px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ov-story-title {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-story-sub {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-master-bar-wrap {
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  background: #17171a;
+  border-top: 1px solid var(--border);
+}
+.ov-master-gutter {
+  width: 92px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  background: var(--bg-chrome);
+  border-right: 1px solid var(--border);
+}
+.ov-master-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  cursor: ew-resize;
+  overflow: hidden;
+}
+.ov-master-seg {
+  position: absolute;
+  height: 6px;
+  border-radius: 1px;
+  opacity: 0.82;
+  pointer-events: none;
+}
+.ov-comp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 3px;
+  background: #1d1d21;
+  border: 1px solid var(--border);
+}
+.ov-comp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 10.5px;
+}
+.ov-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.resolve-scrubber-marker {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 7px;
+  border-radius: 1px;
+  pointer-events: none;
+  opacity: 0.9;
 }

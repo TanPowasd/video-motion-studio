@@ -1,9 +1,42 @@
 import React, { useEffect, useRef } from 'react';
 import type { StudioState } from '../ipc/types';
 
+export interface StageFrameRect {
+  fx: number;
+  fy: number;
+  fw: number;
+  fh: number;
+}
+
+export function computeContainFrameRect(
+  slotW: number,
+  slotH: number,
+  projW: number,
+  projH: number,
+): StageFrameRect {
+  const aspect = Math.max(0.2, projW / Math.max(1, projH));
+  const pad = 10;
+  const availW = Math.max(64, slotW - pad * 2);
+  const availH = Math.max(48, slotH - pad * 2);
+  let fw = availW;
+  let fh = fw / aspect;
+  if (fh > availH) {
+    fh = availH;
+    fw = fh * aspect;
+  }
+  return {
+    fx: (slotW - fw) * 0.5,
+    fy: (slotH - fh) * 0.5,
+    fw,
+    fh,
+  };
+}
+
 interface MockViewportCanvasProps {
   state: StudioState;
   orbit: { yaw: number; pitch: number; zoom: number };
+  optimisticClipTransform?: { x: number; y: number; scale: number; rotationDeg: number } | null;
+  optimisticAeLayer?: { id: string; x: number; y: number; width: number; rotationDeg: number } | null;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -35,7 +68,12 @@ function project3D(
   return { sx: cx + rx * scale * persp, sy: cy + ry * scale * persp, depth: rz };
 }
 
-export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, orbit }) => {
+export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({
+  state,
+  orbit,
+  optimisticClipTransform,
+  optimisticAeLayer,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -47,7 +85,7 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
     const render = () => {
       const rect = parent.getBoundingClientRect();
       const w = Math.max(120, Math.floor(rect.width));
-      const h = Math.max(120, Math.floor(rect.height));
+      const h = Math.max(90, Math.floor(rect.height));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
         canvas.width = Math.floor(w * dpr);
@@ -62,37 +100,23 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
       const t = state.transport.seconds;
       const beatPhase = state.transport.beat % 1;
       const beatPulse = Math.pow(1 - beatPhase, 3);
-      const { grade, transform, vectorMask } = state.editInspector;
+      const { grade, vectorMask } = state.editInspector;
+      const tf = optimisticClipTransform
+        ? { ...state.editInspector.transform, ...optimisticClipTransform }
+        : state.editInspector.transform;
 
-      // Subtle architectural letterbox stage
-      ctx.fillStyle = '#07090F';
+      // Calm neutral stage well
+      ctx.fillStyle = '#0d0e11';
       ctx.fillRect(0, 0, w, h);
 
-      // Compute 16:9 presentation frame
-      const aspect = state.project.width / Math.max(1, state.project.height);
-      const padX = 56;
-      const padY = 58;
-      let fw = Math.max(180, w - padX * 2);
-      let fh = fw / aspect;
-      if (fh > h - padY * 2) {
-        fh = Math.max(120, h - padY * 2);
-        fw = fh * aspect;
-      }
-      const fx = (w - fw) * 0.5;
-      const fy = (h - fh) * 0.5 - 6;
+      const { fx, fy, fw, fh } = computeContainFrameRect(w, h, state.project.width, state.project.height);
+      const sx = fw / Math.max(1, state.project.width);
+      const sy = fh / Math.max(1, state.project.height);
 
-      // Stage soft halo
-      const halo = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.48, Math.max(fw, fh) * 0.65);
-      halo.addColorStop(0, 'rgba(56, 189, 248, 0.09)');
-      halo.addColorStop(0.55, 'rgba(225, 29, 72, 0.05)');
-      halo.addColorStop(1, 'rgba(7, 9, 15, 0)');
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, w, h);
-
-      // Frame container clip
+      // Frame clip
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(fx, fy, fw, fh, 10);
+      ctx.roundRect(fx, fy, fw, fh, 3);
       ctx.clip();
 
       // Dynamic color-graded backdrop reacting to Color Wheels & Temp/Tint
@@ -101,15 +125,15 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
       const bShift = Math.round(clamp((grade.gain[2] - 1) * 90 - grade.temperature * 48 + grade.lift[2] * 70, -45, 55));
 
       const bgGrad = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
-      bgGrad.addColorStop(0, `rgb(${clamp(14 + rShift, 6, 68)}, ${clamp(18 + gShift, 8, 64)}, ${clamp(30 + bShift, 12, 82)})`);
-      bgGrad.addColorStop(1, `rgb(${clamp(8 + rShift * 0.5, 4, 48)}, ${clamp(10 + gShift * 0.5, 5, 44)}, ${clamp(18 + bShift * 0.5, 8, 56)})`);
+      bgGrad.addColorStop(0, `rgb(${clamp(16 + rShift, 6, 72)}, ${clamp(20 + gShift, 8, 68)}, ${clamp(32 + bShift, 12, 86)})`);
+      bgGrad.addColorStop(1, `rgb(${clamp(9 + rShift * 0.5, 4, 48)}, ${clamp(11 + gShift * 0.5, 5, 44)}, ${clamp(20 + bShift * 0.5, 8, 56)})`);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(fx, fy, fw, fh);
 
-      // Subtle Swiss architectural coordinate grid
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      // Subtle architectural grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
       ctx.lineWidth = 1;
-      const step = Math.max(24, fw / 18);
+      const step = Math.max(20, fw / 18);
       for (let gx = fx; gx < fx + fw; gx += step) {
         ctx.beginPath();
         ctx.moveTo(gx, fy);
@@ -123,20 +147,19 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
         ctx.stroke();
       }
 
-      const cx = fx + fw * 0.5 + transform.x * 0.25;
-      const cy = fy + fh * 0.5 + transform.y * 0.25;
-
-      if (state.workspace === 'forge3d') {
+      if (state.workspace === 'forge3d' || (state.workspace === 'overview' && state.project.kind === 'model3d')) {
+        // 3D viewport is always centered cleanly (never displaced by 2D clip transform!)
+        const cx = fx + fw * 0.5;
+        const cy = fy + fh * 0.5;
         const activeMat =
           state.forge3d.materials.find(
             (m) => m.id === state.forge3d.nodes.find((n) => n.id === state.forge3d.selectedNodeId)?.materialId,
           ) ?? state.forge3d.materials[0];
-        const yaw = orbit.yaw + t * 0.7;
-        const pitch = orbit.pitch + Math.sin(t * 0.9) * 0.12;
-        const sc = Math.min(fw, fh) * 0.26 * orbit.zoom;
+        const yaw = orbit.yaw + t * 0.5;
+        const pitch = orbit.pitch + Math.sin(t * 0.8) * 0.08;
+        const sc = Math.min(fw, fh) * 0.28 * orbit.zoom;
 
-        // Perspective floor grid
-        ctx.strokeStyle = 'rgba(167, 139, 250, 0.16)';
+        ctx.strokeStyle = 'rgba(130, 146, 210, 0.16)';
         for (let i = -4; i <= 4; i++) {
           const a = project3D(i * 0.55, 1.05, -2.2, yaw, pitch, cx, cy, sc);
           const b = project3D(i * 0.55, 1.05, 2.2, yaw, pitch, cx, cy, sc);
@@ -152,17 +175,16 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
           ctx.stroke();
         }
 
-        // Sculpted dual-core mecha crystal/prism
         const verts: Array<[number, number, number]> = [
           [0, -1.25, 0],
           [0.95, -0.25, 0.95],
           [-0.95, -0.25, 0.95],
           [-0.95, -0.25, -0.95],
           [0.95, -0.25, -0.95],
-          [0.62, 0.82, 0.62],
-          [-0.62, 0.82, 0.62],
-          [-0.62, 0.82, -0.62],
-          [0.62, 0.82, -0.62],
+          [0.58, 0.92, 0.58],
+          [-0.58, 0.92, 0.58],
+          [-0.58, 0.92, -0.58],
+          [0.58, 0.92, -0.58],
         ];
         const edges: Array<[number, number]> = [
           [0, 1], [0, 2], [0, 3], [0, 4],
@@ -172,200 +194,208 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
         ];
         const proj = verts.map(([x, y, z]) => project3D(x, y, z, yaw, pitch, cx, cy, sc));
 
-        // Translucent PBR core fill
-        ctx.fillStyle = `${activeMat?.baseColor ?? '#38BDF8'}44`;
+        const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, sc * 1.45);
+        glow.addColorStop(0, activeMat?.emissive > 0.3 ? 'rgba(201, 72, 68, 0.34)' : 'rgba(76, 134, 196, 0.28)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.moveTo(proj[0].sx, proj[0].sy);
-        ctx.lineTo(proj[1].sx, proj[1].sy);
-        ctx.lineTo(proj[5].sx, proj[5].sy);
-        ctx.lineTo(proj[6].sx, proj[6].sy);
-        ctx.lineTo(proj[2].sx, proj[2].sy);
-        ctx.closePath();
+        ctx.arc(cx, cy, sc * 1.45, 0, Math.PI * 2);
         ctx.fill();
 
-        // Emissive wireframe
-        ctx.strokeStyle = activeMat && activeMat.emissive > 0.4 ? activeMat.baseColor : '#A78BFA';
+        ctx.strokeStyle = activeMat?.baseColor ?? '#cbd5e1';
         ctx.lineWidth = 1.6;
-        ctx.shadowColor = activeMat?.baseColor ?? '#A78BFA';
-        ctx.shadowBlur = 10 + (activeMat?.emissive ?? 0.4) * 10;
-        for (const [a, b] of edges) {
+        for (const [ia, ib] of edges) {
           ctx.beginPath();
-          ctx.moveTo(proj[a].sx, proj[a].sy);
-          ctx.lineTo(proj[b].sx, proj[b].sy);
+          ctx.moveTo(proj[ia].sx, proj[ia].sy);
+          ctx.lineTo(proj[ib].sx, proj[ib].sy);
           ctx.stroke();
         }
-        ctx.shadowBlur = 0;
-
-        // Orbiting telemetry ring
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + sc * 0.1, sc * 1.55, sc * 0.42, -0.18, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (state.workspace === 'music') {
-        // Live beat-synced radial visualizer + oscilloscope ribbon
+        for (const p of proj) {
+          ctx.fillStyle = '#7db0e3';
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (state.workspace === 'music' || (state.workspace === 'overview' && state.project.kind === 'music')) {
+        const cx = fx + fw * 0.5;
+        const cy = fy + fh * 0.5;
         const bars = 40;
-        const barW = (fw * 0.72) / bars;
-        const startX = fx + fw * 0.14;
-        const baseY = fy + fh * 0.72;
+        const bw = (fw - 48) / bars;
         for (let i = 0; i < bars; i++) {
-          const ch = state.music.channels[i % state.music.channels.length];
-          const stepIdx = (Math.floor(state.transport.beat * 4) + i) % state.music.stepCount;
-          const active = ch?.steps[stepIdx] ? 1 : 0.32;
-          const wave = Math.abs(Math.sin(t * 4.5 + i * 0.36)) * (0.45 + beatPulse * 0.55);
-          const bh = Math.max(6, fh * 0.38 * wave * active);
-          ctx.fillStyle = ch?.color ?? '#38BDF8';
-          ctx.globalAlpha = 0.78;
-          ctx.beginPath();
-          ctx.roundRect(startX + i * barW + 1, baseY - bh, Math.max(2, barW - 3), bh, 3);
-          ctx.fill();
+          const freq = Math.abs(Math.sin(t * 4.2 + i * 0.42)) * (0.35 + 0.65 * beatPulse);
+          const bh = Math.max(5, freq * fh * 0.48);
+          ctx.fillStyle = i % 4 === 0 ? '#c94844' : '#4c86c4';
+          ctx.fillRect(fx + 24 + i * bw, cy + fh * 0.24 - bh, Math.max(2, bw - 3), bh);
         }
-        ctx.globalAlpha = 1;
-
-        // Oscilloscope ribbon
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let x = 0; x <= fw; x += 6) {
-          const norm = x / fw;
-          const amp = (14 + beatPulse * 24) * Math.sin(norm * Math.PI);
-          const y = fy + fh * 0.32 + Math.sin(norm * 26 + t * 11) * amp;
-          if (x === 0) ctx.moveTo(fx + x, y);
-          else ctx.lineTo(fx + x, y);
-        }
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(241,244,250,0.85)';
-        ctx.font = '600 11px "JetBrains Mono", monospace';
-        ctx.fillText(`${state.music.bpm} BPM · ${state.music.scaleLock} · ${state.music.masterLufs.toFixed(1)} LUFS`, fx + 18, fy + 26);
-      } else if (state.workspace === 'edit') {
-        // Cinematic color-graded NLE monitor frame
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate((transform.rotationDeg * Math.PI) / 180);
-        ctx.scale(transform.scale, transform.scale);
-        ctx.globalAlpha = clamp(transform.opacity, 0.1, 1);
-
-        // Stylized cinema horizon & anamorphic flare
-        const sunGrad = ctx.createRadialGradient(-fw * 0.12, -fh * 0.1, 6, -fw * 0.12, -fh * 0.1, fw * 0.45);
-        sunGrad.addColorStop(0, `rgba(${clamp(244 + rShift, 150, 255)}, ${clamp(95 + gShift, 40, 220)}, ${clamp(130 + bShift, 60, 255)}, 0.75)`);
-        sunGrad.addColorStop(0.45, `rgba(${clamp(56 + rShift, 10, 180)}, ${clamp(165 + gShift, 60, 240)}, ${clamp(245 + bShift, 110, 255)}, 0.25)`);
-        sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = sunGrad;
-        ctx.fillRect(-fw * 0.5, -fh * 0.5, fw, fh);
-
-        // Anamorphic streak
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-        ctx.fillRect(-fw * 0.44, -fh * 0.1, fw * 0.88, 2);
-
-        // Architectural monolith silhouettes
-        const shift = Math.sin(t * 0.8) * 14;
-        ctx.fillStyle = 'rgba(10, 13, 22, 0.86)';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(-fw * 0.22 + shift, -fh * 0.24, fw * 0.16, fh * 0.48, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.roundRect(fw * 0.04 - shift * 0.7, -fh * 0.16, fw * 0.22, fh * 0.36, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.restore();
-
-        // Crop bars preview
-        if (transform.cropLeft > 0) {
-          const cw = fw * transform.cropLeft;
-          ctx.fillStyle = '#040508';
-          ctx.fillRect(fx, fy, cw, fh);
-          ctx.fillRect(fx + fw - cw, fy, cw, fh);
-        }
-
-        // Vector mask outline preview
-        if (vectorMask.shape !== 'none') {
-          ctx.strokeStyle = '#38BDF8';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath();
-          if (vectorMask.shape === 'ellipse') {
-            ctx.ellipse(fx + vectorMask.cx * fw, fy + vectorMask.cy * fh, vectorMask.rx * fw, vectorMask.ry * fh, 0, 0, Math.PI * 2);
-          } else {
-            ctx.rect(fx + (vectorMask.cx - vectorMask.rx) * fw, fy + (vectorMask.cy - vectorMask.ry) * fh, vectorMask.rx * 2 * fw, vectorMask.ry * 2 * fh);
-          }
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-      } else {
-        // Motion Workspace: Swiss-Tech kinetic typography + orbiting CardRing
-        const titleNode = state.motionNodes.find((n) => n.id === 'hero/title');
-        const ringNode = state.motionNodes.find((n) => n.id === 'hero/ring');
-        const ringRadius = Number(ringNode?.props.radius ?? 3.4);
-        const fontSizeProp = Number(titleNode?.props.fontSize ?? 56);
-        const titleColor = String(titleNode?.props.color ?? '#F1F4FA');
-        const titleOpacity = Number(titleNode?.props.opacity ?? 1);
-
-        const baseR = Math.min(fw, fh) * (0.22 + (ringRadius / 12) + beatPulse * 0.035);
-
-        // Orbiting glowing rings
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, baseR * 1.38, baseR * 0.56, t * 0.28, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(225, 29, 72, 0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, baseR * 1.12, baseR * 0.46, -t * 0.35 + 0.5, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Orbiting floating cards
-        for (let i = 0; i < 8; i++) {
-          const ang = t * 0.7 + (i / 8) * Math.PI * 2;
-          const px = cx + Math.cos(ang) * baseR * 1.38;
-          const py = cy + Math.sin(ang) * baseR * 0.56;
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(225, 29, 72, 0.24)';
-          ctx.strokeStyle = i % 2 === 0 ? '#38BDF8' : '#E11D48';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(px - 14, py - 9, 28, 18, 4);
-          ctx.fill();
-          ctx.stroke();
-        }
-
-        // Kinetic Hero Title reacting live to Overrides
-        ctx.save();
-        ctx.globalAlpha = clamp(titleOpacity, 0.1, 1);
-        ctx.fillStyle = titleColor;
-        const scaledFont = clamp(fontSizeProp * (fw / 1100), 18, 52);
-        ctx.font = `700 ${scaledFont.toFixed(0)}px "Inter", "Segoe UI", sans-serif`;
+        ctx.fillStyle = '#e4e4ec';
+        ctx.font = `600 ${Math.round(clamp(fw * 0.032, 13, 24))}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.shadowColor = 'rgba(56, 189, 248, 0.38)';
-        ctx.shadowBlur = 18;
-        ctx.fillText(state.project.name === 'world-execute-demo' ? 'world.execute(me);' : state.project.name.toUpperCase(), cx, cy - 8);
-        ctx.shadowBlur = 0;
-        ctx.font = '600 11px "JetBrains Mono", monospace';
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(`FRAME ${String(state.transport.frame).padStart(4, '0')} · ${state.project.width}×${state.project.height} · ${state.transport.bpm} BPM`, cx, cy + scaledFont * 0.68);
+        ctx.fillText(`${state.music.bpm} BPM · ${state.music.scaleLock}`, cx, fy + fh * 0.28);
+        ctx.textAlign = 'start';
+      } else {
+        // Edit / Motion / Color live composition with exact clip transform mapping
+        const cx = fx + fw * 0.5 + tf.x * sx;
+        const cy = fy + fh * 0.5 + tf.y * sy;
+        ctx.save();
+        ctx.globalAlpha = clamp(tf.opacity, 0, 1);
+        ctx.translate(cx, cy);
+        ctx.rotate((tf.rotationDeg * Math.PI) / 180);
+        ctx.scale(tf.scale, tf.scale);
+
+        // Soft 3D CardRing preview
+        const ringNode = state.motionNodes.find((n) => n.id === 'hero/ring');
+        const radius = Number(ringNode?.props.radius ?? 3.4);
+        const cardCount = 8;
+        const rx = fw * 0.24 * (radius / 3.4);
+        const ry = fh * 0.14;
+        for (let i = 0; i < cardCount; i++) {
+          const ang = t * 0.65 + (i / cardCount) * Math.PI * 2;
+          const px = Math.cos(ang) * rx;
+          const py = Math.sin(ang) * ry;
+          const depth = (Math.sin(ang) + 1) * 0.5;
+          const cw = (24 + depth * 22) * (fw / 640);
+          const ch = (34 + depth * 30) * (fh / 360);
+          ctx.fillStyle = `rgba(22, 27, 42, ${0.42 + depth * 0.5})`;
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(76, 134, 196, 0.7)' : 'rgba(201, 72, 68, 0.65)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.roundRect(px - cw * 0.5, py - ch * 0.5, cw, ch, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Main hero title from motion node
+        const titleNode = state.motionNodes.find((n) => n.id === 'hero/title');
+        const fontSize = Number(titleNode?.props.fontSize ?? 56) * sx;
+        const titleColor = String(titleNode?.props.color ?? '#eef2f8');
+        ctx.fillStyle = titleColor;
+        ctx.font = `700 ${Math.round(clamp(fontSize, 13, 52))}px "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('world.execute(me);', 0, -fh * 0.16);
+
+        ctx.fillStyle = 'rgba(180, 192, 212, 0.8)';
+        ctx.font = `500 ${Math.round(clamp(fw * 0.017, 9, 13))}px "JetBrains Mono", monospace`;
+        const playheadVidClip = state.timeline.clips.find((c) => {
+          const tr = state.timeline.tracks.find((item) => item.id === c.trackId);
+          return tr?.kind === 'video' && !tr.muted && t >= c.startSec && t < c.startSec + c.durationSec;
+        });
+        const activeClip =
+          playheadVidClip ?? state.timeline.clips.find((c) => c.id === state.timeline.selectedClipId);
+        ctx.fillText(activeClip ? activeClip.label : state.project.name, 0, fh * 0.28);
+        ctx.textAlign = 'start';
+        ctx.restore();
+
+        // Render AE Visual Layers at exact project coordinates!
+        const aeLayers = state.editInspector.aeLayers ?? [];
+        for (const rawLayer of aeLayers) {
+          if (!rawLayer.enabled) continue;
+          if (t < rawLayer.startSec || t > rawLayer.endSec) continue;
+          const layer =
+            optimisticAeLayer && optimisticAeLayer.id === rawLayer.id
+              ? { ...rawLayer, ...optimisticAeLayer }
+              : rawLayer;
+
+          const lx = fx + layer.x * sx;
+          const ly = fy + layer.y * sy;
+          const lw = layer.width * sx;
+          const lh = layer.height * sy;
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate((layer.rotationDeg * Math.PI) / 180);
+
+          if (layer.kind === 'glass') {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(-lw * 0.5, -lh * 0.5, lw, lh, 8);
+            ctx.fill();
+            ctx.stroke();
+          } else if (layer.kind === 'shape') {
+            ctx.strokeStyle = layer.color || '#7db0e3';
+            ctx.lineWidth = Math.max(1.5, (layer.strokeWidth ?? 4) * sx);
+            ctx.beginPath();
+            ctx.arc(0, 0, Math.max(10, lw * 0.35), 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            const fs = Math.max(11, (layer.fontSize ?? 72) * sx);
+            ctx.fillStyle = layer.color || '#ffffff';
+            ctx.font = `700 ${Math.round(fs)}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(layer.text || layer.name || 'AE 文字', 0, 0);
+            ctx.textAlign = 'start';
+            ctx.textBaseline = 'alphabetic';
+          }
+          ctx.restore();
+        }
+
+        // Active Subtitle Cue burn-in (so Overview & Edit show the true exported subtitle!)
+        const activeSub = state.timeline.clips.find((c) => {
+          const tr = state.timeline.tracks.find((trItem) => trItem.id === c.trackId);
+          return tr?.kind === 'subtitle' && !tr.muted && t >= c.startSec && t <= c.startSec + c.durationSec;
+        });
+        if (activeSub) {
+          const subFont = Math.round(clamp(fw * 0.024, 11, 20));
+          ctx.font = `600 ${subFont}px "Segoe UI", "Microsoft YaHei UI", sans-serif`;
+          const subW = Math.min(fw * 0.86, ctx.measureText(activeSub.label).width + 24);
+          const subH = subFont + 12;
+          const subX = fx + (fw - subW) * 0.5;
+          const subY = fy + fh - subH - Math.max(12, fh * 0.055);
+          ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+          ctx.beginPath();
+          ctx.roundRect(subX, subY, subW, subH, 4);
+          ctx.fill();
+          ctx.fillStyle = '#f4f6fa';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(activeSub.label, fx + fw * 0.5, subY + subH * 0.5 + 0.5);
+          ctx.textAlign = 'start';
+          ctx.textBaseline = 'alphabetic';
+        }
+
+        // PostFX Vignette & Scanlines preview (baked into final export look)
+        const pfx = state.editInspector.postFx;
+        if (pfx && pfx.vignette > 0.02) {
+          const vg = ctx.createRadialGradient(fx + fw * 0.5, fy + fh * 0.5, fw * 0.28, fx + fw * 0.5, fy + fh * 0.5, fw * 0.66);
+          vg.addColorStop(0, 'rgba(0,0,0,0)');
+          vg.addColorStop(1, `rgba(0,0,0,${clamp(pfx.vignette * 0.78, 0, 0.75)})`);
+          ctx.fillStyle = vg;
+          ctx.fillRect(fx, fy, fw, fh);
+        }
+        if (pfx && pfx.scanlines > 0.04) {
+          ctx.fillStyle = `rgba(0,0,0,${clamp(pfx.scanlines * 0.25, 0, 0.22)})`;
+          for (let syLine = fy; syLine < fy + fh; syLine += 4) {
+            ctx.fillRect(fx, syLine, fw, 1);
+          }
+        }
+      }
+
+      // Vector Mask preview
+      if (vectorMask.shape !== 'none') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(110, 196, 173, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 4]);
+        const mx = fx + vectorMask.cx * fw;
+        const my = fy + vectorMask.cy * fh;
+        const rx = vectorMask.rx * fw;
+        const ry = vectorMask.ry * fh;
+        ctx.beginPath();
+        if (vectorMask.shape === 'rect') ctx.rect(mx - rx, my - ry, rx * 2, ry * 2);
+        else ctx.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
 
-      // Contrast & saturation subtle post overlay
-      if (Math.abs(grade.contrast - 1) > 0.03) {
-        ctx.fillStyle = grade.contrast > 1 ? `rgba(0, 0, 0, ${clamp((grade.contrast - 1) * 0.18, 0, 0.2)})` : `rgba(255, 255, 255, ${clamp((1 - grade.contrast) * 0.12, 0, 0.15)})`;
-        ctx.fillRect(fx, fy, fw, fh);
-      }
+      ctx.restore(); // end frame clip
 
-      ctx.restore();
-
-      // Subtle architectural monitor frame border
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+      // Crisp 1px presentation frame border
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1, 10);
+      ctx.roundRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1, 3);
       ctx.stroke();
 
       ctx.restore();
@@ -375,7 +405,7 @@ export const MockViewportCanvas: React.FC<MockViewportCanvasProps> = ({ state, o
     const ro = new ResizeObserver(render);
     ro.observe(parent);
     return () => ro.disconnect();
-  }, [state, orbit]);
+  }, [state, orbit, optimisticClipTransform, optimisticAeLayer]);
 
-  return <canvas ref={canvasRef} className="mock-stage-canvas" aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="mock-stage-canvas" />;
 };

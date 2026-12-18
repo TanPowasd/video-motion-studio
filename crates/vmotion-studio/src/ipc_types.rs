@@ -22,6 +22,8 @@ pub enum WorkspaceMode {
     /// Parametric + SDF 3D modeling, rigging, and Blender `.glb` workspace.
     #[serde(rename = "forge3d")]
     Forge3d,
+    /// Clean final-export master screening & delivery overview workspace.
+    Overview,
 }
 
 /// Interactive preview resolution divider (`1/1`, `1/2`, `1/4`).
@@ -58,6 +60,8 @@ pub enum ViewportTool {
     /// Click-to-select retained nodes.
     #[default]
     Select,
+    /// Hand pan tool for zoomed viewport canvas.
+    Hand,
     /// Rectangular Canvas Inbox marquee selection.
     Box,
     /// Freehand Canvas Inbox brush strokes.
@@ -141,6 +145,12 @@ pub struct TransportState {
     pub undo_label: Option<String>,
     /// Label of the next redo entry, if any.
     pub redo_label: Option<String>,
+    /// Live stereo left-channel output peak level (`0.0..=1.0`).
+    #[serde(default)]
+    pub peak_l: f32,
+    /// Live stereo right-channel output peak level (`0.0..=1.0`).
+    #[serde(default)]
+    pub peak_r: f32,
 }
 
 /// Single render-pass microsecond timing bar (`FrameProfileStateUi.passes`).

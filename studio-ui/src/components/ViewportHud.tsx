@@ -1,15 +1,15 @@
 import React from 'react';
-import type { PreviewScale, TransportState, ViewportTool } from '../ipc/types';
+import type { TimelineMarker, TransportState, ViewportTool } from '../ipc/types';
 import {
   BoxIcon,
   BrushIcon,
   CloseIcon,
   CursorIcon,
+  HandIcon,
   LoopIcon,
   OrbitIcon,
   PauseIcon,
   PlayIcon,
-  SafeFrameIcon,
   SendIcon,
   StepBackIcon,
   StepFwdIcon,
@@ -24,12 +24,11 @@ const QUICK_INTENT_CHIPS = [
   '节拍提速',
 ];
 
-const SCALES: PreviewScale[] = ['1/1', '1/2', '1/4'];
-
 export function formatTimecode(frame: number, fps: number): string {
   const safeFps = Math.max(1, Math.round(fps));
-  const totalSec = Math.floor(frame / safeFps);
-  const ff = frame % safeFps;
+  const clamped = Math.max(0, Math.round(frame));
+  const totalSec = Math.floor(clamped / safeFps);
+  const ff = clamped % safeFps;
   const ss = totalSec % 60;
   const mm = Math.floor(totalSec / 60) % 60;
   const hh = Math.floor(totalSec / 3600);
@@ -65,12 +64,10 @@ export const ViewportAiPopover: React.FC<ViewportAiPopoverProps> = ({
       <div className="field-row">
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span className={`tag ${tool === 'brush' ? 'crimson' : 'cyan'}`}>
-            {tool === 'box' ? 'BOX 框选区域' : 'BRUSH 画笔涂抹'}
+            {tool === 'box' ? 'AI 框选区域 (Q)' : 'AI 画笔涂抹 (W)'}
           </span>
           <span className="card-sub">
-            {hasMask
-              ? 'Region captured · Type instruction for AI Agent'
-              : 'Drag directly on viewer to mark target area…'}
+            {hasMask ? '已标记目标区域，请输入修改指令' : '直接在画面上拖动框选或涂抹需要修改的区域…'}
           </span>
         </div>
         <button
@@ -78,7 +75,8 @@ export const ViewportAiPopover: React.FC<ViewportAiPopoverProps> = ({
           className="icon-btn"
           style={{ width: 20, height: 20 }}
           onClick={onCancelMask}
-          title="Cancel Mask (Esc)"
+          title="取消标注 (Esc)"
+          aria-label="取消标注"
         >
           <CloseIcon size={12} />
         </button>
@@ -102,7 +100,7 @@ export const ViewportAiPopover: React.FC<ViewportAiPopoverProps> = ({
           ref={inputRef}
           type="text"
           className="vp-inbox-input"
-          placeholder="Tell AI Director how to edit this region… 输入指令后按 Enter 派单"
+          placeholder="输入对选中区域的修改需求，按 Enter 派单给外部 AI…"
           value={promptText}
           onChange={(e) => onPromptChange(e.target.value)}
           onKeyDown={(e) => {
@@ -119,7 +117,7 @@ export const ViewportAiPopover: React.FC<ViewportAiPopoverProps> = ({
           disabled={!hasMask || !promptText.trim()}
         >
           <SendIcon size={11} />
-          <span>Send 派单</span>
+          <span>派单</span>
         </button>
       </div>
     </form>
@@ -127,43 +125,40 @@ export const ViewportAiPopover: React.FC<ViewportAiPopoverProps> = ({
 };
 
 interface ViewportTransportBarProps {
+  isOverview?: boolean;
+  markers?: TimelineMarker[];
   tool: ViewportTool;
   transport: TransportState;
-  safeArea: boolean;
   zenMode: boolean;
   volume: number;
   muted: boolean;
   onVolumeChange: (volume: number, muted: boolean) => void;
   onToolChange: (tool: ViewportTool) => void;
-  onQuickInbox: () => void;
   onSeek: (frame: number) => void;
   onPlayToggle: () => void;
   onLoopToggle: () => void;
   onStep: (delta: number) => void;
-  onPreviewScale: (scale: PreviewScale) => void;
-  onToggleSafeArea: () => void;
   onExitZen: () => void;
 }
 
 export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
+  isOverview = false,
+  markers = [],
   tool,
   transport,
-  safeArea,
   zenMode,
   volume,
   muted,
   onVolumeChange,
   onToolChange,
-  onQuickInbox: _onQuickInbox,
   onSeek,
   onPlayToggle,
   onLoopToggle,
   onStep,
-  onPreviewScale,
-  onToggleSafeArea,
   onExitZen,
 }) => {
   const totalFrames = Math.max(1, transport.totalFrames - 1);
+  const durationSec = Math.max(1, transport.totalFrames / Math.max(1, transport.fps));
   const progressPct = Math.max(0, Math.min(100, (transport.frame / totalFrames) * 100));
   const pendingSeekRef = React.useRef<number | null>(null);
   const rafSeekRef = React.useRef<number | null>(null);
@@ -185,7 +180,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
 
   return (
     <div className="resolve-viewer-footer">
-      {/* Classic DaVinci Red-Needle Viewer Scrubber Strip */}
+      {/* Always-On Viewer Scrubber Strip */}
       <div
         className="resolve-scrubber-bar"
         onPointerDown={(e) => {
@@ -195,63 +190,94 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
         onPointerMove={(e) => {
           if (e.buttons === 1) scrubAt(e);
         }}
-        title="Scrub Viewer Timeline 拖动检视器进度"
+        title="拖动检视器进度条"
       >
         <div className="resolve-scrubber-track">
           <div className="resolve-scrubber-fill" style={{ width: `${progressPct}%` }} />
+          {markers.map((m) => (
+            <div
+              key={m.id}
+              className="resolve-scrubber-marker"
+              style={{ left: `${Math.max(0, Math.min(100, (m.timeSec / durationSec) * 100))}%`, background: m.color }}
+              title={`${m.label} (${m.timeSec.toFixed(1)}s)`}
+            />
+          ))}
           <div className="resolve-scrubber-head" style={{ left: `${progressPct}%` }} />
         </div>
       </div>
 
-      {/* Docked DaVinci Viewer Controls — Never overlaps video! */}
+      {/* Always-On Canvas Tools + Transport + Volume */}
       <div className="resolve-transport-row">
-        <div className="resolve-transport-left" role="toolbar" aria-label="画布工具">
-          <button
-            type="button"
-            className={`vp-tool-btn ${tool === 'select' ? 'active' : ''}`}
-            onClick={() => onToolChange('select')}
-            title="选中并拖动画面中的元素 (V)"
-          >
-            <CursorIcon size={13} />
-            <span>选择</span>
-          </button>
-          <button
-            type="button"
-            className={`vp-tool-btn ${tool === 'box' ? 'active-crimson' : ''}`}
-            onClick={() => onToolChange('box')}
-            title="在画面框选区域并写一句话交给 AI 修改 (B)"
-          >
-            <BoxIcon size={13} />
-            <span>框选给 AI</span>
-          </button>
-          <button
-            type="button"
-            className={`vp-tool-btn ${tool === 'brush' ? 'active-crimson' : ''}`}
-            onClick={() => onToolChange('brush')}
-            title="用画笔涂抹区域交给 AI 精修 (P)"
-          >
-            <BrushIcon size={13} />
-            <span>涂抹</span>
-          </button>
-          <button
-            type="button"
-            className={`vp-tool-btn ${tool === 'orbit' ? 'active' : ''}`}
-            onClick={() => onToolChange('orbit')}
-            title="旋转 3D 视角 (O)"
-          >
-            <OrbitIcon size={13} />
-          </button>
-          <button
-            type="button"
-            className={`vp-tool-btn ${safeArea ? 'active' : ''}`}
-            onClick={onToggleSafeArea}
-            title="显示安全框参考线"
-          >
-            <SafeFrameIcon size={13} />
-          </button>
+        <div className="resolve-transport-left" role="toolbar" aria-label={isOverview ? '成片审片快捷工具' : '画布工具'}>
+          {isOverview ? (
+            <button
+              type="button"
+              className={`vp-tool-btn ${tool === 'box' ? 'active-ai' : ''}`}
+              onClick={() => onToolChange(tool === 'box' ? 'select' : 'box')}
+              title="审片时发现瑕疵？直接框选画面派单给外部 AI (Q)"
+            >
+              <BoxIcon size={12} />
+              <span>发现问题？框选给 AI</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'select' ? 'active' : ''}`}
+                onClick={() => onToolChange('select')}
+                title="选择并直接变换画面元素 (V)"
+              >
+                <CursorIcon size={12} />
+                <span>选择</span>
+              </button>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'hand' ? 'active' : ''}`}
+                onClick={() => onToolChange('hand')}
+                title="抓手平移画布视图 (G 或中键拖动)"
+              >
+                <HandIcon size={12} />
+              </button>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'box' ? 'active-ai' : ''}`}
+                onClick={() => onToolChange(tool === 'box' ? 'select' : 'box')}
+                title="在画面框选区域派单给 AI (Q)"
+              >
+                <BoxIcon size={12} />
+                <span>框选</span>
+              </button>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'brush' ? 'active-ai' : ''}`}
+                onClick={() => onToolChange(tool === 'brush' ? 'select' : 'brush')}
+                title="用画笔涂抹区域派单给 AI (W)"
+              >
+                <BrushIcon size={12} />
+                <span>涂抹</span>
+              </button>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'orbit' ? 'active' : ''}`}
+                onClick={() => onToolChange(tool === 'orbit' ? 'select' : 'orbit')}
+                title="旋转 3D 预览相机视角 (O)"
+              >
+                <OrbitIcon size={12} />
+              </button>
+            </>
+          )}
         </div>
 
         <div className="resolve-transport-center">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => onSeek(0)}
+            title="跳到开头 (Home)"
+            aria-label="跳到开头"
+          >
+            <span className="mono" style={{ fontSize: 10 }}>|&lt;</span>
+          </button>
           <button
             type="button"
             className="icon-btn"
@@ -259,7 +285,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
             title="上一帧 (←)"
             aria-label="上一帧"
           >
-            <StepBackIcon size={14} />
+            <StepBackIcon size={13} />
           </button>
           <button
             type="button"
@@ -268,7 +294,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
             title="播放 / 暂停 (Space)"
             aria-label={transport.playing ? '暂停' : '播放'}
           >
-            {transport.playing ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
+            {transport.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
           </button>
           <button
             type="button"
@@ -277,11 +303,8 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
             title="下一帧 (→)"
             aria-label="下一帧"
           >
-            <StepFwdIcon size={14} />
+            <StepFwdIcon size={13} />
           </button>
-          <span className={`resolve-tc-digits mono ${transport.playing ? 'playing' : ''}`}>
-            {formatTimecode(transport.frame, transport.fps)}
-          </span>
           <button
             type="button"
             className={`icon-btn ${transport.loop ? 'active' : ''}`}
@@ -289,50 +312,46 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
             title="循环播放"
             aria-label="循环播放"
           >
-            <LoopIcon size={14} />
+            <LoopIcon size={13} />
           </button>
+          <span className={`resolve-tc-digits mono ${transport.playing ? 'playing' : ''}`}>
+            {formatTimecode(transport.frame, transport.fps)}
+            {isOverview && (
+              <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                {' / '}
+                {formatTimecode(transport.totalFrames, transport.fps)}
+              </span>
+            )}
+          </span>
         </div>
 
         <div className="resolve-transport-right">
-          <div className="resolve-vol-wrap" title="Master Monitoring Volume 监听音量">
+          <div className="resolve-vol-wrap" title="主监听音量">
             <button
               type="button"
-              className={`vp-tool-btn ${muted ? 'active-crimson' : ''}`}
+              className={`icon-btn ${muted ? 'active' : ''}`}
               onClick={() => onVolumeChange(volume, !muted)}
-              title={muted ? 'Unmute 取消静音' : 'Mute 静音'}
-              aria-label="Toggle mute"
+              title={muted ? '取消静音' : '静音'}
+              aria-label="切换静音"
             >
               <span className="mono" style={{ fontSize: 10 }}>{muted || volume === 0 ? '✕' : '♪'}</span>
             </button>
             <input
               type="range"
               className="range-slider"
-              style={{ width: 58 }}
+              style={{ width: 60 }}
               min={0}
               max={1}
               step={0.02}
               value={muted ? 0 : volume}
               onChange={(e) => onVolumeChange(Number(e.target.value), false)}
-              aria-label="Monitoring volume"
+              aria-label="监听音量"
             />
           </div>
-          <div className="topbar-sep" />
-          <div className="scale-group" title="Proxy Preview Scale 预览分辨率">
-            {SCALES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={`scale-btn mono ${transport.previewScale === s ? 'active' : ''}`}
-                onClick={() => onPreviewScale(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
           {zenMode && (
-            <button type="button" className="pill-btn primary" onClick={onExitZen} title="Exit Fullscreen (Tab)">
+            <button type="button" className="pill-btn primary" onClick={onExitZen} title="退出全屏 (Tab)">
               <ZenIcon size={11} />
-              <span>Exit</span>
+              <span>退出全屏</span>
             </button>
           )}
         </div>

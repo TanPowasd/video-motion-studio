@@ -106,7 +106,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             type="text"
             className="palette-input"
-            placeholder="Search commands, workspaces, NLE ops, projects… 输入命令或中文搜索"
+            placeholder="输入命令、页面名或功能关键词搜索…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -116,7 +116,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="palette-list">
           {filtered.length === 0 ? (
             <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)' }}>
-              No matching commands for “{query}”
+              未找到匹配 “{query}” 的命令
             </div>
           ) : (
             filtered.map((cmd, idx) => {
@@ -141,8 +141,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         <div className="palette-footer">
-          <span>↑↓ Navigate · ↵ Run · Esc Close</span>
-          <span className="mono">{filtered.length} commands</span>
+          <span>↑↓ 选择 · ↵ 执行 · Esc 关闭</span>
+          <span className="mono">共 {filtered.length} 条命令</span>
         </div>
       </div>
     </div>

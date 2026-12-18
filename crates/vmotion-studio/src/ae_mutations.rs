@@ -778,10 +778,18 @@ pub fn apply_comp_ae_op(
         other => return Err(format!("未知 AE 操作 '{other}'")),
     };
 
+    let coalesce_key = params.get("coalesceKey").and_then(JsonValue::as_str);
     let pretty = serde_json::to_string_pretty(&spec).map_err(|e| e.to_string())?;
     let journal = ProjectJournal::new(session.project_dir());
     journal
-        .record_write(EditActor::Human, &summary, &entry, &pretty)
+        .record_write_coalesced(
+            EditActor::Human,
+            &summary,
+            &entry,
+            &pretty,
+            coalesce_key,
+            1_500,
+        )
         .map_err(|e| e.to_string())?;
     let _ = session.reload_candidate();
     Ok(summary)

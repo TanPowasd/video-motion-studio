@@ -4,9 +4,10 @@ import { CollapsibleCard } from './CollapsibleCard';
 import { ScrubNumber } from './ScrubNumber';
 
 interface ColorAndEditInspectorProps {
+  mode?: 'edit' | 'color';
   clipLabel: string | null;
   state: EditInspectorState;
-  onPatch: (patch: Partial<EditInspectorState>) => void;
+  onPatch: (patch: Partial<EditInspectorState>, coalesceKey?: string) => void;
 }
 
 export interface ColorWheelProps {
@@ -121,7 +122,7 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
           draggingRef.current = false;
         }}
         onDoubleClick={() => onChange([neutral, neutral, neutral])}
-        title="Drag to grade · Double-click to reset"
+        title="拖动调色 · 双击复位"
       />
       <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--text-secondary)' }}>{label}</span>
     </div>
@@ -129,6 +130,7 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
 };
 
 export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
+  mode = 'edit',
   clipLabel,
   state,
   onPatch,
@@ -232,131 +234,138 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
 
   return (
     <>
-      <CollapsibleCard
-        title="变换与变速"
-        right={<span className="tag cyan">{clipLabel ?? 'Master'}</span>}
-      >
-        <div className="field-grid-2">
+      {mode === 'edit' && (
+        <CollapsibleCard
+          title="变换与变速"
+          right={<span className="tag cyan">{clipLabel ?? '全局'}</span>}
+        >
+          <div className="field-grid-2">
+            <ScrubNumber
+              label="位置 X"
+              value={transform.x}
+              min={-960}
+              max={960}
+              step={1}
+              unit="px"
+              defaultValue={0}
+              onChange={(x) => onPatch({ transform: { ...transform, x } }, 'clip:tf:x')}
+            />
+            <ScrubNumber
+              label="位置 Y"
+              value={transform.y}
+              min={-540}
+              max={540}
+              step={1}
+              unit="px"
+              defaultValue={0}
+              onChange={(y) => onPatch({ transform: { ...transform, y } }, 'clip:tf:y')}
+            />
+            <ScrubNumber
+              label="缩放"
+              value={transform.scale}
+              min={0.1}
+              max={4}
+              step={0.02}
+              precision={2}
+              unit="×"
+              defaultValue={1}
+              onChange={(scale) => onPatch({ transform: { ...transform, scale } }, 'clip:tf:scale')}
+            />
+            <ScrubNumber
+              label="旋转"
+              value={transform.rotationDeg}
+              min={-180}
+              max={180}
+              step={0.5}
+              precision={1}
+              unit="°"
+              defaultValue={0}
+              onChange={(rotationDeg) => onPatch({ transform: { ...transform, rotationDeg } }, 'clip:tf:rot')}
+            />
+            <ScrubNumber
+              label="变速"
+              value={transform.speed}
+              min={0.25}
+              max={4}
+              step={0.05}
+              precision={2}
+              unit="×"
+              defaultValue={1}
+              onChange={(speed) => onPatch({ transform: { ...transform, speed } }, 'clip:tf:speed')}
+            />
+            <ScrubNumber
+              label="裁剪"
+              value={Math.round(transform.cropLeft * 100)}
+              min={0}
+              max={45}
+              step={1}
+              unit="%"
+              defaultValue={0}
+              onChange={(pct) => {
+                const v = Number((pct / 100).toFixed(3));
+                onPatch({ transform: { ...transform, cropLeft: v, cropRight: v } }, 'clip:tf:crop');
+              }}
+            />
+          </div>
           <ScrubNumber
-            label="位置 X"
-            value={transform.x}
-            min={-960}
-            max={960}
-            step={1}
-            unit="px"
-            defaultValue={0}
-            onChange={(x) => onPatch({ transform: { ...transform, x } })}
-          />
-          <ScrubNumber
-            label="位置 Y"
-            value={transform.y}
-            min={-540}
-            max={540}
-            step={1}
-            unit="px"
-            defaultValue={0}
-            onChange={(y) => onPatch({ transform: { ...transform, y } })}
-          />
-          <ScrubNumber
-            label="缩放"
-            value={transform.scale}
-            min={0.1}
-            max={4}
-            step={0.02}
-            precision={2}
-            unit="×"
-            defaultValue={1}
-            onChange={(scale) => onPatch({ transform: { ...transform, scale } })}
-          />
-          <ScrubNumber
-            label="旋转"
-            value={transform.rotationDeg}
-            min={-180}
-            max={180}
-            step={0.5}
-            precision={1}
-            unit="°"
-            defaultValue={0}
-            onChange={(rotationDeg) => onPatch({ transform: { ...transform, rotationDeg } })}
-          />
-          <ScrubNumber
-            label="变速"
-            value={transform.speed}
-            min={0.25}
-            max={4}
-            step={0.05}
-            precision={2}
-            unit="×"
-            defaultValue={1}
-            onChange={(speed) => onPatch({ transform: { ...transform, speed } })}
-          />
-          <ScrubNumber
-            label="裁剪"
-            value={Math.round(transform.cropLeft * 100)}
+            label="不透明度"
+            value={Math.round(transform.opacity * 100)}
             min={0}
-            max={45}
+            max={100}
             step={1}
             unit="%"
-            defaultValue={0}
-            onChange={(pct) => {
-              const v = Number((pct / 100).toFixed(3));
-              onPatch({ transform: { ...transform, cropLeft: v, cropRight: v } });
-            }}
+            defaultValue={100}
+            onChange={(pct) => onPatch({ transform: { ...transform, opacity: Number((pct / 100).toFixed(2)) } }, 'clip:tf:opacity')}
           />
-        </div>
-        <ScrubNumber
-          label="不透明度"
-          value={Math.round(transform.opacity * 100)}
-          min={0}
-          max={100}
-          step={1}
-          unit="%"
-          defaultValue={100}
-          onChange={(pct) => onPatch({ transform: { ...transform, opacity: Number((pct / 100).toFixed(2)) } })}
-        />
-      </CollapsibleCard>
+        </CollapsibleCard>
+      )}
 
-      <CollapsibleCard
-        title="三色轮调色"
-        right={
-          <button
-            type="button"
-            className="tag"
-            onClick={() =>
-              onPatch({
-                grade: {
-                  lift: [0, 0, 0],
-                  gamma: [1, 1, 1],
-                  gain: [1, 1, 1],
-                  contrast: 1,
-                  saturation: 1,
-                  temperature: 0,
-                  tint: 0,
-                },
-              })
-            }
-          >
-            重置
-          </button>
-        }
-      >
-        <div className="wheels-row">
-          <ColorWheel label="暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } })} />
-          <ColorWheel label="中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } })} />
-          <ColorWheel label="高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } })} />
-        </div>
-        <div className="field-grid-2">
-          <ScrubNumber label="对比度" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } })} />
-          <ScrubNumber label="饱和度" value={grade.saturation} min={0} max={2} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } })} />
-          <ScrubNumber label="色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } })} />
-          <ScrubNumber label="色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } })} />
-        </div>
-      </CollapsibleCard>
+      {mode === 'edit' && (
+        <CollapsibleCard
+          title="三色轮调色"
+          defaultOpen={false}
+          right={
+            <button
+              type="button"
+              className="tag"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPatch({
+                  grade: {
+                    lift: [0, 0, 0],
+                    gamma: [1, 1, 1],
+                    gain: [1, 1, 1],
+                    contrast: 1,
+                    saturation: 1,
+                    temperature: 0,
+                    tint: 0,
+                  },
+                });
+              }}
+            >
+              重置
+            </button>
+          }
+        >
+          <div className="wheels-row">
+            <ColorWheel label="暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } }, 'clip:grade:lift')} />
+            <ColorWheel label="中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } }, 'clip:grade:gamma')} />
+            <ColorWheel label="高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } }, 'clip:grade:gain')} />
+          </div>
+          <div className="field-grid-2">
+            <ScrubNumber label="对比度" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } }, 'clip:grade:contrast')} />
+            <ScrubNumber label="饱和度" value={grade.saturation} min={0} max={2} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } }, 'clip:grade:sat')} />
+            <ScrubNumber label="色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } }, 'clip:grade:temp')} />
+            <ScrubNumber label="色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } }, 'clip:grade:tint')} />
+          </div>
+        </CollapsibleCard>
+      )}
 
       <CollapsibleCard
         title="色调曲线"
+        defaultOpen={mode === 'color'}
         right={
-          <div style={{ display: 'flex', gap: 3 }}>
+          <div style={{ display: 'flex', gap: 3 }} onClick={(e) => e.stopPropagation()}>
             {(['luma', 'r', 'g', 'b'] as const).map((ch) => (
               <button
                 key={ch}
@@ -375,52 +384,56 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           className="curve-canvas"
           onClick={handleCurveClick}
           onDoubleClick={resetCurveChannel}
-          title="Click to place control point · Double-click to reset channel"
+          title="单击添加控制点 · 双击重置当前通道"
         />
       </CollapsibleCard>
 
       <CollapsibleCard
-        title="Chroma Key & Vector Mask 抠像与遮罩"
+        title="绿幕抠像与矢量遮罩"
+        defaultOpen={mode === 'color'}
         right={
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, cursor: 'pointer' }}>
+          <label
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, cursor: 'pointer' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <input
               type="checkbox"
               checked={chromaKey.enabled}
               onChange={(e) => onPatch({ chromaKey: { ...chromaKey, enabled: e.target.checked } })}
             />
-            Key
+            启用抠像
           </label>
         }
       >
         <div className="field-row">
-          <span className="field-label">Key Color 绿幕色</span>
+          <span className="field-label">抠像背景色</span>
           <input
             type="color"
             className="color-swatch-btn"
             value={chromaKey.keyColor}
-            onChange={(e) => onPatch({ chromaKey: { ...chromaKey, keyColor: e.target.value } })}
+            onChange={(e) => onPatch({ chromaKey: { ...chromaKey, keyColor: e.target.value } }, 'clip:key:color')}
           />
         </div>
         <div className="field-grid-2">
           <ScrubNumber
-            label="Similarity"
+            label="容差"
             value={Math.round(chromaKey.similarity * 100)}
             min={0}
             max={100}
             step={1}
             unit="%"
             defaultValue={32}
-            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, similarity: Number((v / 100).toFixed(2)) } })}
+            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, similarity: Number((v / 100).toFixed(2)) } }, 'clip:key:sim')}
           />
           <ScrubNumber
-            label="Spill 溢色"
+            label="溢色抑制"
             value={Math.round(chromaKey.spillSuppress * 100)}
             min={0}
             max={100}
             step={1}
             unit="%"
             defaultValue={60}
-            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, spillSuppress: Number((v / 100).toFixed(2)) } })}
+            onChange={(v) => onPatch({ chromaKey: { ...chromaKey, spillSuppress: Number((v / 100).toFixed(2)) } }, 'clip:key:spill')}
           />
         </div>
         <div className="field-grid-2">
@@ -429,23 +442,23 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             value={vectorMask.shape}
             onChange={(e) => onPatch({ vectorMask: { ...vectorMask, shape: e.target.value as 'none' | 'rect' | 'ellipse' } })}
           >
-            <option value="none">Mask: None 无遮罩</option>
-            <option value="rect">Mask: Rect 矩形</option>
-            <option value="ellipse">Mask: Ellipse 椭圆</option>
+            <option value="none">无遮罩</option>
+            <option value="rect">矩形遮罩</option>
+            <option value="ellipse">椭圆遮罩</option>
           </select>
           <ScrubNumber
-            label="Feather"
+            label="羽化"
             value={vectorMask.featherPx}
             min={0}
             max={120}
             step={1}
             unit="px"
             defaultValue={18}
-            onChange={(featherPx) => onPatch({ vectorMask: { ...vectorMask, featherPx } })}
+            onChange={(featherPx) => onPatch({ vectorMask: { ...vectorMask, featherPx } }, 'clip:mask:feather')}
           />
         </div>
         <label className="field-row" style={{ cursor: 'pointer' }}>
-          <span className="card-sub">Invert Vector Mask 反转遮罩</span>
+          <span className="card-sub">反转矢量遮罩</span>
           <input
             type="checkbox"
             checked={vectorMask.invert}
@@ -455,11 +468,12 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
       </CollapsibleCard>
 
       <CollapsibleCard
-        title="Live Video Scopes 实时示波器"
-        right={<span className="mono card-sub">Skin Δ{scopes.skinDeviationDeg.toFixed(1)}°</span>}
+        title="实时视频示波器"
+        defaultOpen={mode === 'color'}
+        right={<span className="mono card-sub">肤色偏移 {scopes.skinDeviationDeg.toFixed(1)}°</span>}
       >
         <div className="scope-grid">
-          <div className="scope-hist" title="Luma Histogram">
+          <div className="scope-hist" title="亮度直方图">
             {scopes.histogramLuma.map((v, i) => (
               <div
                 key={i}
@@ -468,7 +482,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
               />
             ))}
           </div>
-          <div className="scope-bars" title="RGB + Luma Parade">
+          <div className="scope-bars" title="RGB 与亮度分量">
             {[
               { label: 'Y', val: scopes.lumaMean, color: '#EEF2F8' },
               { label: 'R', val: scopes.rMean, color: '#F43F5E' },
@@ -483,8 +497,8 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           </div>
         </div>
         <div className="field-row mono card-sub">
-          <span>Black Clip: {scopes.blackClipPct.toFixed(1)}%</span>
-          <span>White Clip: {scopes.whiteClipPct.toFixed(1)}%</span>
+          <span>暗部裁切: {scopes.blackClipPct.toFixed(1)}%</span>
+          <span>高光裁切: {scopes.whiteClipPct.toFixed(1)}%</span>
         </div>
       </CollapsibleCard>
     </>

@@ -11,6 +11,7 @@ interface ScrubNumberProps {
   defaultValue?: number;
   isModified?: boolean;
   onChange: (next: number) => void;
+  onCommit?: (finalVal: number) => void;
   onReset?: () => void;
 }
 
@@ -25,18 +26,24 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
   defaultValue,
   isModified,
   onChange,
+  onCommit,
   onReset,
 }) => {
   const [editing, setEditing] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [localVal, setLocalVal] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastEmitRef = useRef<number>(0);
 
   const dragRef = useRef<{
     startX: number;
     startVal: number;
     moved: boolean;
+    latestVal: number;
   } | null>(null);
+
+  const displayVal = localVal !== null ? localVal : value;
 
   const inferredPrecision =
     precision !== undefined ? precision : step < 0.1 ? 2 : step < 1 ? 1 : 0;
@@ -56,10 +63,27 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
     }
   }, [editing]);
 
+  const performReset = () => {
+    setEditing(false);
+    setLocalVal(null);
+    if (onReset) {
+      onReset();
+    } else if (defaultValue !== undefined) {
+      onChange(defaultValue);
+      onCommit?.(defaultValue);
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (editing || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('.scrub-reset-btn')) return;
+    if (e.altKey && (onReset || defaultValue !== undefined)) {
+      e.preventDefault();
+      performReset();
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { startX: e.clientX, startVal: value, moved: false };
+    dragRef.current = { startX: e.clientX, startVal: displayVal, moved: false, latestVal: displayVal };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -74,26 +98,29 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
     const pixelsPerStep = step >= 10 ? 2 : step >= 1 ? 3 : 4;
     const deltaSteps = (dx / pixelsPerStep) * fine;
     const next = clampAndRound(drag.startVal + deltaSteps * step);
-    if (next !== value) onChange(next);
+    if (next !== drag.latestVal) {
+      drag.latestVal = next;
+      setLocalVal(next);
+      const now = performance.now();
+      if (now - lastEmitRef.current >= 40) {
+        lastEmitRef.current = now;
+        onChange(next);
+      }
+    }
   };
 
   const handlePointerUp = () => {
     const drag = dragRef.current;
     dragRef.current = null;
     setScrubbing(false);
-    if (drag && !drag.moved) {
-      setDraft(String(value));
+    if (!drag) return;
+    if (!drag.moved) {
+      setDraft(String(displayVal));
       setEditing(true);
-    }
-  };
-
-  const handleDoubleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setEditing(false);
-    if (onReset) {
-      onReset();
-    } else if (defaultValue !== undefined) {
-      onChange(defaultValue);
+    } else {
+      setLocalVal(null);
+      onChange(drag.latestVal);
+      onCommit?.(drag.latestVal);
     }
   };
 
@@ -101,17 +128,20 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
     setEditing(false);
     const parsed = Number(draft.trim());
     if (Number.isFinite(parsed)) {
-      onChange(clampAndRound(parsed));
+      const next = clampAndRound(parsed);
+      onChange(next);
+      onCommit?.(next);
     }
   };
 
   const fillPct =
     min !== undefined && max !== undefined && max > min
-      ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))
+      ? Math.max(0, Math.min(100, ((displayVal - min) / (max - min)) * 100))
       : null;
 
   const modified =
-    isModified ?? (defaultValue !== undefined && Math.abs(value - defaultValue) > 1e-4);
+    isModified ?? (defaultValue !== undefined && Math.abs(displayVal - defaultValue) > 1e-4);
+  const canReset = Boolean(modified && (onReset || defaultValue !== undefined));
 
   return (
     <div
@@ -120,8 +150,7 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onDoubleClick={handleDoubleClick}
-      title={`${label ? `${label} · ` : ''}Drag to scrub · Shift = 0.1× fine · Click to type · Double-click to reset`}
+      title={`${label ? `${label} · ` : ''}左右拖动微调 · Shift 精细 · 单击输入 · Alt+点击重置`}
     >
       {fillPct !== null && !editing && (
         <div className="scrub-fill" style={{ width: `${fillPct}%` }} />
@@ -145,11 +174,25 @@ export const ScrubNumber: React.FC<ScrubNumberProps> = ({
         />
       ) : (
         <span className="scrub-value-wrap">
-          {modified && <span className="scrub-dot" title="Modified from default" />}
+          {modified && !canReset && <span className="scrub-dot" title="已偏离默认值" />}
           <span className="scrub-value mono">
-            {value.toFixed(inferredPrecision)}
+            {displayVal.toFixed(inferredPrecision)}
             {unit}
           </span>
+          {canReset && (
+            <button
+              type="button"
+              className="scrub-reset-btn"
+              title="恢复默认值 (Alt+点击)"
+              aria-label="恢复默认值"
+              onClick={(e) => {
+                e.stopPropagation();
+                performReset();
+              }}
+            >
+              ↺
+            </button>
+          )}
         </span>
       )}
     </div>

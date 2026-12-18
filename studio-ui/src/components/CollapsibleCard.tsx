@@ -18,20 +18,21 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
 
   return (
     <div className="card collapsible">
-      <div className="card-collapse-head" role="button" tabIndex={0} onClick={() => setOpen((v) => !v)} onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setOpen((v) => !v);
-        }
-      }}>
-        <span className="card-collapse-title">
+      <div className="card-collapse-head">
+        <button
+          type="button"
+          className="card-collapse-title"
+          style={{ flex: 1, minWidth: 0, textAlign: 'left', padding: 0 }}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
           <span className={`card-chevron ${open ? 'open' : ''}`}>
             <ChevronRightIcon size={12} />
           </span>
           <span>{title}</span>
-        </span>
+        </button>
         {right && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             {right}
           </div>
         )}

@@ -79,6 +79,13 @@ pub fn build_transport_state(
     let frame = ((raw_sec * fps).round() as u64).min(total_frames.saturating_sub(1));
     let seconds = frame as f64 / fps;
     let beat = seconds * (bpm / 60.0);
+    let (peak_l, peak_r) = sample_live_audio_peaks(
+        active.audio_track(),
+        seconds,
+        audio_clock.is_playing(),
+        audio_clock.is_muted(),
+        audio_clock.volume(),
+    );
 
     TransportState {
         playing: audio_clock.is_playing(),
@@ -95,7 +102,43 @@ pub fn build_transport_state(
         can_redo: journal.can_redo,
         undo_label: journal.undo_label.clone(),
         redo_label: journal.redo_label.clone(),
+        peak_l,
+        peak_r,
     }
+}
+
+fn sample_live_audio_peaks(
+    track: &vmotion_audio::AudioTrack,
+    seconds: f64,
+    playing: bool,
+    muted: bool,
+    volume: f32,
+) -> (f32, f32) {
+    if !playing || muted || volume <= 0.0 || track.samples.is_empty() || track.sample_rate == 0 {
+        return (0.0, 0.0);
+    }
+    let ch = (track.channels as usize).max(1);
+    let total_frames = track.samples.len() / ch;
+    if total_frames == 0 {
+        return (0.0, 0.0);
+    }
+    let start_frame = ((seconds.max(0.0) * track.sample_rate as f64) as usize).min(total_frames - 1);
+    let window = ((track.sample_rate as usize) / 30).clamp(64, 2048);
+    let end_frame = (start_frame + window).min(total_frames);
+    let mut pl = 0.0f32;
+    let mut pr = 0.0f32;
+    for f in start_frame..end_frame {
+        let base = f * ch;
+        let l = track.samples[base].abs();
+        let r = if ch >= 2 { track.samples[base + 1].abs() } else { l };
+        if l > pl {
+            pl = l;
+        }
+        if r > pr {
+            pr = r;
+        }
+    }
+    ((pl * volume).clamp(0.0, 1.0), (pr * volume).clamp(0.0, 1.0))
 }
 
 /// Convert [`ReloadDiagnostic`] into [`HotReloadErrorUi`].

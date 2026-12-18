@@ -35,11 +35,12 @@ pub fn apply_studio_nle_op(
         return apply_comp_ae_op(session, params);
     }
 
+    let coalesce_key = params.get("coalesceKey").and_then(JsonValue::as_str);
     let mut seq_opt = session.active().resolve_nle_sequence().ok().flatten();
     if let Some(ref mut seq) = seq_opt {
         let project_dir = session.project_dir().to_path_buf();
         let summary = mutate_nle_sequence(seq, &project_dir, op_name, params)?;
-        persist_nle_sequence(session, seq, &summary)?;
+        persist_nle_sequence(session, seq, &summary, coalesce_key)?;
         let _ = session.reload_candidate();
         return Ok(summary);
     }
@@ -109,7 +110,7 @@ pub fn apply_track_toggle(
     }
 
     if changed {
-        persist_nle_sequence(session, &seq, &format!("Toggle track {track_id}.{field}"))?;
+        persist_nle_sequence(session, &seq, &format!("Toggle track {track_id}.{field}"), None)?;
         let _ = session.reload_candidate();
     }
     Ok(changed)
@@ -203,27 +204,93 @@ fn mutate_nle_sequence(
                 .get("clipId")
                 .and_then(JsonValue::as_str)
                 .ok_or_else(|| "move_clip missing clipId".to_owned())?;
+            let target_track_id = params.get("trackId").and_then(JsonValue::as_str);
             let new_start = params
                 .get("newStartSec")
                 .and_then(JsonValue::as_f64)
                 .unwrap_or(0.0)
                 .max(0.0);
-            for vt in &mut seq.video_tracks {
-                if let Some(c) = vt.clips.iter_mut().find(|c| c.id == clip_id) {
-                    c.timeline_start = new_start;
-                    vt.clips
+
+            // Video tracks (supports cross-track video->video migration)
+            if let Some(src_ti) = seq
+                .video_tracks
+                .iter()
+                .position(|vt| vt.clips.iter().any(|c| c.id == clip_id))
+            {
+                let dst_ti = target_track_id
+                    .and_then(|tid| seq.video_tracks.iter().position(|vt| vt.id == tid))
+                    .unwrap_or(src_ti);
+                if src_ti == dst_ti {
+                    if let Some(c) = seq.video_tracks[src_ti].clips.iter_mut().find(|c| c.id == clip_id) {
+                        c.timeline_start = new_start;
+                    }
+                    seq.video_tracks[src_ti]
+                        .clips
                         .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
-                    return Ok(format!("Moved clip {clip_id} to {new_start:.2}s"));
+                } else if let Some(ci) = seq.video_tracks[src_ti].clips.iter().position(|c| c.id == clip_id) {
+                    let mut clip = seq.video_tracks[src_ti].clips.remove(ci);
+                    clip.timeline_start = new_start;
+                    seq.video_tracks[dst_ti].clips.push(clip);
+                    seq.video_tracks[dst_ti]
+                        .clips
+                        .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
+                }
+                return Ok(format!(
+                    "Moved clip {clip_id} to {} @ {new_start:.2}s",
+                    seq.video_tracks[dst_ti].id
+                ));
+            }
+
+            // Audio tracks (supports cross-track audio->audio migration)
+            if let Some(src_ti) = seq
+                .audio_tracks
+                .iter()
+                .position(|at| at.clips.iter().any(|c| c.id == clip_id))
+            {
+                let dst_ti = target_track_id
+                    .and_then(|tid| seq.audio_tracks.iter().position(|at| at.id == tid))
+                    .unwrap_or(src_ti);
+                if src_ti == dst_ti {
+                    if let Some(c) = seq.audio_tracks[src_ti].clips.iter_mut().find(|c| c.id == clip_id) {
+                        c.timeline_start = new_start;
+                    }
+                    seq.audio_tracks[src_ti]
+                        .clips
+                        .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
+                } else if let Some(ci) = seq.audio_tracks[src_ti].clips.iter().position(|c| c.id == clip_id) {
+                    let mut clip = seq.audio_tracks[src_ti].clips.remove(ci);
+                    clip.timeline_start = new_start;
+                    seq.audio_tracks[dst_ti].clips.push(clip);
+                    seq.audio_tracks[dst_ti]
+                        .clips
+                        .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
+                }
+                return Ok(format!(
+                    "Moved audio clip {clip_id} to {} @ {new_start:.2}s",
+                    seq.audio_tracks[dst_ti].id
+                ));
+            }
+
+            // Adjustment tracks
+            for adj in &mut seq.adjustment_tracks {
+                if let Some(c) = adj.clips.iter_mut().find(|c| c.id == clip_id) {
+                    c.timeline_start = new_start;
+                    adj.clips
+                        .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
+                    return Ok(format!("Moved adjustment clip {clip_id} to {new_start:.2}s"));
                 }
             }
-            for at in &mut seq.audio_tracks {
-                if let Some(c) = at.clips.iter_mut().find(|c| c.id == clip_id) {
-                    c.timeline_start = new_start;
-                    at.clips
-                        .sort_by(|a, b| a.timeline_start.total_cmp(&b.timeline_start));
-                    return Ok(format!("Moved audio clip {clip_id} to {new_start:.2}s"));
+
+            // Subtitle tracks
+            for sub in &mut seq.subtitle_tracks {
+                if let Some(c) = sub.cues.iter_mut().find(|c| c.id == clip_id) {
+                    let dur = (c.end_sec - c.start_sec).max(0.25);
+                    c.start_sec = new_start;
+                    c.end_sec = new_start + dur;
+                    return Ok(format!("Moved subtitle cue {clip_id} to {new_start:.2}s"));
                 }
             }
+
             Err(format!("clip '{clip_id}' not found"))
         }
         "split_av_jl_cut" => {
@@ -819,6 +886,7 @@ fn persist_nle_sequence(
     session: &ProjectSession,
     seq: &NleSequenceSpec,
     label: &str,
+    coalesce_key: Option<&str>,
 ) -> Result<(), String> {
     let journal = ProjectJournal::new(session.project_dir());
     let entry = session.entry_path().to_path_buf();
@@ -837,7 +905,7 @@ fn persist_nle_sequence(
                 serde_json::to_string_pretty(seq).map_err(|e| e.to_string())?
             };
             journal
-                .record_write(EditActor::Human, label, &entry, &text)
+                .record_write_coalesced(EditActor::Human, label, &entry, &text, coalesce_key, 1_500)
                 .map_err(|e| e.to_string())?;
             Ok(())
         }
@@ -856,7 +924,14 @@ fn persist_nle_sequence(
                         let pretty =
                             serde_json::to_string_pretty(&spec).map_err(|e| e.to_string())?;
                         journal
-                            .record_write(EditActor::Human, label, &entry, &pretty)
+                            .record_write_coalesced(
+                                EditActor::Human,
+                                label,
+                                &entry,
+                                &pretty,
+                                coalesce_key,
+                                1_500,
+                            )
                             .map_err(|e| e.to_string())?;
                         return Ok(());
                     }
@@ -877,7 +952,14 @@ fn persist_nle_sequence(
                             serde_json::to_string_pretty(seq).map_err(|e| e.to_string())?
                         };
                         journal
-                            .record_write(EditActor::Human, label, &abs, &text)
+                            .record_write_coalesced(
+                                EditActor::Human,
+                                label,
+                                &abs,
+                                &text,
+                                coalesce_key,
+                                1_500,
+                            )
                             .map_err(|e| e.to_string())?;
                         return Ok(());
                     }

@@ -293,3 +293,33 @@ export const PanelBottomIcon: React.FC<IconProps> = (p) => (
     <line x1="2" y1="10" x2="14" y2="10" />
   </Svg>
 );
+
+export const PanelLeftIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+    <line x1="6" y1="2.5" x2="6" y2="13.5" />
+  </Svg>
+);
+
+export const HandIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <path d="M5.5 8V3.8a.9.9 0 0 1 1.8 0V7M7.3 6.8V3a.9.9 0 0 1 1.8 0v3.8M9.1 7V4a.9.9 0 0 1 1.8 0v4.2M10.9 8.2V6a.9.9 0 0 1 1.8 0v3.8c0 2.4-1.7 4-4 4h-1c-1.8 0-3-1-3.7-2.6L2.7 8.4a.9.9 0 0 1 1.5-.9L5.5 9" />
+  </Svg>
+);
+
+export const GizmoIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="3.5" y="3.5" width="9" height="9" strokeDasharray="2 1.5" />
+    <rect x="2" y="2" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+    <rect x="11.5" y="2" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+    <rect x="2" y="11.5" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+    <rect x="11.5" y="11.5" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const CopyIcon: React.FC<IconProps> = (p) => (
+  <Svg {...p}>
+    <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" />
+    <path d="M3.5 10.5H3a1.2 1.2 0 0 1-1.2-1.2V3A1.2 1.2 0 0 1 3 1.8h6.3A1.2 1.2 0 0 1 10.5 3v.5" />
+  </Svg>
+);

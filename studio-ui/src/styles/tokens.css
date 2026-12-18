@@ -85,11 +85,12 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --t-fast: 90ms;
 
-  /* Shell geometry matching DaVinci Resolve 20 */
-  --topbar-h: 32px;
-  --pagebar-h: 34px;
-  --inspector-w: 312px;
-  --bottom-h: 46vh;
+  /* Shell geometry */
+  --topbar-h: 36px;
+  --pagebar-h: 32px;
+  --left-w: 256px;
+  --inspector-w: 296px;
+  --bottom-h: 280px;
 
   /* Scrollbars */
   --scroll-track: #18181b;

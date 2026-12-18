@@ -1,283 +1,305 @@
 import React, { useState } from 'react';
-import type { StudioState, ViewportTool } from '../ipc/types';
+import type { InboxRequest, StudioState, ViewportTool } from '../ipc/types';
 import { CollapsibleCard } from './CollapsibleCard';
-import { AlertIcon, BoxIcon, BrushIcon, ShieldIcon } from './Icons';
+import { AlertIcon, BoxIcon, BrushIcon, CopyIcon, DiffIcon, ShieldIcon } from './Icons';
+import { formatTimecode } from './ViewportHud';
 
 interface InspectorMetaTabsProps {
-  tab: 'perf' | 'inbox' | 'diagnostics';
   state: StudioState;
   onArmViewportTool: (tool: ViewportTool) => void;
+  onSeekFrame: (frame: number) => void;
+  onOpenMcp: () => void;
+  onOpenWriteback: () => void;
   onAnswerInboxQuestion: (requestId: string, questionId: string, answer: string) => void;
   onResolveInbox: (requestId: string) => void;
   onRunAudit: () => void;
   onUpdateTrust: (trusted: boolean, allowPython: boolean, allowWeb: boolean) => void;
+  onCopyPrompt: (text: string) => void;
 }
 
-const PASS_COLORS = ['#38BDF8', '#E11D48', '#A78BFA', '#FBBF24', '#34D399', '#14B8A6'];
+const STATUS_LABEL: Record<string, string> = {
+  pending: '待接单',
+  claimed: '处理中',
+  question: '待确认',
+  done: '已完成',
+};
 
 export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
-  tab,
   state,
   onArmViewportTool,
+  onSeekFrame,
+  onOpenMcp,
+  onOpenWriteback,
   onAnswerInboxQuestion,
   onResolveInbox,
   onRunAudit,
   onUpdateTrust,
+  onCopyPrompt,
 }) => {
-  const [customReply, setCustomReply] = useState('');
-  const totalPassMicros = Math.max(1, state.perf.passes.reduce((acc, p) => acc + p.micros, 0));
+  const [customReplies, setCustomReplies] = useState<Record<string, string>>({});
 
-  if (tab === 'perf') {
-    return (
-      <CollapsibleCard
-        title="Real-Time GPU Telemetry 帧剖析"
-        right={<span className="tag green mono">{state.perf.fps.toFixed(1)} FPS</span>}
-      >
-        <div className="field-grid-3 mono">
-          <div className="kpi-tile">
-            <span className="card-sub">Frame</span>
-            <span className="kpi-val">{(state.perf.totalMicros / 1000).toFixed(2)}ms</span>
-          </div>
-          <div className="kpi-tile">
-            <span className="card-sub">VRAM</span>
-            <span className="kpi-val">{state.perf.vramMb}MB</span>
-          </div>
-          <div className="kpi-tile">
-            <span className="card-sub">Draws</span>
-            <span className="kpi-val">{state.perf.drawCalls}</span>
-          </div>
-        </div>
+  const pendingItems = state.inbox.filter((r) => r.status !== 'done');
+  const doneItems = state.inbox.filter((r) => r.status === 'done');
+  const hasHotErr = Boolean(state.diagnostics.hotReloadError);
 
-        <div className="heatbar" title="FrameProfile PassTiming breakdown">
-          {state.perf.passes.map((p, idx) => (
-            <div
-              key={p.name}
-              style={{
-                width: `${(p.micros / totalPassMicros) * 100}%`,
-                background: PASS_COLORS[idx % PASS_COLORS.length],
-              }}
-              title={`${p.name}: ${(p.micros / 1000).toFixed(2)} ms`}
-            />
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {state.perf.passes.map((p, idx) => {
-            const pct = Math.round((p.micros / totalPassMicros) * 100);
-            return (
-              <div key={p.name} className="field-row">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11 }}>
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: 3,
-                      background: PASS_COLORS[idx % PASS_COLORS.length],
-                    }}
-                  />
-                  {p.name}
-                </span>
-                <span className="mono" style={{ fontSize: 10.5, color: 'var(--accent-cyan)' }}>
-                  {(p.micros / 1000).toFixed(2)}ms <span className="card-sub">({pct}%)</span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="field-row mono card-sub" style={{ borderTop: '1px solid var(--border)', paddingTop: 7 }}>
-          <span>Particles: {state.perf.particleCount.toLocaleString()}</span>
-          <span>Wires: {state.perf.wireframeEdges.toLocaleString()}</span>
-        </div>
-      </CollapsibleCard>
-    );
-  }
-
-  if (tab === 'inbox') {
-    return (
-      <>
-        <div className="card">
-          <div className="card-title">
-            <span>Canvas Inbox · 指哪改哪画布派单</span>
-            <span className="kbd">I</span>
-          </div>
-          <div className="field-grid-2">
-            <button type="button" className="pill-btn cyan" style={{ justifyContent: 'center' }} onClick={() => onArmViewportTool('box')}>
-              <BoxIcon size={12} /> Box 框选 (B)
-            </button>
-            <button type="button" className="pill-btn primary" style={{ justifyContent: 'center' }} onClick={() => onArmViewportTool('brush')}>
-              <BrushIcon size={12} /> Brush 涂抹 (P)
-            </button>
-          </div>
-        </div>
-
-        {state.inbox.map((req) => (
-          <div key={req.id} className="card">
-            <div className="card-title">
-              <span className="mono" style={{ fontSize: 10.5 }}>
-                {req.id} · F{req.frame}
-              </span>
-              <span className={`tag ${req.status === 'question' ? 'amber' : req.status === 'done' ? 'green' : 'cyan'}`}>
-                {req.status.toUpperCase()}
-              </span>
-            </div>
-            <div style={{ fontSize: 11.5, lineHeight: 1.45 }}>{req.prompt}</div>
-            <div className="mono card-sub">
-              {req.hitNodeId ?? 'viewport'} · {req.sourceRef ?? 'canvas'} · {req.createdAt}
-            </div>
-
-            {req.question && (
-              <div className="inbox-question-box">
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent-amber)' }}>
-                  {req.question.prompt}
-                </div>
-                {req.question.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className="pill-btn"
-                    style={{
-                      justifyContent: 'flex-start',
-                      height: 'auto',
-                      borderRadius: 'var(--radius-xs)',
-                      padding: '6px 9px',
-                      whiteSpace: 'normal',
-                      textAlign: 'left',
-                    }}
-                    onClick={() => onAnswerInboxQuestion(req.id, req.question!.id, opt.label)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-                <div style={{ display: 'flex', gap: 5 }}>
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder="Custom reply… 自定义回复"
-                    value={customReply}
-                    onChange={(e) => setCustomReply(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="pill-btn cyan"
-                    disabled={!customReply.trim()}
-                    onClick={() => {
-                      onAnswerInboxQuestion(req.id, req.question!.id, customReply.trim());
-                      setCustomReply('');
-                    }}
-                  >
-                    Reply
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {req.summary && (
-              <div className="card-sub" style={{ color: 'var(--accent-green)' }}>
-                {req.summary}
-              </div>
-            )}
-            {req.status !== 'done' && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="button" className="pill-btn" onClick={() => onResolveInbox(req.id)}>
-                  Mark Done 标记完成
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-      </>
-    );
-  }
+  const buildStructuredPrompt = (req: InboxRequest): string => {
+    const lines = [
+      `[Vmotion Canvas Inbox ${req.id}]`,
+      `工程路径: ${state.project.path} (${state.project.entryFile})`,
+      `目标帧: F${req.frame} (${formatTimecode(req.frame, state.transport.fps)}, ${req.seconds.toFixed(3)}s)`,
+      `命中节点: ${req.hitNodeId ?? '当前画布'} (${req.sourceRef ?? state.project.entryFile})`,
+      `标注方式: ${req.maskKind}`,
+      `修改要求: ${req.prompt}`,
+    ];
+    return lines.join('\n');
+  };
 
   return (
     <>
+      {/* 1. Quick Canvas Dispatch & MCP Connect */}
+      <div className="card">
+        <div className="card-title">
+          <span>画布派单 · 指哪改哪</span>
+          <button type="button" className="resolve-tl-tool" onClick={onOpenMcp}>
+            MCP 配置
+          </button>
+        </div>
+        <div className="field-grid-2">
+          <button type="button" className="pill-btn cyan" style={{ justifyContent: 'center' }} onClick={() => onArmViewportTool('box')}>
+            <BoxIcon size={11} /> 框选派单 (Q)
+          </button>
+          <button type="button" className="pill-btn" style={{ justifyContent: 'center' }} onClick={() => onArmViewportTool('brush')}>
+            <BrushIcon size={11} /> 涂抹派单 (W)
+          </button>
+        </div>
+        {state.overrides.length > 0 && (
+          <div
+            className="field-row"
+            style={{
+              padding: '6px 8px',
+              background: 'var(--bg-input)',
+              borderRadius: 3,
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <span className="card-sub" style={{ color: 'var(--text-primary)' }}>
+              有 <strong>{state.overrides.length}</strong> 处可视化微调可写回源码
+            </span>
+            <button type="button" className="pill-btn primary" style={{ height: 21, padding: '0 7px', fontSize: 10 }} onClick={onOpenWriteback}>
+              <DiffIcon size={10} /> 审阅写回
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 2. Hot-Reload Error (Auto-surfaced on top when broken) */}
+      {hasHotErr && state.diagnostics.hotReloadError && (
+        <div className="card" style={{ background: '#261717', borderBottomColor: 'rgba(201,72,68,0.4)' }}>
+          <div className="card-title" style={{ color: '#f0b2b0' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <AlertIcon size={12} /> 热重载编译错误（已保留上一健康帧）
+            </span>
+          </div>
+          <div className="mono" style={{ fontSize: 10.5, color: '#e28683' }}>
+            {state.diagnostics.hotReloadError.file}:{state.diagnostics.hotReloadError.line}:{state.diagnostics.hotReloadError.col}
+          </div>
+          <div style={{ fontSize: 11, color: '#f5d0cf' }}>{state.diagnostics.hotReloadError.message}</div>
+        </div>
+      )}
+
+      {/* 3. Active Inbox Queue */}
       <CollapsibleCard
-        title="Hot-Reload Status 热重载诊断"
+        title={`待处理批注 (${pendingItems.length})`}
+        defaultOpen
         right={
-          <span className={`tag ${state.diagnostics.hotReloadError ? 'crimson' : 'green'}`}>
-            {state.diagnostics.hotReloadError ? 'ERROR' : 'HEALTHY'}
-          </span>
+          doneItems.length > 0 ? <span className="card-sub">已完成 {doneItems.length}</span> : undefined
         }
       >
-        {state.diagnostics.hotReloadError ? (
-          <div style={{ color: 'var(--accent-crimson)', fontSize: 11 }}>
-            <div className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <AlertIcon size={12} /> {state.diagnostics.hotReloadError.file}:{state.diagnostics.hotReloadError.line}:{state.diagnostics.hotReloadError.col}
-            </div>
-            <div style={{ marginTop: 4 }}>{state.diagnostics.hotReloadError.message}</div>
+        {state.inbox.length === 0 ? (
+          <div className="card-sub">
+            按 <span className="kbd">Q</span> 在画面框选问题区域，即可创建结构化批注交给外部 AI，或一键复制指令。
           </div>
         ) : (
-          <div className="card-sub">No syntax/runtime errors. Live &lt;50ms hot-reload armed.</div>
+          state.inbox.map((req) => {
+            const draft = customReplies[req.id] ?? '';
+            return (
+              <div
+                key={req.id}
+                style={{
+                  padding: 8,
+                  background: '#1c1c20',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 3,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div className="field-row">
+                  <button
+                    type="button"
+                    className="resolve-tl-tool mono"
+                    style={{ height: 19, padding: '0 5px', fontSize: 10 }}
+                    onClick={() => onSeekFrame(req.frame)}
+                    title="跳转到该批注所在帧"
+                  >
+                    {req.id} · F{req.frame}
+                  </button>
+                  <span className={`tag ${req.status === 'question' ? 'amber' : req.status === 'done' ? 'green' : 'cyan'}`}>
+                    {STATUS_LABEL[req.status] ?? req.status}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: 11.5, color: 'var(--text-primary)', lineHeight: 1.45 }}>
+                  {req.prompt}
+                </div>
+
+                <div className="mono card-sub">
+                  {req.hitNodeId ?? '当前视口'} · {req.sourceRef ?? state.project.entryFile}
+                </div>
+
+                {req.question && (
+                  <div className="inbox-question-box">
+                    <div style={{ fontSize: 11, fontWeight: 500, color: '#ebc074' }}>
+                      {req.question.prompt}
+                    </div>
+                    {req.question.options.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className="pill-btn"
+                        style={{
+                          justifyContent: 'flex-start',
+                          height: 'auto',
+                          padding: '5px 8px',
+                          whiteSpace: 'normal',
+                          textAlign: 'left',
+                        }}
+                        onClick={() => onAnswerInboxQuestion(req.id, req.question!.id, opt.label)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <input
+                        type="text"
+                        className="text-input"
+                        placeholder="输入自定义补充回复…"
+                        value={draft}
+                        onChange={(e) => setCustomReplies((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        className="pill-btn cyan"
+                        disabled={!draft.trim()}
+                        onClick={() => {
+                          onAnswerInboxQuestion(req.id, req.question!.id, draft.trim());
+                          setCustomReplies((prev) => ({ ...prev, [req.id]: '' }));
+                        }}
+                      >
+                        回复
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {req.summary && (
+                  <div className="card-sub" style={{ color: 'var(--accent-ai-text)' }}>
+                    {req.summary}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="resolve-tl-tool"
+                    onClick={() => onCopyPrompt(buildStructuredPrompt(req))}
+                    title="未连接 MCP 时可直接复制结构化指令贴给任意外部 AI"
+                  >
+                    <CopyIcon size={10} /> 复制指令
+                  </button>
+                  {req.status !== 'done' && (
+                    <button type="button" className="resolve-tl-tool" onClick={() => onResolveInbox(req.id)}>
+                      标记完成
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
         )}
       </CollapsibleCard>
 
+      {/* 4. Diagnostics, Visual Audit & Workspace Trust */}
       <CollapsibleCard
-        title="Visual Audit 视觉与响度体检"
+        title="视觉体检与目录信任"
+        defaultOpen={hasHotErr || !state.trust.trusted}
         right={
-          <button type="button" className="pill-btn cyan" style={{ height: 22, padding: '0 8px' }} onClick={onRunAudit}>
-            Run Audit
+          <button
+            type="button"
+            className="resolve-tl-tool"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRunAudit();
+            }}
+          >
+            立即体检
           </button>
         }
       >
-        {state.diagnostics.lastDeterminismDiff !== null && (
-          <div className="field-row">
-            <span className="card-sub">determinism_max_diff</span>
-            <span className={`tag ${state.diagnostics.lastDeterminismDiff === 0 ? 'green' : 'crimson'} mono`}>
-              {state.diagnostics.lastDeterminismDiff}
+        <div className="field-row">
+          <span className="card-sub">热重载守护 (&lt;50ms)</span>
+          <span className={`tag ${hasHotErr ? 'crimson' : 'green'}`}>
+            {hasHotErr ? '有错误' : '正常'}
+          </span>
+        </div>
+
+        <div className="field-row">
+          <span className="card-sub">位级确定性校验</span>
+          <span className={`tag ${state.diagnostics.lastDeterminismDiff === 0 ? 'green' : ''}`}>
+            {state.diagnostics.lastDeterminismDiff === null
+              ? '未运行'
+              : `max_diff = ${state.diagnostics.lastDeterminismDiff}`}
+          </span>
+        </div>
+
+        {state.diagnostics.auditWarnings.map((w) => (
+          <div key={w.id} className="field-row" style={{ alignItems: 'flex-start' }}>
+            <span className={`tag ${w.severity === 'error' ? 'crimson' : w.severity === 'warn' ? 'amber' : 'green'}`}>
+              {w.code}
+            </span>
+            <span className="card-sub" style={{ flex: 1, lineHeight: 1.4 }}>
+              {w.message}
             </span>
           </div>
-        )}
-        {state.diagnostics.auditWarnings.map((w) => (
-          <div key={w.id} style={{ padding: '7px 9px', borderRadius: 'var(--radius-xs)', background: 'var(--bg-input)', border: '1px solid var(--border)' }}>
-            <div className="field-row">
-              <span className={`tag ${w.severity === 'error' ? 'crimson' : w.severity === 'warn' ? 'amber' : 'green'}`}>
-                {w.code}
-              </span>
-              {w.frame !== undefined && <span className="mono card-sub">F{w.frame}</span>}
-            </div>
-            <div style={{ fontSize: 11, marginTop: 4, color: 'var(--text-secondary)' }}>{w.message}</div>
-          </div>
         ))}
-      </CollapsibleCard>
 
-      <CollapsibleCard
-        title={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <ShieldIcon size={13} /> Workspace Trust 工作区信任
-          </span>
-        }
-        right={
-          <span className={`tag ${state.trust.trusted ? 'green' : 'amber'}`}>
-            {state.trust.trusted ? 'TRUSTED' : 'RESTRICTED'}
-          </span>
-        }
-      >
-        <div className="mono card-sub" style={{ wordBreak: 'break-all' }}>{state.trust.workspacePath}</div>
-        <label className="field-row" style={{ cursor: 'pointer' }}>
-          <span>Allow &lt;PythonLayer&gt; SHM</span>
-          <input
-            type="checkbox"
-            checked={state.trust.allowPythonLayer}
-            onChange={(e) => onUpdateTrust(state.trust.trusted || e.target.checked, e.target.checked, state.trust.allowWebLayer)}
-          />
-        </label>
-        <label className="field-row" style={{ cursor: 'pointer' }}>
-          <span>Allow &lt;WebLayer&gt; WebView2</span>
-          <input
-            type="checkbox"
-            checked={state.trust.allowWebLayer}
-            onChange={(e) => onUpdateTrust(state.trust.trusted || e.target.checked, state.trust.allowPythonLayer, e.target.checked)}
-          />
-        </label>
-        <button
-          type="button"
-          className={`pill-btn ${state.trust.trusted ? '' : 'primary'}`}
-          style={{ justifyContent: 'center' }}
-          onClick={() => onUpdateTrust(!state.trust.trusted, !state.trust.trusted, !state.trust.trusted)}
+        <div
+          style={{
+            borderTop: '1px solid var(--border)',
+            paddingTop: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
         >
-          {state.trust.trusted ? 'Revoke Trust 撤销信任' : 'Trust Workspace 信任此工作区'}
-        </button>
+          <div className="field-row">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: 'var(--text-primary)' }}>
+              <ShieldIcon size={11} /> 目录安全策略
+            </span>
+            <span className={`tag ${state.trust.trusted ? 'green' : 'amber'}`}>
+              {state.trust.trusted ? '已信任' : '安全预览'}
+            </span>
+          </div>
+          <label className="field-row" style={{ cursor: 'pointer' }}>
+            <span className="card-sub">允许 PythonLayer / WebLayer</span>
+            <input
+              type="checkbox"
+              checked={state.trust.trusted && state.trust.allowPythonLayer}
+              onChange={(e) => onUpdateTrust(e.target.checked, e.target.checked, e.target.checked)}
+            />
+          </label>
+        </div>
       </CollapsibleCard>
     </>
   );
