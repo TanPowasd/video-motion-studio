@@ -13,6 +13,8 @@ import type {
   WritebackPlan,
 } from './ipc/types';
 import { TopBar, type StudioTheme } from './components/TopBar';
+import { ResolveSidebar } from './components/ResolveSidebar';
+import { ResolvePageBar } from './components/ResolvePageBar';
 import { ViewportOverlay } from './components/ViewportOverlay';
 import { TimelinePanel } from './components/TimelinePanel';
 import { MusicWorkspace } from './components/MusicWorkspace';
@@ -32,13 +34,16 @@ interface ToastMsg {
   message: string;
 }
 
-const INSPECTOR_DEFAULT = 360;
-const INSPECTOR_MIN = 280;
-const INSPECTOR_MAX = 520;
-const BOTTOM_DEFAULT = 272;
-const BOTTOM_MUSIC_DEFAULT = 332;
-const BOTTOM_MIN = 190;
-const BOTTOM_MAX = 480;
+const SIDEBAR_DEFAULT = 236;
+const SIDEBAR_MIN = 188;
+const SIDEBAR_MAX = 360;
+const INSPECTOR_DEFAULT = 336;
+const INSPECTOR_MIN = 268;
+const INSPECTOR_MAX = 500;
+const BOTTOM_DEFAULT = 248;
+const BOTTOM_MUSIC_DEFAULT = 312;
+const BOTTOM_MIN = 176;
+const BOTTOM_MAX = 460;
 
 function readInitialTheme(): StudioTheme {
   try {
@@ -57,6 +62,8 @@ export const App: React.FC = () => {
 
   const [theme, setTheme] = useState<StudioTheme>(readInitialTheme);
   const [zenMode, setZenMode] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_DEFAULT);
   const [bottomHeight, setBottomHeight] = useState(BOTTOM_DEFAULT);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
@@ -264,15 +271,17 @@ export const App: React.FC = () => {
     });
   };
 
+  const showSidebar = !zenMode && !sidebarCollapsed;
   const showInspector = !zenMode && !inspectorCollapsed;
   const showBottom = !zenMode && !bottomCollapsed;
   const effectiveBottomH = Math.max(
     BOTTOM_MIN,
-    Math.min(BOTTOM_MAX, state.workspace === 'music' ? Math.max(bottomHeight, 260) : bottomHeight),
+    Math.min(BOTTOM_MAX, state.workspace === 'music' ? Math.max(bottomHeight, 248) : bottomHeight),
   );
-  const layoutKey = `${zenMode}:${inspectorCollapsed}:${bottomCollapsed}:${inspectorWidth}:${effectiveBottomH}:${state.trust.trusted}:${state.workspace}`;
+  const layoutKey = `${zenMode}:${sidebarCollapsed}:${sidebarWidth}:${inspectorCollapsed}:${bottomCollapsed}:${inspectorWidth}:${effectiveBottomH}:${state.trust.trusted}:${state.workspace}`;
 
   const shellStyle = {
+    '--sidebar-w': `${sidebarWidth}px`,
     '--inspector-w': `${inspectorWidth}px`,
     '--bottom-h': `${effectiveBottomH}px`,
   } as React.CSSProperties;
@@ -293,9 +302,19 @@ export const App: React.FC = () => {
         transport={state.transport}
         trust={state.trust}
         overrideCount={state.overrides.length}
+        inboxCount={state.inbox.length}
         theme={theme}
-        zenMode={zenMode}
-        onWorkspaceChange={handleWorkspaceChange}
+        sidebarOpen={showSidebar}
+        inspectorOpen={showInspector}
+        onToggleSidebar={() => {
+          setZenMode(false);
+          setSidebarCollapsed((v) => !v);
+        }}
+        onToggleInspector={() => {
+          setZenMode(false);
+          setInspectorCollapsed((v) => !v);
+        }}
+        onQuickInbox={armQuickInbox}
         onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
         onHoldToggle={() => void ipcBridge.call('set_agent_hold', { hold: !state.transport.agentOnHold })}
         onUndo={() => void ipcBridge.call('undo', {})}
@@ -303,9 +322,7 @@ export const App: React.FC = () => {
         onOpenWriteback={openWriteback}
         onOpenExport={() => openExport()}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        onToggleZen={() => setZenMode((v) => !v)}
         onOpenPalette={() => setPaletteOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
         onTrustWorkspace={() =>
           void ipcBridge.call('set_trust', { trusted: true, allowPythonLayer: true, allowWebLayer: true })
         }
@@ -317,6 +334,31 @@ export const App: React.FC = () => {
       />
 
       <main className="studio-middle">
+        {showSidebar && (
+          <>
+            <ResolveSidebar
+              state={state}
+              onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
+              onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
+              onSelectForgeNode={(nodeId) => void ipcBridge.call('forge3d_select_node', { nodeId })}
+              onSelectPattern={(patternId) => void ipcBridge.call('music_select_pattern', { patternId })}
+              onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
+              onArmViewportTool={(tool) => setVpTool(tool)}
+              onExportBlender={() => void ipcBridge.call('forge3d_export_blender', { generatePy: true })}
+            />
+            <SplitHandle
+              orientation="vertical"
+              onDelta={(dx) =>
+                setSidebarWidth((w) => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w + dx)))
+              }
+              onReset={() => setSidebarWidth(SIDEBAR_DEFAULT)}
+              onCollapse={() => setSidebarCollapsed(true)}
+              onDraggingChange={(d) => setResizeAxis(d ? 'col' : null)}
+              collapseTitle="Collapse Left Drawer 折叠左侧池"
+            />
+          </>
+        )}
+
         <ViewportOverlay
           isNativeHost={ipcBridge.isNativeHost}
           nativeFrameSeq={nativeFrameSeq}
@@ -327,6 +369,7 @@ export const App: React.FC = () => {
           onToolChange={setVpTool}
           onQuickInbox={armQuickInbox}
           onExitZen={() => setZenMode(false)}
+          onSeek={(frame) => void ipcBridge.call('transport_seek', { frame })}
           onPlayToggle={() => void ipcBridge.call('transport_play', { playing: !state.transport.playing })}
           onLoopToggle={() => void ipcBridge.call('transport_loop', { loop: !state.transport.loop })}
           onStep={(delta) => void ipcBridge.call('transport_step', { delta })}
@@ -461,6 +504,20 @@ export const App: React.FC = () => {
           )}
         </>
       )}
+
+      <ResolvePageBar
+        workspace={state.workspace}
+        zenMode={zenMode}
+        isNativeHost={ipcBridge.isNativeHost}
+        fps={state.project.fps}
+        width={state.project.width}
+        height={state.project.height}
+        onWorkspaceChange={handleWorkspaceChange}
+        onOpenDeliver={() => openExport()}
+        onOpenProjectManager={() => void ipcBridge.call('open_project', {})}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onToggleZen={() => setZenMode((v) => !v)}
+      />
 
       <WritebackModal
         open={writebackOpen}

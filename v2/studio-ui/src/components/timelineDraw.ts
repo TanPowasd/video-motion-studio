@@ -80,24 +80,24 @@ export function drawTimelineCanvas({
         hoverPillText: '#FFFFFF',
       }
     : {
-        bg: '#090B11',
-        ruler: '#0F121B',
-        rulerBorder: 'rgba(255,255,255,0.075)',
-        rowEven: '#0B0E15',
-        rowOdd: '#0E121B',
-        rowBorder: 'rgba(255,255,255,0.05)',
-        barLine: 'rgba(56,189,248,0.14)',
-        beatLine: 'rgba(255,255,255,0.035)',
-        tickBar: '#66738E',
-        tickSub: '#273046',
-        tickText: '#8694B0',
-        markerBg: 'rgba(16,20,30,0.92)',
-        clipText: '#F1F4FA',
-        mutedOverlay: 'rgba(9,11,17,0.56)',
-        playhead: '#38BDF8',
-        hoverLine: 'rgba(255,255,255,0.24)',
-        hoverPillBg: '#1C2231',
-        hoverPillText: '#F1F4FA',
+        bg: '#17171a',
+        ruler: '#202024',
+        rulerBorder: '#313138',
+        rowEven: '#19191d',
+        rowOdd: '#1d1d22',
+        rowBorder: '#2a2a31',
+        barLine: 'rgba(255,255,255,0.09)',
+        beatLine: 'rgba(255,255,255,0.032)',
+        tickBar: '#7c7c88',
+        tickSub: '#3c3c45',
+        tickText: '#9a9aa4',
+        markerBg: 'rgba(34,34,40,0.95)',
+        clipText: '#ececf0',
+        mutedOverlay: 'rgba(20,20,24,0.62)',
+        playhead: '#E03E3E',
+        hoverLine: 'rgba(255,255,255,0.22)',
+        hoverPillBg: '#2b2b31',
+        hoverPillText: '#ececf0',
       };
 
   ctx.save();
@@ -196,11 +196,11 @@ export function drawTimelineCanvas({
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x, y, cw, ch, 6);
-    ctx.fillStyle = isLight ? `${clip.color}24` : `${clip.color}2E`;
+    ctx.roundRect(x, y, cw, ch, 3);
+    ctx.fillStyle = isLight ? `${clip.color}2a` : `${clip.color}42`;
     ctx.fill();
-    ctx.lineWidth = isSel ? 1.7 : isHover ? 1.3 : 1;
-    ctx.strokeStyle = isSel ? pal.playhead : isHover ? clip.color : `${clip.color}99`;
+    ctx.lineWidth = isSel ? 1.5 : isHover ? 1.2 : 1;
+    ctx.strokeStyle = isSel ? '#f05252' : isHover ? '#d4d4dc' : `${clip.color}aa`;
     ctx.stroke();
     ctx.clip();
 

@@ -7,24 +7,20 @@ import type {
 } from '../ipc/types';
 import {
   ChevronDownIcon,
-  CubeIcon,
   DiffIcon,
   ExportIcon,
-  FilmIcon,
   FolderIcon,
-  HelpIcon,
+  InboxIcon,
   LockIcon,
   MoonIcon,
-  MusicNoteIcon,
+  PanelRightIcon,
   RedoIcon,
   SearchIcon,
   ShieldIcon,
-  SparkIcon,
   SunIcon,
   UndoIcon,
   UnlockIcon,
   VmotionMonogram,
-  ZenIcon,
 } from './Icons';
 
 export type StudioTheme = 'dark' | 'light';
@@ -48,9 +44,13 @@ interface TopBarProps {
   transport: TransportState;
   trust: WorkspaceTrustState;
   overrideCount: number;
+  inboxCount: number;
   theme: StudioTheme;
-  zenMode: boolean;
-  onWorkspaceChange: (mode: WorkspaceMode) => void;
+  sidebarOpen: boolean;
+  inspectorOpen: boolean;
+  onToggleSidebar: () => void;
+  onToggleInspector: () => void;
+  onQuickInbox: () => void;
   onOpenProject: (template?: string) => void;
   onHoldToggle: () => void;
   onUndo: () => void;
@@ -58,25 +58,10 @@ interface TopBarProps {
   onOpenWriteback: () => void;
   onOpenExport: () => void;
   onToggleTheme: () => void;
-  onToggleZen: () => void;
   onOpenPalette: () => void;
-  onOpenShortcuts: () => void;
   onTrustWorkspace: () => void;
   onInspectTrust: () => void;
 }
-
-const WORKSPACES: Array<{
-  id: WorkspaceMode;
-  en: string;
-  zh: string;
-  dotColor: string;
-  icon: React.ReactNode;
-}> = [
-  { id: 'edit', en: 'Edit', zh: '剪辑', dotColor: '#38BDF8', icon: <FilmIcon size={13} /> },
-  { id: 'motion', en: 'Motion', zh: '动效', dotColor: '#E11D48', icon: <SparkIcon size={13} /> },
-  { id: 'music', en: 'Music', zh: '编曲', dotColor: '#34D399', icon: <MusicNoteIcon size={13} /> },
-  { id: 'forge3d', en: '3D Forge', zh: '建模', dotColor: '#A78BFA', icon: <CubeIcon size={13} /> },
-];
 
 export const TopBar: React.FC<TopBarProps> = ({
   project,
@@ -84,9 +69,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   transport,
   trust,
   overrideCount,
+  inboxCount,
   theme,
-  zenMode,
-  onWorkspaceChange,
+  sidebarOpen,
+  inspectorOpen,
+  onToggleSidebar,
+  onToggleInspector,
+  onQuickInbox,
   onOpenProject,
   onHoldToggle,
   onUndo,
@@ -94,9 +83,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenWriteback,
   onOpenExport,
   onToggleTheme,
-  onToggleZen,
   onOpenPalette,
-  onOpenShortcuts,
   onTrustWorkspace,
   onInspectTrust,
 }) => {
@@ -121,17 +108,50 @@ export const TopBar: React.FC<TopBarProps> = ({
     };
   }, [menuOpen]);
 
+  const leftDrawerLabel =
+    workspace === 'edit'
+      ? 'Media Pool 媒体池'
+      : workspace === 'motion'
+        ? 'Nodes 节点池'
+        : workspace === 'music'
+          ? 'Sound Bank 音色库'
+          : 'Outliner 场景';
+
   return (
     <>
       <header className="topbar">
-        {/* Left: Sculpted Brand Monogram + Project Switcher Pill */}
+        {/* Left: Compact Monogram + Resolve Left Drawer Toggles */}
         <div className="topbar-left">
-          <div className="brand-mark" title="Vmotion v2 Native Creative Studio">
-            <VmotionMonogram size={20} />
+          <div className="brand-mark" title="Vmotion Studio v2 — Resolve Edition">
+            <VmotionMonogram size={16} />
             <span className="brand-word">VMOTION</span>
             <span className="brand-ver mono">v2</span>
           </div>
 
+          <button
+            type="button"
+            className={`resolve-drawer-btn ${sidebarOpen ? 'active' : ''}`}
+            onClick={onToggleSidebar}
+            title="Toggle Left Browser Drawer 切换左侧媒体/节点池"
+          >
+            <FolderIcon size={12} />
+            <span>{leftDrawerLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            className="resolve-drawer-btn"
+            onClick={onQuickInbox}
+            title="AI Director Canvas Inbox 框选派单 (I)"
+          >
+            <InboxIcon size={12} />
+            <span>AI Inbox</span>
+            {inboxCount > 0 && <span className="badge-count mono">{inboxCount}</span>}
+          </button>
+        </div>
+
+        {/* Center: DaVinci-style Project / Timeline Selector */}
+        <div className="topbar-center">
           <div className="project-switcher" ref={switcherRef}>
             <button
               type="button"
@@ -140,12 +160,11 @@ export const TopBar: React.FC<TopBarProps> = ({
               title={`${project.path} (${project.entryFile})`}
               aria-expanded={menuOpen}
             >
-              <FolderIcon size={13} />
               <span className="project-name">{project.name}</span>
               <span className="project-meta-tag mono">
-                {project.fps}p
+                {project.width}×{project.height} · {project.fps}p
               </span>
-              <ChevronDownIcon size={12} />
+              <ChevronDownIcon size={11} />
             </button>
 
             {menuOpen && (
@@ -180,7 +199,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 500 }}>
-                    <FolderIcon size={13} />
+                    <FolderIcon size={12} />
                     <span>Open Local File… 打开本地工程</span>
                   </span>
                   <span className="kbd">⌘O</span>
@@ -190,37 +209,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </div>
 
-        {/* Center: Clean Segmented Pill Workspace Switcher */}
-        <div className="topbar-center">
-          <nav className="workspace-segment" aria-label="Workspace modes">
-            {WORKSPACES.map((tab) => {
-              const active = workspace === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`ws-pill ${active ? 'active' : ''}`}
-                  onClick={() => onWorkspaceChange(tab.id)}
-                >
-                  <span className="ws-dot" style={{ background: tab.dotColor, color: tab.dotColor }} />
-                  {tab.icon}
-                  <span>{tab.en}</span>
-                  <span className="ws-zh">{tab.zh}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Right: Compact High-Craft Action Cluster */}
+        {/* Right: Resolve Inspector Toggle + Precision Tools */}
         <div className="topbar-right">
           <button
             type="button"
             className="cmd-trigger-pill"
             onClick={onOpenPalette}
-            title="Open Command Palette 命令面板 (Ctrl+K)"
+            title="Command Palette 命令面板 (Ctrl+K)"
           >
-            <SearchIcon size={12} />
+            <SearchIcon size={11} />
             <span className="kbd">⌘K</span>
           </button>
 
@@ -230,7 +227,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onHoldToggle}
             title="Lock project against external MCP / Agent writes (H)"
           >
-            {transport.agentOnHold ? <LockIcon size={12} /> : <UnlockIcon size={12} />}
+            {transport.agentOnHold ? <LockIcon size={11} /> : <UnlockIcon size={11} />}
             <span className="mono" style={{ fontSize: 10 }}>
               {transport.agentOnHold ? 'HOLD' : 'Shield'}
             </span>
@@ -265,7 +262,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onOpenWriteback}
             title="Review oxc AST source write-back diff"
           >
-            <DiffIcon size={12} />
+            <DiffIcon size={11} />
             <span>Write-Back</span>
             {overrideCount > 0 && <span className="badge-count mono">{overrideCount}</span>}
           </button>
@@ -274,42 +271,32 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             type="button"
+            className={`resolve-drawer-btn ${inspectorOpen ? 'active' : ''}`}
+            onClick={onToggleInspector}
+            title="Toggle Inspector 右侧检查器 (])"
+          >
+            <PanelRightIcon size={12} />
+            <span>Inspector 检查器</span>
+          </button>
+
+          <button
+            type="button"
             className="icon-btn"
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to Swiss Porcelain (Light Theme)' : 'Switch to Obsidian Atelier (Dark Theme)'}
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Resolve Charcoal (Dark)'}
             aria-label="Toggle color theme"
           >
-            {theme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
-          </button>
-
-          <button
-            type="button"
-            className={`icon-btn ${zenMode ? 'active' : ''}`}
-            onClick={onToggleZen}
-            title="Zen Cinema Review Mode 沉浸审片 (Tab)"
-            aria-label="Toggle Zen mode"
-          >
-            <ZenIcon size={14} />
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onOpenShortcuts}
-            title="Keyboard Shortcuts 快捷键速查 (?)"
-            aria-label="Keyboard shortcuts"
-          >
-            <HelpIcon size={14} />
+            {theme === 'dark' ? <SunIcon size={13} /> : <MoonIcon size={13} />}
           </button>
 
           <button
             type="button"
             className="pill-btn primary"
             onClick={onOpenExport}
-            title="Export MP4 / .glb / MIDI / FCPXML / OTIO"
+            title="Quick Deliver / Export 快速导出"
           >
-            <ExportIcon size={12} />
-            <span>Export 导出</span>
+            <ExportIcon size={11} />
+            <span>Deliver 导出</span>
           </button>
         </div>
       </header>
@@ -318,7 +305,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="trust-banner" role="alert">
           <div className="trust-banner-left">
             <span className="trust-banner-icon">
-              <ShieldIcon size={14} />
+              <ShieldIcon size={13} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               <strong>Untrusted Workspace 未信任工作区</strong> —{' '}

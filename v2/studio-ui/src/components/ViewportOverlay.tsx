@@ -6,17 +6,9 @@ import type {
   ViewportBounds,
   ViewportTool,
 } from '../ipc/types';
-import {
-  AlertIcon,
-  BoxIcon,
-  BrushIcon,
-  CursorIcon,
-  InboxIcon,
-  OrbitIcon,
-  ZenIcon,
-} from './Icons';
+import { AlertIcon } from './Icons';
 import { MockViewportCanvas } from './MockViewportCanvas';
-import { ViewportHud } from './ViewportHud';
+import { formatTimecode, ViewportAiPopover, ViewportHud } from './ViewportHud';
 
 interface ViewportOverlayProps {
   isNativeHost: boolean;
@@ -28,6 +20,7 @@ interface ViewportOverlayProps {
   onToolChange: (tool: ViewportTool) => void;
   onQuickInbox: () => void;
   onExitZen: () => void;
+  onSeek: (frame: number) => void;
   onPlayToggle: () => void;
   onLoopToggle: () => void;
   onStep: (delta: number) => void;
@@ -60,6 +53,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   onToolChange,
   onQuickInbox,
   onExitZen,
+  onSeek,
   onPlayToggle,
   onLoopToggle,
   onStep,
@@ -69,7 +63,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   onSubmitInbox,
   onOpenDiagnostics,
 }) => {
-  const { workspace, transport, diagnostics } = state;
+  const { workspace, transport, diagnostics, project } = state;
   const hotReloadError = diagnostics.hotReloadError;
 
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -264,11 +258,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (
-      target.closest(
-        '.vp-hud-top-left, .vp-hud-top-right, .vp-hud-top-center, .vp-tool-dock, .vp-bottom-stack',
-      )
-    ) {
+    if (target.closest('.vp-ai-popover, .vp-hud-top-center')) {
       return;
     }
     if (tool === 'orbit') {
@@ -336,153 +326,156 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     inputRef.current?.focus();
   };
 
+  const beatWhole = Math.floor(transport.beat) + 1;
+  const beatFrac = Math.floor((transport.beat % 1) * 4) + 1;
+
   return (
-    <section
-      id="viewport-slot"
-      ref={slotRef}
-      className={isNativeHost ? '' : 'is-mock'}
-      onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
-      onPointerMove={tool === 'orbit' ? handleStagePointerMove : undefined}
-      onPointerUp={tool === 'orbit' ? handleStagePointerUp : undefined}
-      onWheel={handleWheel}
-    >
-      {isNativeHost ? (
-        <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
-      ) : (
-        <MockViewportCanvas state={state} orbit={mockOrbit} />
-      )}
-
-      {safeArea && (
-        <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(56,189,248,0.52)" strokeWidth="0.22" strokeDasharray="1.2 1" />
-          <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(225,29,72,0.52)" strokeWidth="0.22" strokeDasharray="1 1" />
-          <line x1="50" y1="47.5" x2="50" y2="52.5" stroke="rgba(56,189,248,0.58)" strokeWidth="0.22" />
-          <line x1="47.5" y1="50" x2="52.5" y2="50" stroke="rgba(56,189,248,0.58)" strokeWidth="0.22" />
-        </svg>
-      )}
-
-      {(tool === 'box' || tool === 'brush') && (
-        <svg
-          className="vp-draw-surface"
-          viewBox="0 0 1000 1000"
-          preserveAspectRatio="none"
-          onPointerDown={handleDrawPointerDown}
-          onPointerMove={handleDrawPointerMove}
-          onPointerUp={handleDrawPointerUp}
-        >
-          {boxNorm && (
-            <rect
-              x={boxNorm.x * 1000}
-              y={boxNorm.y * 1000}
-              width={boxNorm.w * 1000}
-              height={boxNorm.h * 1000}
-              rx="6"
-              fill="rgba(56, 189, 248, 0.14)"
-              stroke="#38BDF8"
-              strokeWidth="2.4"
-              strokeDasharray="8 5"
-            />
-          )}
-          {strokes.map((pts, idx) => (
-            <polyline
-              key={idx}
-              fill="none"
-              stroke="rgba(225, 29, 72, 0.86)"
-              strokeWidth="16"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={pts.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
-            />
-          ))}
-        </svg>
-      )}
-
-      <div className={`vp-hud-top-left ${zenMode ? 'zen-subtle' : ''}`}>
-        <span className="vp-pill mono">
+    <div className="resolve-viewer-col">
+      {/* Classic DaVinci Resolve Viewer Header Bar */}
+      <div className="resolve-viewer-header">
+        <div className="topbar-group">
           <span
             style={{
               width: 6,
               height: 6,
               borderRadius: '50%',
               background: isNativeHost ? 'var(--accent-green)' : 'var(--accent-cyan)',
-              boxShadow: isNativeHost ? '0 0 8px var(--accent-green)' : '0 0 8px var(--accent-cyan)',
+              flexShrink: 0,
             }}
           />
-          {isNativeHost ? 'wgpu Live' : 'Live Preview'}
-        </span>
-        {boundsInfo && !zenMode && (
-          <span className="vp-pill mono" style={{ fontSize: 10 }}>
-            {boundsInfo.width}×{boundsInfo.height}
+          <span className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+            {isNativeHost ? 'wgpu Live' : 'Preview'}
           </span>
-        )}
+          {boundsInfo && (
+            <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+              {boundsInfo.width}×{boundsInfo.height}
+            </span>
+          )}
+        </div>
+
+        <span className="resolve-viewer-title">
+          Timeline Viewer — {project.name}
+        </span>
+
+        <div className="resolve-tc-display">
+          <span className="resolve-tc-sub">F{String(transport.frame).padStart(4, '0')}</span>
+          <span className="resolve-tc-sub">B{String(beatWhole).padStart(2, '0')}.{beatFrac}</span>
+          <span className={`resolve-tc-digits ${transport.playing ? 'playing' : ''}`}>
+            {formatTimecode(transport.frame, transport.fps)}
+          </span>
+        </div>
       </div>
 
-      {hotReloadError && (
-        <div className="vp-hud-top-center">
-          <div className="vp-error-banner" role="status">
-            <AlertIcon size={14} />
-            <span className="tag crimson">Last-Good Frame</span>
-            <span className="vp-error-text mono">
-              {hotReloadError.file}:{hotReloadError.line}:{hotReloadError.col} — {hotReloadError.message}
-            </span>
-            <button type="button" className="pill-btn" onClick={onOpenDiagnostics}>
-              Inspect 定位
-            </button>
+      {/* Pure Matte Viewer Well — Zero Floating Pills Blocking Video! */}
+      <section
+        id="viewport-slot"
+        ref={slotRef}
+        className={isNativeHost ? '' : 'is-mock'}
+        onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
+        onPointerMove={tool === 'orbit' ? handleStagePointerMove : undefined}
+        onPointerUp={tool === 'orbit' ? handleStagePointerUp : undefined}
+        onWheel={handleWheel}
+      >
+        {isNativeHost ? (
+          <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
+        ) : (
+          <MockViewportCanvas state={state} orbit={mockOrbit} />
+        )}
+
+        {safeArea && (
+          <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(84,152,216,0.58)" strokeWidth="0.22" strokeDasharray="1.2 1" />
+            <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(220,58,62,0.58)" strokeWidth="0.22" strokeDasharray="1 1" />
+            <line x1="50" y1="47.5" x2="50" y2="52.5" stroke="rgba(84,152,216,0.6)" strokeWidth="0.22" />
+            <line x1="47.5" y1="50" x2="52.5" y2="50" stroke="rgba(84,152,216,0.6)" strokeWidth="0.22" />
+          </svg>
+        )}
+
+        {(tool === 'box' || tool === 'brush') && (
+          <svg
+            className="vp-draw-surface"
+            viewBox="0 0 1000 1000"
+            preserveAspectRatio="none"
+            onPointerDown={handleDrawPointerDown}
+            onPointerMove={handleDrawPointerMove}
+            onPointerUp={handleDrawPointerUp}
+          >
+            {boxNorm && (
+              <rect
+                x={boxNorm.x * 1000}
+                y={boxNorm.y * 1000}
+                width={boxNorm.w * 1000}
+                height={boxNorm.h * 1000}
+                rx="4"
+                fill="rgba(84, 152, 216, 0.16)"
+                stroke="#5498D8"
+                strokeWidth="2.4"
+                strokeDasharray="8 5"
+              />
+            )}
+            {strokes.map((pts, idx) => (
+              <polyline
+                key={idx}
+                fill="none"
+                stroke="rgba(220, 58, 62, 0.88)"
+                strokeWidth="16"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={pts.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
+              />
+            ))}
+          </svg>
+        )}
+
+        {hotReloadError && (
+          <div className="vp-hud-top-center">
+            <div className="vp-error-banner" role="status">
+              <AlertIcon size={13} />
+              <span className="tag crimson">Last-Good Frame</span>
+              <span className="vp-error-text mono">
+                {hotReloadError.file}:{hotReloadError.line}:{hotReloadError.col} — {hotReloadError.message}
+              </span>
+              <button type="button" className="pill-btn" onClick={onOpenDiagnostics}>
+                Inspect 定位
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {zenMode && (
-        <div className="vp-hud-top-right">
-          <button type="button" className="vp-pill active" onClick={onExitZen} title="Exit Zen Cinema Mode (Tab)">
-            <ZenIcon size={12} />
-            <span>Exit Zen</span>
-            <span className="kbd">Tab</span>
-          </button>
-        </div>
-      )}
+        <ViewportAiPopover
+          tool={tool}
+          hasMask={hasMask}
+          promptText={promptText}
+          inputRef={inputRef}
+          onPromptChange={setPromptText}
+          onAppendChip={appendChip}
+          onSubmitInbox={submitInbox}
+          onCancelMask={() => {
+            clearMask();
+            onToolChange('select');
+          }}
+        />
+      </section>
 
-      {!zenMode && (
-        <div className="vp-tool-dock" role="toolbar" aria-label="Viewport tools">
-          <button type="button" className={`vp-tool-btn ${tool === 'select' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('select'); }} title="Select Node 选择节点 (V)">
-            <CursorIcon size={15} /><span className="vp-tool-key">V</span>
-          </button>
-          <button type="button" className={`vp-tool-btn ${tool === 'box' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('box'); }} title="Canvas Inbox Box Mask 框选指令 (B)">
-            <BoxIcon size={15} /><span className="vp-tool-key">B</span>
-          </button>
-          <button type="button" className={`vp-tool-btn ${tool === 'brush' ? 'active-crimson' : ''}`} onClick={() => { clearMask(); onToolChange('brush'); }} title="Canvas Inbox Brush Mask 画笔涂抹 (P)">
-            <BrushIcon size={15} /><span className="vp-tool-key">P</span>
-          </button>
-          <button type="button" className={`vp-tool-btn ${tool === 'orbit' ? 'active' : ''}`} onClick={() => { clearMask(); onToolChange('orbit'); }} title="Orbit 3D Camera 3D视角旋转 (O)">
-            <OrbitIcon size={15} /><span className="vp-tool-key">O</span>
-          </button>
-          <div className="vp-tool-sep" />
-          <button type="button" className="vp-tool-btn" onClick={onQuickInbox} title="Quick AI Canvas Inbox 指哪改哪 (I)">
-            <InboxIcon size={15} /><span className="vp-tool-key">I</span>
-          </button>
-        </div>
-      )}
-
+      {/* Docked DaVinci Scrubber & Transport Controls */}
       <ViewportHud
         tool={tool}
         transport={transport}
         safeArea={safeArea}
-        hasMask={hasMask}
-        promptText={promptText}
-        inputRef={inputRef}
-        onPromptChange={setPromptText}
-        onAppendChip={appendChip}
-        onSubmitInbox={submitInbox}
-        onCancelMask={() => {
+        zenMode={zenMode}
+        onToolChange={(next) => {
           clearMask();
-          onToolChange('select');
+          onToolChange(next);
         }}
+        onQuickInbox={onQuickInbox}
+        onSeek={onSeek}
         onPlayToggle={onPlayToggle}
         onLoopToggle={onLoopToggle}
         onStep={onStep}
         onPreviewScale={onPreviewScale}
         onToggleSafeArea={() => setSafeArea((v) => !v)}
+        onExitZen={onExitZen}
       />
-    </section>
+    </div>
   );
 };
