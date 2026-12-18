@@ -1,6 +1,6 @@
 import React from 'react';
 import type { StudioState, ViewportTool } from '../ipc/types';
-import { BoxIcon, BrushIcon, ExportIcon, FolderIcon, SparkIcon } from './Icons';
+import { BoxIcon, BrushIcon, ExportIcon, FolderIcon } from './Icons';
 import { SHOWCASE_PRESETS } from './TopBar';
 
 interface ResolveSidebarProps {
@@ -28,25 +28,25 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
 
   const title =
     workspace === 'edit'
-      ? 'Media Pool 媒体池'
+      ? '素材与片段'
       : workspace === 'motion'
-        ? 'Node Pool 节点树'
+        ? '图层节点'
         : workspace === 'music'
-          ? 'Sound Bank 音色库'
-          : 'Scene Outliner 场景大纲';
+          ? '乐段与音色'
+          : '场景层级';
 
   return (
     <aside className="resolve-sidebar" aria-label={title}>
       <div className="resolve-sidebar-head">
         <span>{title}</span>
-        <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
           {workspace === 'edit'
-            ? `${timeline.clips.length} clips`
+            ? timeline.clips.length
             : workspace === 'motion'
-              ? `${motionNodes.length} nodes`
+              ? motionNodes.length
               : workspace === 'music'
-                ? `${music.channels.length} ch`
-                : `${forge3d.nodes.length} obj`}
+                ? music.channels.length
+                : forge3d.nodes.length}
         </span>
       </div>
 
@@ -55,8 +55,7 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
           <>
             <div className="resolve-bin-section">
               <div className="resolve-bin-label">
-                <span>Timeline Clips 片段</span>
-                <span className="mono">{timeline.clips.length}</span>
+                <span>时间轴片段</span>
               </div>
               {timeline.clips.map((clip) => (
                 <button
@@ -65,13 +64,13 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
                   className={`resolve-bin-item ${timeline.selectedClipId === clip.id ? 'selected' : ''}`}
                   onClick={() => onSelectClip(clip.id)}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <span className="resolve-bin-thumb" style={{ background: clip.color }} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {clip.label}
                     </span>
                   </span>
-                  <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)', flexShrink: 0 }}>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
                     {clip.durationSec.toFixed(1)}s
                   </span>
                 </button>
@@ -80,7 +79,7 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
 
             <div className="resolve-bin-section">
               <div className="resolve-bin-label">
-                <span>Project Templates 工程模板</span>
+                <span>快速切换示例</span>
               </div>
               {SHOWCASE_PRESETS.map((p) => (
                 <button
@@ -92,7 +91,7 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {p.title}
                   </span>
-                  <span className="tag mono">{p.tag}</span>
+                  <span className="tag">{p.tag}</span>
                 </button>
               ))}
             </div>
@@ -102,38 +101,37 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
         {workspace === 'motion' && (
           <>
             <div className="resolve-bin-section">
-              <div className="resolve-bin-label">
-                <span>TSX Retained Nodes 节点</span>
-                <span className="mono">{motionNodes.length}</span>
-              </div>
               {motionNodes.map((node) => (
                 <button
                   key={node.id}
                   type="button"
                   className={`resolve-bin-item ${selectedMotionNodeId === node.id ? 'selected' : ''}`}
+                  style={{ paddingLeft: 9 + Math.min(3, node.depth) * 10 }}
                   onClick={() => onSelectMotionNode(node.id)}
                 >
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {node.id}
                   </span>
-                  <span className="tag mono">{node.kind}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
+                    {node.kind}
+                  </span>
                 </button>
               ))}
             </div>
 
-            <div className="resolve-bin-section">
+            <div className="resolve-bin-section" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
               <div className="resolve-bin-label">
-                <span>AI Canvas Inbox 指哪改哪</span>
-                <span className="mono">{inbox.length}</span>
+                <span>画布批注给 AI</span>
+                {inbox.length > 0 && <span className="tag cyan">{inbox.length}</span>}
               </div>
-              <div style={{ display: 'flex', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
                   className="pill-btn"
                   style={{ flex: 1, justifyContent: 'center' }}
                   onClick={() => onArmViewportTool('box')}
                 >
-                  <BoxIcon size={11} /> Box 框选
+                  <BoxIcon size={12} /> 框选
                 </button>
                 <button
                   type="button"
@@ -141,7 +139,7 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
                   style={{ flex: 1, justifyContent: 'center' }}
                   onClick={() => onArmViewportTool('brush')}
                 >
-                  <BrushIcon size={11} /> Brush 涂抹
+                  <BrushIcon size={12} /> 涂抹
                 </button>
               </div>
             </div>
@@ -152,8 +150,7 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
           <>
             <div className="resolve-bin-section">
               <div className="resolve-bin-label">
-                <span>Patterns 乐段</span>
-                <span className="mono">{music.patterns.length}</span>
+                <span>乐段</span>
               </div>
               {music.patterns.map((pat) => (
                 <button
@@ -163,8 +160,8 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
                   onClick={() => onSelectPattern(pat.id)}
                 >
                   <span>{pat.name}</span>
-                  <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
-                    {pat.bars} bars
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {pat.bars} 小节
                   </span>
                 </button>
               ))}
@@ -172,19 +169,15 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
 
             <div className="resolve-bin-section">
               <div className="resolve-bin-label">
-                <span>Instrument Channels 乐器</span>
-                <span className="mono">{music.channels.length}</span>
+                <span>乐器通道</span>
               </div>
               {music.channels.map((ch) => (
                 <div key={ch.id} className="resolve-bin-item" style={{ cursor: 'default' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <span className="resolve-bin-thumb" style={{ background: ch.color }} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {ch.name}
                     </span>
-                  </span>
-                  <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
-                    {ch.engine}
                   </span>
                 </div>
               ))}
@@ -195,10 +188,6 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
         {workspace === 'forge3d' && (
           <>
             <div className="resolve-bin-section">
-              <div className="resolve-bin-label">
-                <span>3D Hierarchy 骨骼/网格</span>
-                <span className="mono">{forge3d.nodes.length}</span>
-              </div>
               {forge3d.nodes.map((node) => (
                 <button
                   key={node.id}
@@ -209,39 +198,30 @@ export const ResolveSidebar: React.FC<ResolveSidebarProps> = ({
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {node.name}
                   </span>
-                  <span className="tag mono">{node.opKind}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{node.opKind}</span>
                 </button>
               ))}
             </div>
 
             <div className="resolve-bin-section">
-              <div className="resolve-bin-label">
-                <span>Blender Bridge 导出</span>
-              </div>
               <button
                 type="button"
                 className="pill-btn primary"
                 style={{ width: '100%', justifyContent: 'center' }}
                 onClick={onExportBlender}
               >
-                <ExportIcon size={11} /> Export .GLB + .PY
+                <ExportIcon size={12} /> 导出到 Blender (.glb)
               </button>
             </div>
           </>
         )}
 
-        <div className="resolve-bin-section" style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-          <button
-            type="button"
-            className="resolve-bin-item"
-            onClick={() => onOpenProject()}
-            title="Open local project file 打开本地工程"
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FolderIcon size={12} />
-              <span>Open Project… 打开工程</span>
+        <div className="resolve-bin-section" style={{ marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+          <button type="button" className="resolve-bin-item" onClick={() => onOpenProject()}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <FolderIcon size={13} />
+              <span>打开本地工程…</span>
             </span>
-            <SparkIcon size={11} />
           </button>
         </div>
       </div>

@@ -8,7 +8,7 @@ import type {
 } from '../ipc/types';
 import { AlertIcon } from './Icons';
 import { MockViewportCanvas } from './MockViewportCanvas';
-import { formatTimecode, ViewportAiPopover, ViewportHud } from './ViewportHud';
+import { ViewportAiPopover, ViewportHud } from './ViewportHud';
 
 interface ViewportOverlayProps {
   isNativeHost: boolean;
@@ -84,7 +84,6 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastBoundsRef = useRef<string>('');
   const [safeArea, setSafeArea] = useState(false);
-  const [boundsInfo, setBoundsInfo] = useState<ViewportBounds | null>(null);
 
   const [boxNorm, setBoxNorm] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [strokes, setStrokes] = useState<NormPoint[][]>([]);
@@ -115,7 +114,6 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       const key = `${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}:${bounds.dpr}`;
       if (key !== lastBoundsRef.current) {
         lastBoundsRef.current = key;
-        setBoundsInfo(bounds);
         onBoundsChange(bounds);
       }
     };
@@ -353,47 +351,9 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     inputRef.current?.focus();
   };
 
-  const beatWhole = Math.floor(transport.beat) + 1;
-  const beatFrac = Math.floor((transport.beat % 1) * 4) + 1;
-
   return (
     <div className="resolve-viewer-col">
-      {/* Classic DaVinci Resolve Viewer Header Bar */}
-      <div className="resolve-viewer-header">
-        <div className="topbar-group">
-          <span
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: isNativeHost ? 'var(--accent-green)' : 'var(--accent-cyan)',
-              flexShrink: 0,
-            }}
-          />
-          <span className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
-            {isNativeHost ? 'wgpu Live' : 'Preview'}
-          </span>
-          {boundsInfo && (
-            <span className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
-              {boundsInfo.width}×{boundsInfo.height}
-            </span>
-          )}
-        </div>
-
-        <span className="resolve-viewer-title">
-          Timeline Viewer — {project.name}
-        </span>
-
-        <div className="resolve-tc-display">
-          <span className="resolve-tc-sub">F{String(transport.frame).padStart(4, '0')}</span>
-          <span className="resolve-tc-sub">B{String(beatWhole).padStart(2, '0')}.{beatFrac}</span>
-          <span className={`resolve-tc-digits ${transport.playing ? 'playing' : ''}`}>
-            {formatTimecode(transport.frame, transport.fps)}
-          </span>
-        </div>
-      </div>
-
-      {/* Pure Matte DaVinci Viewer Chamber — Zero Floating Pills Blocking Video! */}
+      {/* V1 Calm Elevated Video Frame — Zero Noisy Telemetry Bar Above Video */}
       <div className="resolve-viewer-chamber">
         <section
           id="viewport-slot"

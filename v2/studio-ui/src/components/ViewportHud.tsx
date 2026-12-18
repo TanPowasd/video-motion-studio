@@ -262,47 +262,41 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
           <button
             type="button"
             className="icon-btn"
-            onClick={() => onSeek(0)}
-            title="Jump to Start 回到起点"
-            aria-label="Jump to start"
-          >
-            <span className="mono" style={{ fontSize: 10 }}>|&lt;</span>
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
             onClick={() => onStep(-1)}
-            title="Previous Frame 上一帧 (←)"
-            aria-label="Previous frame"
+            title="上一帧 (←)"
+            aria-label="上一帧"
           >
-            <StepBackIcon size={13} />
+            <StepBackIcon size={14} />
           </button>
           <button
             type="button"
             className={`vp-play-btn ${transport.playing ? 'playing' : ''}`}
             onClick={onPlayToggle}
-            title="Play / Pause 播放/暂停 (Space / K / L)"
-            aria-label={transport.playing ? 'Pause' : 'Play'}
+            title="播放 / 暂停 (Space)"
+            aria-label={transport.playing ? '暂停' : '播放'}
           >
-            {transport.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
+            {transport.playing ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
           </button>
           <button
             type="button"
             className="icon-btn"
             onClick={() => onStep(1)}
-            title="Next Frame 下一帧 (→)"
-            aria-label="Next frame"
+            title="下一帧 (→)"
+            aria-label="下一帧"
           >
-            <StepFwdIcon size={13} />
+            <StepFwdIcon size={14} />
           </button>
+          <span className={`resolve-tc-digits mono ${transport.playing ? 'playing' : ''}`}>
+            {formatTimecode(transport.frame, transport.fps)}
+          </span>
           <button
             type="button"
             className={`icon-btn ${transport.loop ? 'active' : ''}`}
             onClick={onLoopToggle}
-            title="Loop Playback 循环播放"
-            aria-label="Toggle loop"
+            title="循环播放"
+            aria-label="循环播放"
           >
-            <LoopIcon size={13} />
+            <LoopIcon size={14} />
           </button>
         </div>
 

@@ -244,21 +244,21 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         <div className="topbar-group">
           {workspace === 'edit' && (
             <>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'select' ? 'active' : ''}`} onClick={() => setNleTool('select')} title="Selection Mode (A)">
-                <CursorIcon size={12} /> <span>Select</span>
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'select' ? 'active' : ''}`} onClick={() => setNleTool('select')} title="选择工具 (A)">
+                <CursorIcon size={12} /> <span>选择</span>
               </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'ripple' ? 'active' : ''}`} onClick={() => setNleTool('ripple')} title="Trim Edit Mode (T)">
-                <span>Trim</span>
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'ripple' ? 'active' : ''}`} onClick={() => setNleTool('ripple')} title="波纹裁剪 (T)">
+                <span>裁剪</span>
               </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'razor' ? 'active' : ''}`} onClick={() => setNleTool('razor')} title="Blade Edit Mode (B)">
-                <ScissorsIcon size={12} /> <span>Blade</span>
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'razor' ? 'active' : ''}`} onClick={() => setNleTool('razor')} title="切刀分割 (B)">
+                <ScissorsIcon size={12} /> <span>切刀</span>
               </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'slip' ? 'active' : ''}`} onClick={() => setNleTool('slip')} title="Slip Mode">
-                <span>Slip</span>
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'slip' ? 'active' : ''}`} onClick={() => setNleTool('slip')} title="滑移编辑">
+                <span>滑移</span>
               </button>
               <div className="topbar-sep" />
               <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'ripple_delete', trackId: selectedClip.trackId, clipId: selectedClip.id })}>
-                Ripple Del
+                波纹删除
               </button>
               <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: -0.6, audioTailDeltaSec: 0 })}>
                 J-Cut
@@ -267,14 +267,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 L-Cut
               </button>
               <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'auto_silence_cut', clipId: selectedClip.id, thresholdDb: -36, minSilenceSec: 0.35 })}>
-                Silence Cut
+                自动切气口
               </button>
             </>
           )}
 
           {workspace === 'motion' && (
             <>
-              <span className="tag mono">FUSION TIMELINE</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', paddingRight: 4 }}>时间轴</span>
               {timeline.markers.slice(0, 8).map((m) => (
                 <button key={m.id} type="button" className="resolve-tl-tool" onClick={() => onSeek(Math.round(m.timeSec * transport.fps))}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: m.color }} />
@@ -286,7 +286,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {workspace === 'forge3d' && (
             <>
-              <span className="tag violet">3D ANIMATION</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', paddingRight: 4 }}>动画片段</span>
               {forge3d.animations.map((a) => (
                 <button key={a.id} type="button" className={`resolve-tl-tool ${forge3d.activeAnimationId === a.id ? 'active-soft' : ''}`} onClick={() => onSelectAnimation(a.id)}>
                   {a.name} ({a.durationSec}s)
@@ -297,13 +297,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         </div>
 
         <div className="topbar-group">
-          <button type="button" className={`resolve-tl-tool ${snapBeat ? 'active-soft' : ''}`} onClick={() => setSnapBeat((v) => !v)} title="Snapping Magnet 吸附 (N)">
-            Snap (N)
+          <button type="button" className={`resolve-tl-tool ${snapBeat ? 'active-soft' : ''}`} onClick={() => setSnapBeat((v) => !v)} title="节拍吸附 (N)">
+            吸附
           </button>
           <span className="mono card-sub">{transport.bpm} BPM</span>
           <div className="topbar-sep" />
-          <button type="button" className="resolve-tl-tool" onClick={zoomToFit} title="Full Extent Zoom 适配全长">
-            Fit
+          <button type="button" className="resolve-tl-tool" onClick={zoomToFit} title="适配全长">
+            适配
           </button>
           <button type="button" className="icon-btn" onClick={() => setPxPerSec((z) => Math.max(16, z - 12))} title="Zoom Out">
             −
@@ -327,9 +327,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
       <div className="timeline-body" ref={bodyRef}>
         <div className="track-headers">
-          <div className="track-header-spacer mono">
-            <span>TIMELINE</span>
-            <span>{timeline.tracks.length} TRK</span>
+          <div className="track-header-spacer">
+            <span>轨道</span>
+            <span className="mono">{timeline.tracks.length}</span>
           </div>
           {timeline.tracks.map((tr, idx) => {
             const isAudio = tr.kind === 'audio';

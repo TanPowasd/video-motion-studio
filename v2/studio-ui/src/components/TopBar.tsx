@@ -2,25 +2,28 @@ import React, { useEffect, useRef, useState } from 'react';
 import type {
   ProjectMeta,
   TransportState,
-  WorkspaceMode,
   WorkspaceTrustState,
 } from '../ipc/types';
+import type { ResolvePageId } from './ResolvePageBar';
 import {
   ChevronDownIcon,
+  CubeIcon,
   DiffIcon,
   ExportIcon,
+  FilmIcon,
   FolderIcon,
-  InboxIcon,
-  LockIcon,
+  HelpIcon,
   MoonIcon,
+  MusicNoteIcon,
+  PanelBottomIcon,
   PanelRightIcon,
   RedoIcon,
   SearchIcon,
   ShieldIcon,
+  SparkIcon,
   SunIcon,
   UndoIcon,
-  UnlockIcon,
-  VmotionMonogram,
+  ZenIcon,
 } from './Icons';
 
 export type StudioTheme = 'dark' | 'light';
@@ -31,26 +34,45 @@ export const SHOWCASE_PRESETS: Array<{
   subtitle: string;
   tag: string;
 }> = [
-  { template: 'tsx-pv', title: 'world.execute(me); TSX PV', subtitle: 'Reactive TSX + Audio-Master', tag: 'TSX' },
-  { template: 'geometry', title: 'Monolith 2D+3D Promo', subtitle: 'Swiss-Tech Vector & Motion', tag: '2D+3D' },
-  { template: 'nle-edit', title: 'AI NLE Montage', subtitle: 'Multi-Track Cuts + 3-Way Grade', tag: 'NLE' },
-  { template: 'music-pv', title: 'AI Music DAW', subtitle: '16/32-Step Rack + Piano Roll', tag: 'DAW' },
-  { template: 'model3d', title: 'Aegis Mecha 3D', subtitle: 'SDF / PBR Rig + Blender Export', tag: '3D' },
+  { template: 'tsx-pv', title: 'world.execute(me);', subtitle: 'TSX 音画同步 PV 示例', tag: '动效' },
+  { template: 'geometry', title: 'Monolith 2D+3D', subtitle: '几何动态与排版宣传片', tag: '几何' },
+  { template: 'nle-edit', title: '多轨剪辑示例', subtitle: '多轨切剪、抠像与三色轮调色', tag: '剪辑' },
+  { template: 'music-pv', title: '音乐编曲示例', subtitle: '步进音序器、钢琴卷帘与混音台', tag: '音乐' },
+  { template: 'model3d', title: 'Aegis 机甲 3D', subtitle: '参数化建模、骨骼与 Blender 导出', tag: '3D' },
+];
+
+const ColorIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45">
+    <circle cx="8" cy="5.2" r="2.6" />
+    <circle cx="5.4" cy="10.2" r="2.6" />
+    <circle cx="10.6" cy="10.2" r="2.6" />
+  </svg>
+);
+
+const MODES: Array<{ id: ResolvePageId; label: string; icon: React.ReactNode }> = [
+  { id: 'edit', label: '剪辑', icon: <FilmIcon size={14} /> },
+  { id: 'motion', label: '动效', icon: <SparkIcon size={14} /> },
+  { id: 'color', label: '调色', icon: <ColorIcon size={14} /> },
+  { id: 'music', label: '音乐', icon: <MusicNoteIcon size={14} /> },
+  { id: 'forge3d', label: '建模', icon: <CubeIcon size={14} /> },
 ];
 
 interface TopBarProps {
   project: ProjectMeta;
-  workspace: WorkspaceMode;
+  activePage: ResolvePageId;
   transport: TransportState;
   trust: WorkspaceTrustState;
   overrideCount: number;
-  inboxCount: number;
   theme: StudioTheme;
   sidebarOpen: boolean;
   inspectorOpen: boolean;
+  bottomOpen: boolean;
+  zenMode: boolean;
+  onSelectPage: (page: ResolvePageId) => void;
   onToggleSidebar: () => void;
   onToggleInspector: () => void;
-  onQuickInbox: () => void;
+  onToggleBottom: () => void;
+  onToggleZen: () => void;
   onOpenProject: (template?: string) => void;
   onHoldToggle: () => void;
   onUndo: () => void;
@@ -59,23 +81,27 @@ interface TopBarProps {
   onOpenExport: () => void;
   onToggleTheme: () => void;
   onOpenPalette: () => void;
+  onOpenShortcuts: () => void;
   onTrustWorkspace: () => void;
   onInspectTrust: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   project,
-  workspace,
+  activePage,
   transport,
   trust,
   overrideCount,
-  inboxCount,
   theme,
   sidebarOpen,
   inspectorOpen,
+  bottomOpen,
+  zenMode,
+  onSelectPage,
   onToggleSidebar,
   onToggleInspector,
-  onQuickInbox,
+  onToggleBottom,
+  onToggleZen,
   onOpenProject,
   onHoldToggle,
   onUndo,
@@ -84,92 +110,60 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenExport,
   onToggleTheme,
   onOpenPalette,
+  onOpenShortcuts,
   onTrustWorkspace,
   onInspectTrust,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const switcherRef = useRef<HTMLDivElement | null>(null);
+  const [projMenuOpen, setProjMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const projRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
+    if (!projMenuOpen && !moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (projRef.current && !projRef.current.contains(e.target as Node)) setProjMenuOpen(false);
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        setProjMenuOpen(false);
+        setMoreOpen(false);
+      }
     };
-    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [menuOpen]);
-
-  const leftDrawerLabel =
-    workspace === 'edit'
-      ? 'Media Pool 媒体池'
-      : workspace === 'motion'
-        ? 'Nodes 节点池'
-        : workspace === 'music'
-          ? 'Sound Bank 音色库'
-          : 'Outliner 场景';
+  }, [projMenuOpen, moreOpen]);
 
   return (
     <>
       <header className="topbar">
-        {/* Left: Compact Monogram + Resolve Left Drawer Toggles */}
+        {/* Left: V1 Iconic Ring Logo + Project Switcher */}
         <div className="topbar-left">
-          <div className="brand-mark" title="Vmotion Studio v2 — Resolve Edition">
-            <VmotionMonogram size={16} />
-            <span className="brand-word">VMOTION</span>
-            <span className="brand-ver mono">v2</span>
+          <div className="st-logo" title="Vmotion Studio" aria-hidden>
+            <i />
           </div>
 
-          <button
-            type="button"
-            className={`resolve-drawer-btn ${sidebarOpen ? 'active' : ''}`}
-            onClick={onToggleSidebar}
-            title="Toggle Left Browser Drawer 切换左侧媒体/节点池"
-          >
-            <FolderIcon size={12} />
-            <span>{leftDrawerLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            className="resolve-drawer-btn"
-            onClick={onQuickInbox}
-            title="AI Director Canvas Inbox 框选派单 (I)"
-          >
-            <InboxIcon size={12} />
-            <span>AI Inbox</span>
-            {inboxCount > 0 && <span className="badge-count mono">{inboxCount}</span>}
-          </button>
-        </div>
-
-        {/* Center: DaVinci-style Project / Timeline Selector */}
-        <div className="topbar-center">
-          <div className="project-switcher" ref={switcherRef}>
+          <div className="project-switcher" ref={projRef}>
             <button
               type="button"
-              className={`project-pill ${menuOpen ? 'open' : ''}`}
-              onClick={() => setMenuOpen((v) => !v)}
+              className={`project-pill ${projMenuOpen ? 'open' : ''}`}
+              onClick={() => setProjMenuOpen((v) => !v)}
               title={`${project.path} (${project.entryFile})`}
-              aria-expanded={menuOpen}
+              aria-expanded={projMenuOpen}
             >
               <span className="project-name">{project.name}</span>
-              <span className="project-meta-tag mono">
-                {project.width}×{project.height} · {project.fps}p
-              </span>
-              <ChevronDownIcon size={11} />
+              <span className="project-meta-tag mono">{project.fps}fps</span>
+              <ChevronDownIcon size={12} />
             </button>
 
-            {menuOpen && (
+            {projMenuOpen && (
               <div className="popover-menu" role="menu">
-                <div className="popover-section-label">Showcase Presets 精选示例</div>
+                <div className="popover-section-label">示例工程</div>
                 {SHOWCASE_PRESETS.map((preset) => (
                   <button
                     key={preset.template}
@@ -177,15 +171,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                     className="popover-item"
                     role="menuitem"
                     onClick={() => {
-                      setMenuOpen(false);
+                      setProjMenuOpen(false);
                       onOpenProject(preset.template);
                     }}
                   >
                     <span className="popover-item-main">
-                      <strong style={{ fontWeight: 600 }}>{preset.title}</strong>
+                      <strong style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{preset.title}</strong>
                       <span className="popover-item-sub">{preset.subtitle}</span>
                     </span>
-                    <span className="tag mono">{preset.tag}</span>
+                    <span className="tag">{preset.tag}</span>
                   </button>
                 ))}
                 <div className="popover-divider" />
@@ -194,109 +188,188 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className="popover-item"
                   role="menuitem"
                   onClick={() => {
-                    setMenuOpen(false);
+                    setProjMenuOpen(false);
                     onOpenProject();
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 500 }}>
-                    <FolderIcon size={12} />
-                    <span>Open Local File… 打开本地工程</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
+                    <FolderIcon size={13} />
+                    <span>打开本地工程…</span>
                   </span>
-                  <span className="kbd">⌘O</span>
+                  <span className="kbd">Ctrl O</span>
                 </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Resolve Inspector Toggle + Precision Tools */}
+        {/* Center: V1 Iconic White-Pill Mode Switcher */}
+        <nav className="topbar-center" aria-label="创作模式">
+          <div className="st-mode-pill" role="tablist">
+            {MODES.map((m) => {
+              const active = activePage === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`st-mode-btn ${active ? 'active' : ''}`}
+                  onClick={() => onSelectPage(m.id)}
+                >
+                  {m.icon}
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Right: Mint AI Pill + Undo/Redo + More (...) + Solid Coral Export */}
         <div className="topbar-right">
           <button
             type="button"
-            className="cmd-trigger-pill"
-            onClick={onOpenPalette}
-            title="Command Palette 命令面板 (Ctrl+K)"
-          >
-            <SearchIcon size={11} />
-            <span className="kbd">⌘K</span>
-          </button>
-
-          <button
-            type="button"
-            className={`pill-btn ${transport.agentOnHold ? 'hold-active' : ''}`}
+            className={`st-pill ${transport.agentOnHold ? 'held' : ''}`}
             onClick={onHoldToggle}
-            title="Lock project against external MCP / Agent writes (H)"
+            title="点击暂停或恢复外部 AI / MCP 修改 (H)"
           >
-            {transport.agentOnHold ? <LockIcon size={11} /> : <UnlockIcon size={11} />}
-            <span className="mono" style={{ fontSize: 10 }}>
-              {transport.agentOnHold ? 'HOLD' : 'Shield'}
-            </span>
+            <i className="st-dot" />
+            <span>{transport.agentOnHold ? '已暂停 AI' : '本地就绪 · MCP'}</span>
           </button>
 
-          <div className="topbar-sep" />
+          {overrideCount > 0 && (
+            <button
+              type="button"
+              className="pill-btn cyan"
+              onClick={onOpenWriteback}
+              title="查看并回写属性改动到源码"
+            >
+              <DiffIcon size={12} />
+              <span>写回源码</span>
+              <span className="badge-count">{overrideCount}</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={!transport.canUndo}
-            onClick={onUndo}
-            title={transport.undoLabel ? `Undo: ${transport.undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
-            aria-label="Undo"
-          >
-            <UndoIcon size={13} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={!transport.canRedo}
-            onClick={onRedo}
-            title={transport.redoLabel ? `Redo: ${transport.redoLabel} (Ctrl+Shift+Z)` : 'Redo (Ctrl+Shift+Z)'}
-            aria-label="Redo"
-          >
-            <RedoIcon size={13} />
-          </button>
+          <div className="topbar-group">
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!transport.canUndo}
+              onClick={onUndo}
+              title={transport.undoLabel ? `撤销：${transport.undoLabel} (Ctrl+Z)` : '撤销 (Ctrl+Z)'}
+              aria-label="撤销"
+            >
+              <UndoIcon size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!transport.canRedo}
+              onClick={onRedo}
+              title={transport.redoLabel ? `重做：${transport.redoLabel} (Ctrl+Shift+Z)` : '重做 (Ctrl+Shift+Z)'}
+              aria-label="重做"
+            >
+              <RedoIcon size={15} />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            className={`pill-btn ${overrideCount > 0 ? 'cyan' : ''}`}
-            onClick={onOpenWriteback}
-            title="Review oxc AST source write-back diff"
-          >
-            <DiffIcon size={11} />
-            <span>Write-Back</span>
-            {overrideCount > 0 && <span className="badge-count mono">{overrideCount}</span>}
-          </button>
+          <div className="st-more" ref={moreRef}>
+            <button
+              type="button"
+              className={`icon-btn ${moreOpen ? 'active' : ''}`}
+              onClick={() => setMoreOpen((v) => !v)}
+              title="更多视图与工具"
+              aria-label="更多"
+            >
+              <span style={{ fontSize: 16, letterSpacing: 1, lineHeight: 1 }}>···</span>
+            </button>
 
-          <div className="topbar-sep" />
+            {moreOpen && (
+              <div className="popover-menu align-right" role="menu">
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenPalette();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <SearchIcon size={13} /> 命令面板
+                  </span>
+                  <span className="kbd">Ctrl K</span>
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenWriteback();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <DiffIcon size={13} /> 写回源码 Diff
+                  </span>
+                </button>
+                <div className="popover-divider" />
+                <button type="button" className="popover-item" onClick={onToggleSidebar}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <FolderIcon size={13} /> 左侧面板
+                  </span>
+                  <span className="tag">{sidebarOpen ? '开' : '关'}</span>
+                </button>
+                <button type="button" className="popover-item" onClick={onToggleInspector}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <PanelRightIcon size={13} /> 右侧检查器
+                  </span>
+                  <span className="tag">{inspectorOpen ? '开' : '关'}</span>
+                </button>
+                <button type="button" className="popover-item" onClick={onToggleBottom}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <PanelBottomIcon size={13} /> 底部时间轴
+                  </span>
+                  <span className="tag">{bottomOpen ? '开' : '关'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onToggleZen();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <ZenIcon size={13} /> {zenMode ? '退出专注审片' : '专注审片模式'}
+                  </span>
+                  <span className="kbd">Tab</span>
+                </button>
+                <div className="popover-divider" />
+                <button type="button" className="popover-item" onClick={onToggleTheme}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    {theme === 'dark' ? <SunIcon size={13} /> : <MoonIcon size={13} />}
+                    {theme === 'dark' ? '切换浅色纸感主题' : '切换深色石墨主题'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenShortcuts();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <HelpIcon size={13} /> 快捷键说明
+                  </span>
+                  <span className="kbd">?</span>
+                </button>
+              </div>
+            )}
+          </div>
 
-          <button
-            type="button"
-            className={`resolve-drawer-btn ${inspectorOpen ? 'active' : ''}`}
-            onClick={onToggleInspector}
-            title="Toggle Inspector 右侧检查器 (])"
-          >
-            <PanelRightIcon size={12} />
-            <span>Inspector 检查器</span>
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Resolve Charcoal (Dark)'}
-            aria-label="Toggle color theme"
-          >
-            {theme === 'dark' ? <SunIcon size={13} /> : <MoonIcon size={13} />}
-          </button>
-
-          <button
-            type="button"
-            className="pill-btn primary"
-            onClick={onOpenExport}
-            title="Quick Deliver / Export 快速导出"
-          >
-            <ExportIcon size={11} />
-            <span>Deliver 导出</span>
+          <button type="button" className="st-export-btn" onClick={onOpenExport} title="导出视频、音频或 3D 资产">
+            <ExportIcon size={14} />
+            <span>导出</span>
           </button>
         </div>
       </header>
@@ -305,22 +378,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="trust-banner" role="alert">
           <div className="trust-banner-left">
             <span className="trust-banner-icon">
-              <ShieldIcon size={13} />
+              <ShieldIcon size={14} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              <strong>Untrusted Workspace 未信任工作区</strong> —{' '}
-              {trust.reason ?? 'PythonLayer / WebLayer execution is sandbox-blocked.'}
-            </span>
-            <span className="mono card-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {trust.workspacePath}
+              <strong>安全预览模式</strong> — 当前工程目录尚未信任，已禁用脚本与外部资产读取
             </span>
           </div>
           <div className="topbar-group">
             <button type="button" className="pill-btn" onClick={onInspectTrust}>
-              Details 详情
+              查看详情
             </button>
             <button type="button" className="pill-btn primary" onClick={onTrustWorkspace}>
-              Trust 信任
+              信任此目录
             </button>
           </div>
         </div>

@@ -14,7 +14,7 @@ import type {
 } from './ipc/types';
 import { TopBar, type StudioTheme } from './components/TopBar';
 import { ResolveSidebar } from './components/ResolveSidebar';
-import { ResolvePageBar, type ResolvePageId } from './components/ResolvePageBar';
+import type { ResolvePageId } from './components/ResolvePageBar';
 import { ColorDeck } from './components/ColorDeck';
 import { ViewportOverlay } from './components/ViewportOverlay';
 import { TimelinePanel } from './components/TimelinePanel';
@@ -352,14 +352,16 @@ export const App: React.FC = () => {
     >
       <TopBar
         project={state.project}
-        workspace={state.workspace}
+        activePage={colorPageActive ? 'color' : state.workspace}
         transport={state.transport}
         trust={state.trust}
         overrideCount={state.overrides.length}
-        inboxCount={state.inbox.length}
         theme={theme}
         sidebarOpen={showSidebar}
         inspectorOpen={showInspector}
+        bottomOpen={showBottom}
+        zenMode={zenMode}
+        onSelectPage={handleSelectResolvePage}
         onToggleSidebar={() => {
           setZenMode(false);
           setSidebarCollapsed((v) => !v);
@@ -368,7 +370,11 @@ export const App: React.FC = () => {
           setZenMode(false);
           setInspectorCollapsed((v) => !v);
         }}
-        onQuickInbox={armQuickInbox}
+        onToggleBottom={() => {
+          setZenMode(false);
+          setBottomCollapsed((v) => !v);
+        }}
+        onToggleZen={() => setZenMode((v) => !v)}
         onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
         onHoldToggle={() => void ipcBridge.call('set_agent_hold', { hold: !state.transport.agentOnHold })}
         onUndo={() => void ipcBridge.call('undo', {})}
@@ -377,6 +383,7 @@ export const App: React.FC = () => {
         onOpenExport={() => openExport()}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onOpenPalette={() => setPaletteOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onTrustWorkspace={() =>
           void ipcBridge.call('set_trust', { trusted: true, allowPythonLayer: true, allowWebLayer: true })
         }
@@ -568,20 +575,6 @@ export const App: React.FC = () => {
           )}
         </>
       )}
-
-      <ResolvePageBar
-        activePage={colorPageActive ? 'color' : state.workspace}
-        zenMode={zenMode}
-        isNativeHost={ipcBridge.isNativeHost}
-        fps={state.project.fps}
-        width={state.project.width}
-        height={state.project.height}
-        onSelectPage={handleSelectResolvePage}
-        onOpenDeliver={() => openExport()}
-        onOpenProjectManager={() => void ipcBridge.call('open_project', {})}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onToggleZen={() => setZenMode((v) => !v)}
-      />
 
       <WritebackModal
         open={writebackOpen}

@@ -74,9 +74,9 @@ export const ColorDeck: React.FC<ColorDeckProps> = ({ state, onPatch }) => {
       {/* Left Pane: Primary Color Wheels (Lift / Gamma / Gain) */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
-          <span>Primary Color Wheels · 三色轮</span>
+          <span>三色轮</span>
           <button type="button" className="resolve-tl-tool" onClick={resetGrade}>
-            ↺ Reset
+            重置
           </button>
         </div>
         <div className="resolve-color-pane-body">
@@ -109,7 +109,7 @@ export const ColorDeck: React.FC<ColorDeckProps> = ({ state, onPatch }) => {
       {/* Middle Pane: Primary Bars & Quick Resolve Look Presets */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
-          <span>Primary Balance · 一级校色</span>
+          <span>一级校色</span>
           <span className="mono" style={{ color: 'var(--text-muted)' }}>
             Rec.709
           </span>
@@ -175,7 +175,7 @@ export const ColorDeck: React.FC<ColorDeckProps> = ({ state, onPatch }) => {
       {/* Right Pane: Live Video Scopes (Histogram + RGB Parade) */}
       <div className="resolve-color-pane">
         <div className="resolve-color-pane-head">
-          <span>Video Scopes · 实时示波器</span>
+          <span>实时示波器</span>
           <span className="mono" style={{ color: 'var(--text-muted)' }}>
             Y {Math.round(scopes.lumaMean * 100)}%
           </span>

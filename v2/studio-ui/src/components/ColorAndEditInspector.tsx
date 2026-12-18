@@ -82,8 +82,8 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
     ctx.lineTo(px, py);
     ctx.stroke();
 
-    ctx.fillStyle = '#1B1B1E';
-    ctx.strokeStyle = '#E04B44';
+    ctx.fillStyle = '#141518';
+    ctx.strokeStyle = '#ff8a5b';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(px, py, 4.4, 0, Math.PI * 2);
@@ -233,12 +233,12 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
   return (
     <>
       <CollapsibleCard
-        title="Transform & Speed 变换与变速"
+        title="变换与变速"
         right={<span className="tag cyan">{clipLabel ?? 'Master'}</span>}
       >
         <div className="field-grid-2">
           <ScrubNumber
-            label="Pos X"
+            label="位置 X"
             value={transform.x}
             min={-960}
             max={960}
@@ -248,7 +248,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             onChange={(x) => onPatch({ transform: { ...transform, x } })}
           />
           <ScrubNumber
-            label="Pos Y"
+            label="位置 Y"
             value={transform.y}
             min={-540}
             max={540}
@@ -258,7 +258,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             onChange={(y) => onPatch({ transform: { ...transform, y } })}
           />
           <ScrubNumber
-            label="Scale"
+            label="缩放"
             value={transform.scale}
             min={0.1}
             max={4}
@@ -269,7 +269,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             onChange={(scale) => onPatch({ transform: { ...transform, scale } })}
           />
           <ScrubNumber
-            label="Rotate"
+            label="旋转"
             value={transform.rotationDeg}
             min={-180}
             max={180}
@@ -280,7 +280,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             onChange={(rotationDeg) => onPatch({ transform: { ...transform, rotationDeg } })}
           />
           <ScrubNumber
-            label="Speed 变速"
+            label="变速"
             value={transform.speed}
             min={0.25}
             max={4}
@@ -291,7 +291,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
             onChange={(speed) => onPatch({ transform: { ...transform, speed } })}
           />
           <ScrubNumber
-            label="Crop 裁剪"
+            label="裁剪"
             value={Math.round(transform.cropLeft * 100)}
             min={0}
             max={45}
@@ -305,7 +305,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           />
         </div>
         <ScrubNumber
-          label="Opacity 不透明度"
+          label="不透明度"
           value={Math.round(transform.opacity * 100)}
           min={0}
           max={100}
@@ -317,7 +317,7 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
       </CollapsibleCard>
 
       <CollapsibleCard
-        title="DaVinci 3-Way Color 三色轮"
+        title="三色轮调色"
         right={
           <button
             type="button"
@@ -336,25 +336,25 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
               })
             }
           >
-            Reset
+            重置
           </button>
         }
       >
         <div className="wheels-row">
-          <ColorWheel label="Lift 暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } })} />
-          <ColorWheel label="Gamma 中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } })} />
-          <ColorWheel label="Gain 高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } })} />
+          <ColorWheel label="暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } })} />
+          <ColorWheel label="中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } })} />
+          <ColorWheel label="高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } })} />
         </div>
         <div className="field-grid-2">
-          <ScrubNumber label="Contrast" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } })} />
-          <ScrubNumber label="Saturation" value={grade.saturation} min={0} max={2} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } })} />
-          <ScrubNumber label="Temp 色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } })} />
-          <ScrubNumber label="Tint 色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } })} />
+          <ScrubNumber label="对比度" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } })} />
+          <ScrubNumber label="饱和度" value={grade.saturation} min={0} max={2} step={0.02} precision={2} defaultValue={1} onChange={(saturation) => onPatch({ grade: { ...grade, saturation } })} />
+          <ScrubNumber label="色温" value={grade.temperature} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(temperature) => onPatch({ grade: { ...grade, temperature } })} />
+          <ScrubNumber label="色调" value={grade.tint} min={-1} max={1} step={0.02} precision={2} defaultValue={0} onChange={(tint) => onPatch({ grade: { ...grade, tint } })} />
         </div>
       </CollapsibleCard>
 
       <CollapsibleCard
-        title="RGB / Luma Curve 曲线"
+        title="色调曲线"
         right={
           <div style={{ display: 'flex', gap: 3 }}>
             {(['luma', 'r', 'g', 'b'] as const).map((ch) => (

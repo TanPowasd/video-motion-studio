@@ -290,7 +290,7 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
         let shared_frame = self.bridge.shared_frame();
         let webview_res = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_transparent(false)
-            .with_background_color((20, 20, 22, 255))
+            .with_background_color((20, 21, 24, 255))
             .with_devtools(cfg!(debug_assertions))
             .with_clipboard(true)
             .with_autoplay(true)

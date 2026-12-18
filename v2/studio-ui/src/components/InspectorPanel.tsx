@@ -52,16 +52,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     <aside className="inspector">
       <div className="inspector-tabs" role="tablist">
         <button type="button" className={`inspector-tab ${activeTab === 'properties' ? 'active' : ''}`} onClick={() => onTabChange('properties')}>
-          Props 属性
+          属性
         </button>
         <button type="button" className={`inspector-tab ${activeTab === 'perf' ? 'active' : ''}`} onClick={() => onTabChange('perf')}>
-          Perf 性能
+          性能
         </button>
         <button type="button" className={`inspector-tab ${activeTab === 'inbox' ? 'active' : ''}`} onClick={() => onTabChange('inbox')}>
-          Inbox {pendingInboxCount > 0 && <span className="badge-count">{pendingInboxCount}</span>}
+          批注 {pendingInboxCount > 0 && <span className="badge-count">{pendingInboxCount}</span>}
         </button>
         <button type="button" className={`inspector-tab ${activeTab === 'diagnostics' ? 'active' : ''}`} onClick={() => onTabChange('diagnostics')}>
-          Diag {diagCount > 0 && <span className="badge-count">{diagCount}</span>}
+          诊断 {diagCount > 0 && <span className="badge-count">{diagCount}</span>}
         </button>
       </div>
 
