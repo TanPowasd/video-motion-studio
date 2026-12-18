@@ -1,7 +1,0 @@
-node_modules
-dist
-artifacts
-target
-package-lock.json
-schemas
-examples

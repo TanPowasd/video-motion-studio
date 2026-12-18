@@ -1,15 +1,16 @@
-# Vmotion repository
+# Vmotion v2 Repository
 
-This is a local programmable video workstation. The application never calls AI models; external agents author TypeScript/JSON and operate CLI/MCP.
+This is a native Rust + C++20 GPU programmable video, AE motion graphics, multi-track NLE, AI music DAW, and 3D modeling workstation (`vmotion` CLI/MCP + `vmotion-studio` native desktop app). The application never calls AI models; external agents author `video.tsx` / `.vmotion.json` / `.vmmusic.json` / `.vm3d.json` and operate the CLI or Compact 15-Tool MCP.
 
-- To make videos *with* Vmotion (not develop it), use the Agent Skill in skills/vmotion/SKILL.md: edit project files first, CLI second, MCP last. Keep it in sync with CLI/SDK/diagnostic changes (tests/agent-skill.test.ts).
-- Keep source, tests, documentation and editable examples under Git. Commit verified feature stages locally; do not include dependencies, dist/release, caches, logs or exported media. The existing ignore rules cover these outputs.
-- Preserve user edits and production projects. Example authoring scripts need an explicit rebuild guard; use render-only mode to export an existing example.
-- Editor, CLI and MCP use the same project service, candidate checks, atomic transactions and shared undo. Generated edits belong to stable-ID overrides/structure; preserve component source.
-- SDK animation and temporal code must support random seeking and derive time from supplied clocks, with seeded randomness. Preview/export share rendering; explicit budgets return diagnostics rather than silently lowering export resolution.
-- Update tool catalog, discovery categories, agent guide counts, schemas, SDK types/examples and relevant docs together. Default MCP stays compact, with capabilities discovered on demand.
-- Verify changes with relevant tests and real artifacts. Normal commands: npm run typecheck, npm test, npm run build, npx tsx scripts/package.ts. Packaged CLI/MCP/window check scripts live in scripts/.
-- Quality, freedom and external agent use take priority. The user now wants autonomous stage selection without asking what to do next. Continue authorized feature batches independently; ask only for essential missing information.
-- Group related features into batches. During development run necessary focused checks; run the full regression/build/package/real MCP checks once the batch is ready, then commit the verified batch. Repeat full checks only for new changes/failures that warrant it.
-- Prioritize MCP verification and agent context cost. Use real external stdio clients, test negative requests and exact candidates/undo, and measure catalog/schema/result JSON sizes. Keep startup compact, use valid local schema refs and conditional schema hashes, avoid duplicating media Base64 in text/metadata, and preserve full responses as explicit opt-ins.
-- The user explicitly prioritizes breadth, high performance and optimization. Do not keep deepening one subsystem because it was recently mentioned. Balance general visual/video capabilities, measured core performance and agent usability in related batches.
+- To create videos *with* Vmotion (not develop it), follow the Agent Skill in `skills/vmotion/SKILL.md`: edit project files first, CLI second, Compact MCP last.
+- Keep source, tests, documentation, SDK typings (`sdk/index.d.ts`), and editable showcase projects (`projects/`) under Git. Do not commit `target/`, `release/`, `fonts/`, `node_modules/`, `studio-ui/dist/`, caches, logs, or exported media.
+- Editor (`vmotion-studio`), CLI (`vmotion`), and MCP (`vmotion mcp`) share `vmotion-service` (`ProjectSession`, candidate checks, atomic `ProjectJournal` transactions, shared undo, stable-ID overrides, and Canvas Inbox).
+- All animation, audio synthesis, speed-ramp integration, and GPU passes must support deterministic random seeking (`determinism_max_diff == 0`).
+- Standard verification commands:
+  - `cd studio-ui; npm run typecheck; npm run build`
+  - `cargo clippy --workspace --all-targets -- -D warnings`
+  - `cargo test --workspace`
+  - `powershell -ExecutionPolicy Bypass -File scripts/package.ps1`
+  - `powershell -ExecutionPolicy Bypass -File scripts/verify-release.ps1`
+- Keep Compact MCP startup strictly compact (`<= 15` tools, `< 4,096` bytes) with on-demand `schema_reference`.
+- Legacy V1 history is archived under Git tag `v1-archive`.

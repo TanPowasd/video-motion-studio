@@ -1,238 +1,227 @@
 ---
 name: vmotion
-description: Make and edit videos, motion graphics, title cards, beat-synced cuts, captions/subtitles and still images (posters, covers, thumbnails) with Vmotion, the local programmable video workstation. Use whenever a task touches a Vmotion project (a folder with project.vmotion.json) or asks to create one. Author by editing project files directly (JSX/TSX components + scene/sequence JSON), validate and render with the `vmotion` CLI, and use the MCP server only as a last resort.
+description: Author, edit, audit, and export programmable PV motion graphics, multi-track AI NLE edits (PR/DaVinci + FCPXML/OTIO), AI music (FL Studio patterns/synths/SF2 + MIDI/Stems), and AI 3D models/rigs (Parametric/SDF -> Blender .glb) with Vmotion v2. Use whenever creating or modifying video.tsx, .vmotion.json, .vmmusic.json, .vm3d.json, .fcpxml, or .otio projects. Follow Files First -> CLI Second -> Compact 15-Tool MCP Last.
 ---
 
-# Vmotion for external agents
+# Vmotion v2 Agent Skill
 
-Vmotion is a local video workstation (Electron UI + Rust/Skia native renderer). It never calls an AI
-model: **you** author the project, and the app, the CLI and MCP all share one project service with the
-same checks, atomic saves and undo history. The UI is in Chinese (e.g. 连接 MCP, 预检代码, 写回源码);
-project names and default strings are often Chinese too. That is expected.
+Vmotion v2 is a native Rust + C++20 GPU audio-visual workstation (`vmotion` CLI + `vmotion-studio` desktop app). **Vmotion never calls AI models** — you author local project files directly, and Studio, CLI, and MCP share one project service, validation pipeline, atomic write journal, and `Ctrl+Z` undo stack.
 
-## The rule: files first, CLI second, MCP last
+---
 
-| Order | Channel | Use it for |
+## 1. Golden Workflow: Files First -> CLI Second -> Compact MCP Last
+
+| Priority | Channel | When to use |
 |---|---|---|
-| 1 | **Edit project files** with your normal file tools | All authoring: `components/*.tsx` / `*.ts`, `scenes/*.json`, `sequences/*.json`, `project.vmotion.json` |
-| 2 | **`vmotion` CLI** | Validate, look at frames, render/export, and run any built-in capability (`tool-call`) |
-| 3 | **MCP** (`vmotion mcp`) | Only when 1–2 cannot do it: you are already wired to a running app over MCP and need its live state, or a client that can only speak MCP |
+| **1 (Default)** | **Edit project files directly** (`video.tsx`, `.vmotion.json`, `.vmmusic.json`, `.vm3d.json`, `.wgsl`, `.py`) | 95% of authoring. Plain Git diffs, zero schema bloat, `< 50ms` Studio hot-reload (invalid edits keep the last good frame and report file:line diagnostics). |
+| **2 (Verify & Build)** | **`vmotion` native CLI** (`< 30ms` startup) | `doctor`, `init`, `validate`, `inspect`, `probe`, `sample`, `snapshot`, `audit`, `diff`, `writeback`, `inbox`, `render`, `export`, `schema`. |
+| **3 (Live Co-Edit)** | **`vmotion mcp`** (15 orthogonal tools, `< 4KB` catalog) | Live Studio Canvas Inbox requests, playhead/selection context, atomic NLE/project patches, or MCP-only clients. |
 
-Why files first:
+### CLI Quick Reference
 
-- **Diffable and reviewable.** A `.tsx`/`.json` change is a plain diff the human can read, `git diff`, and comment on.
-- **Undoable twice over.** Git covers your history; the running app also records every external file change in its
-  change journal and pushes it onto the shared undo stack (the human can undo your edit with Ctrl+Z).
-- **Visible live.** An open Vmotion window watches the project folder (chokidar) and hot-reloads valid edits; its
-  change feed counts them as AI changes, labelled 文件 (file) with the changed path. Invalid edits never replace the
-  working project (see "Live app" below).
-- **Cheap context.** Reading one 80-line component costs far less than MCP catalogs, schemas and JSON envelopes.
-- **Deterministic.** Components are pure functions of the frame clock; the same files always render the same pixels.
+```text
+vmotion doctor                                                        # Check GPU, FFmpeg, HW encoders, fonts
+vmotion init <path> --template tsx-pv|nle-edit|music-pv|model3d|geometry|antibody|glass
+vmotion validate <project>                                            # Static + asset check (exit 2 on errors)
+vmotion inspect <project>                                             # Structure, tracks, sections, diagnostics
+vmotion probe <media> [--cuts] [--beats]                              # Video/audio/image/glTF/MIDI/SF2 metadata
+vmotion schema [--topic overview|tsx|nle|music|model3d]               # Compact on-demand IR reference (<3KB)
+vmotion sample <project> --every-section --cols 4 -o .vmotion/sheet.png
+vmotion snapshot <project> --time 2.5 -o .vmotion/hero.png            # Full-res single frame (--frame N also ok)
+vmotion audit <project>                                               # Black frames, clipping, scopes, LUFS, determinism
+vmotion diff <project> --frame 90 -o .vmotion/diff.png                # Side-by-side + heatmap diff vs baseline
+vmotion writeback <project> [--apply]                                 # oxc AST literal write-back from overrides.json
+vmotion inbox list|get|reply <project>                                # Handle GPU Canvas Inbox brush/box requests
+vmotion render <project> -o out.mp4 [--codec h264|hevc|av1] [--speed fast|balanced|quality] [--bitrate 18M] [--range 0..6] [--width W --height H]
+vmotion export <project> --format mp4|glb|blender-py|midi|stems|wav|fcpxml|otio -o <out>
+vmotion studio <project>                                              # Launch hybrid native Studio (Edit|Motion|Music|3D Forge)
+```
 
-MCP is not wrong, just the most expensive and least transparent path. Never reach for it to do something a
-file edit plus `vmotion validate` can do. See `references/mcp.md` when you truly need it.
+### Compact 15-Tool MCP Surface (`vmotion mcp`)
 
-## Running the CLI
+Never dump Base64 images into tool text — image tools return local file paths so you inspect them with your file-reading tool.
 
-Pick whichever exists, then call it `vmotion` in your head:
-
-| Install | Command |
+| Group | Tools (15 total) |
 |---|---|
-| Portable Windows package | `.\vmotion.cmd <command> …` (in the Vmotion folder) |
-| Built source checkout | `node dist/cli/index.mjs <command> …` |
-| Source checkout (dev) | `npx tsx src/cli/index.ts <command> …` or `npm run cli -- <command> …` (run from the repo root so `tsx` resolves) |
+| **Context & Schema** | `project_context`, `schema_reference(topic="overview\|tsx\|nle\|music\|model3d")`, `probe_media` |
+| **Authoring & Co-Edit** | `project_init`, `project_validate`, `project_edit`, `project_undo`, `project_writeback` |
+| **Visual Loop & Perf** | `frame_sample`, `visual_audit`, `perf_profile` |
+| **Canvas Inbox** | `inbox_list`, `inbox_get`, `inbox_reply` |
+| **Unified Export** | `export_artifact` (`mp4`, `glb`, `blender-py`, `midi`, `stems`, `wav`, `fcpxml`, `otio`) |
 
-- Every project command takes `--project <dir>` (alias `-p`, default `.`) and prints JSON on stdout. Errors print
-  `{"error":{code,message,details}}` on stderr with exit 1; `validate`/`preflight` exit **2** when invalid; `render`
-  exits **3** if the job did not complete.
-- From source, the first command compiles TypeScript and can take a minute or two. Run long commands (render, the
-  first call) in the background and poll their output.
-- Chinese text needs CJK fonts. The portable package bundles them; from source set `VMOTION_RUNTIME` to a runtime
-  directory containing `fonts/NotoSansSC-Regular.otf` and `-Bold.otf` (registered as family `Vmotion Sans`, used as
-  fallback for every text). Optional overrides: `VMOTION_NATIVE` (vmotion-core binary), `VMOTION_FFMPEG`,
-  `VMOTION_FFPROBE`.
-- If the desktop app (or `vmotion serve`) has the project open, CLI commands are routed through that running service,
-  so they see the same state and land in the same undo history.
+### Co-Editing & Safety Rules
 
-## Project anatomy (one-screen version)
+- **Respect `AGENT_ON_HOLD`**: If the human enables hold lock in Studio, `project_edit` returns `AGENT_ON_HOLD` and hot-reload pauses. Wait for the user — never work around it.
+- **Stable IDs**: Give key retained JSX elements stable `id="..."` props. Human Studio tweaks are saved to `.vmotion/overrides.json` by ID without touching your code; fold literals back cleanly with `vmotion writeback --apply` / `project_writeback`.
+- **Workspace Trust**: `<PythonLayer>` (SHM worker) and `<WebLayer>` (offscreen WebView2) run only in explicitly trusted workspaces; untrusted projects open in Safe Preview.
+- **Zero-Registration Assets**: Place media under `assets/` and reference by relative path (`assets/song.flac`, `./fx.wgsl`). Never hand-edit `.vmotion/` caches or `.vmotion/journal.json`.
+- **Strict Determinism**: Never use `Math.random()` or `Date.now()`. Derive everything from `clock`, `audio`, and `seedRandom(clock.seed)` so random seeking and double-render determinism (`determinism_max_diff == 0`) always hold. Put stateful physics/hair/particle simulations in `prepare(ctx)` (content-hashed in `.vmotion/cache/`).
 
-```
-my-project/
-  project.vmotion.json     manifest: size, fps, activeSequence, scenes[], sequences[], assets[]
-  scenes/<id>.json         compositions: { id, name, duration (frames), background, nodes[] }
-  sequences/<id>.json      timeline: tracks[] of clips that place scenes in time (+ audio tracks)
-  components/**            your code: *.tsx / *.ts components, JSON data, captions, glyph sets, themes…
-  drawings/*.json          frame-by-frame drawings (edit through the drawing tools)
-  assets/                  imported media (register through asset_import, not by hand)
-  exports/                 render output (ignored by the watcher)
-  .vmotion/                caches, undo history, change journal, preflight renders: NEVER edit
-  AGENTS.md                short notes the template writes for agents
-```
+---
 
-- **New scene or sequence files must be listed in `project.vmotion.json`** (`scenes` / `sequences` arrays) in the
-  same edit, or they are not loaded. Files under `components/` are discovered automatically.
-- A scene node needs only `id` and `type`; everything else has a default. A component layer is
-  `{ "id": "title-card", "type": "component", "component": "components/title-card.tsx", "width": 1280, "height": 720, "params": { … } }`.
-- Full field reference, ids and schemas: `references/project-files.md`.
+## 2. Quick Recipes Across All 4 Domains
 
-## Workflow
+Full TypeScript declarations live in `sdk/index.d.ts` (`@vmotion/sdk`).
 
-1. **Read the project.** `project.vmotion.json`, the scenes and the components you will touch, and `AGENTS.md`.
-   `vmotion context --project .` gives ids, durations, file hashes and current diagnostics in one compact JSON.
-2. **Edit files.** Prefer a JSX component for anything animated or laid out; use plain scene JSON nodes for simple
-   static layers. Keep existing ids. Put tunable values in `parameters` so the human can tweak them in the UI.
-3. **Validate.** `vmotion validate --project . --json`. Fix every `error`; read every `warning` (e.g. `JSX_AUTO_ID`).
-   Static TSX diagnostics carry `file`, `line`, `column`. Validate compiles but does not render (see step 4).
-4. **Look at it.** `vmotion sample --project . --frames 0,15,45,89 --width 480 -o sheet.png` renders a contact sheet
-   (1–12 frames). `vmotion frame --project . --frame 45 -o f45.png` renders one full frame. Open the PNG and actually
-   check entrance, midpoint, transitions and the last frame. Check text is not clipped and nothing is off-canvas.
-5. **Iterate** 2–4 until it looks right. Optional deeper checks: `vmotion audit --project . --scene <id>` (overflow,
-   overlap, truncated text, jumpy motion) and `preflight` with `"determinism": true` (renders twice, compares pixels).
-6. **Render.** `vmotion render --project . -o exports/out.mp4` (active sequence; `--start/--end` frames,
-   `--format png|wav`, `--width/--height`). Stills: `vmotion image export --project . --format png`.
-7. **Report** what you changed (files), what you rendered (paths), and anything you could not verify.
+### Domain 1 · PV & Motion Graphics (`video.tsx` or `.vmotion.json`)
 
-The verified starter in `examples/starter/` (a 3 s, 1280×720 title card with CJK text, flex layout, springs and a
-beat pulse) shows all of this; copy it as a template.
-
-## Minimal component
+Use `video.tsx` (embedded `oxc` + `QuickJS-NG`, zero Node.js dependency) for high-freedom procedural PVs, `<Canvas>` binary draw streams (100,000+ lines/particles/wires, no node ceiling), `<Scene3D>` + `<CardRing>`/`<CardTexture>` RTT, inline `<Shader>` WGSL, and `<PostFX>`:
 
 ```tsx
 /** @jsxImportSource @vmotion/sdk */
-import { defineComponent, useClock, remap, springTo, Stage } from '@vmotion/sdk';
+import { Video, Section, Audio, Canvas, Scene3D, PointCloud, CardRing, CardTexture,
+  Text, PostFX, hdrBloom, waterReflection, beat, type VideoConfig, type PrepareContext,
+  type Clock, type AudioFrame } from '@vmotion/sdk';
 
-export default defineComponent({
-  name: 'Title',
-  parameters: { title: { type: 'string', default: '你好' }, accent: { type: 'color', default: '#7cf3ff' } },
-  render(ctx, p) {
-    return (
-      <Stage id="stage" background="#07090f">
-        <text id="title" x={0} y={300 + springTo(ctx, { from: 40, to: 0 })} width={ctx.width} height={110}
-          align="center" fontSize={84} fontWeight={700} fill="#f4f7ff"
-          opacity={remap(ctx.frame, [0, 12], [0, 1], { easing: 'outCubic' })}>
-          {p.title}
-        </text>
-        <rect id="bar" x={ctx.width / 2 - 180} y={430} height={6} radius={3} fill={p.accent}
-          width={remap(ctx.frame, [6, 30], [0, 360])} />
-      </Stage>
-    );
-  },
-});
+export const config: VideoConfig = {
+  title: 'Cyber PV', width: 1920, height: 1080, fps: 60, duration: '00:16.0',
+  bpm: 132, seed: 2026, audio: 'assets/track.flac', lyrics: 'assets/lyrics.lrc',
+};
+
+export function prepare(ctx: PrepareContext) {
+  const rng = ctx.rng('stars');
+  const particles = new Float32Array(2000 * 8); // [x,y,z, size, r,g,b,a] HDR > 1.0 blooms
+  for (let i = 0; i < 2000; i++) {
+    particles.set([rng.range(-5, 5), rng.range(-3, 3), rng.range(-5, 5), 0.04, 0.4, 1.8, 3.2, 1], i * 8);
+  }
+  return { particles };
+}
+
+export default function PV({ clock, audio, prepared }: { clock: Clock; audio: AudioFrame; prepared: ReturnType<typeof prepare> }) {
+  const pulse = audio.musicTriggers?.kick ?? audio.beat.pulse;
+  return (
+    <Video background="#0B0D12">
+      <Section id="act-intro" start={0} duration={beat(16, 132)}>
+        <Audio src="assets/sfx/impact.wav" at={beat(4, 132)} gain={0.85} />
+        <PostFX passes={[hdrBloom({ threshold: 1.0, intensity: 1.2 + pulse * 0.5 }), waterReflection({ horizon: 0.78 })]}>
+          <Scene3D camera={{ eye: [0, 1.2, 5.5], target: [0, 0, 0], fovYDeg: 45 }}>
+            <PointCloud id="starfield" data={prepared.particles} additive />
+            <CardRing id="memories" radius={3.6} rotationY={clock.seconds * 0.45}>
+              <CardTexture key="c0" width={640} height={360}>
+                <Text id="card-title" x={40} y={140} width={560} height={80} fontSize={48} color="#38BDF8">MEMORY 01</Text>
+              </CardTexture>
+            </CardRing>
+          </Scene3D>
+          <Canvas id="osc" draw={(ctx, _c, a) => {
+            ctx.drawRadialRays(960, 540, 128, { weights: a.spectrum, innerRadius: 120, outerRadius: 420, color: '#E11D48' });
+          }} />
+          <Text id="lyric" x={120} y={930} width={1680} height={80} fontSize={44} align="center" mode="karaoke" color="#F8FAFC">
+            {audio.lyrics?.text ?? ''}
+          </Text>
+        </PostFX>
+      </Section>
+    </Video>
+  );
+}
 ```
 
-The `@jsxImportSource` pragma is optional for Vmotion (its compiler sets it for `.tsx`) but helps editors/tsc.
+- **Declarative `.vmotion.json`** (`schema_reference(topic="overview")`): 2D coordinates use `1920x1080` reference pixels (auto-scaled to 720p..4K), colors take `#RRGGBB[AA]` or linear HDR `[r,g,b,a]`, scalars accept `number | {keys:[{t,v,ease}]} | {base,ramp,sin_amp,sin_freq,beat,bass,mid}`.
+- **Escape hatches** (trusted workspace): `<PythonLayer src="./sim.py" />` (NumPy/PyTorch/Pillow over `memmap2` SHM) and `<WebLayer src="./stage.html" />` (Three.js/HTML+CSS3D/ECharts over deterministic offscreen WebView2).
 
-## JSX essentials
+### Domain 2 · AI NLE Editing (`NleTimelineSpec` -> Premiere Pro / DaVinci Resolve)
 
-- `render(ctx, params)` runs **once per frame** and returns JSX (or SDK node arrays). There is no React, DOM,
-  reconciler or state. Elements are *lowered* to plain nodes and drawn by the native core.
-- **Lowercase tags are node types:** `group` (the only container), `rect`, `ellipse`, `path d`, `text`, `formula`,
-  `image src`, `video src`, `scene`, `component src`, `chart`, `drawing`, `scene3d`, `program`, `node type`.
-  Props are node props (`x y width height rotation scale origin opacity fill gradient radius stroke strokeWidth shadow
-  blur blend fontSize fontWeight fontFamily align lineHeight effects maskId clip zIndex …`) or a CSS-like `style`.
-- **Time:** `useClock()` → `{frame, seconds, fps, width, height, seed, duration, start, audio}` (local inside time
-  containers). `remap(v, [in…], [out…], {easing, clamp})`, `springTo(clock, {from, to, start, stiffness, damping, mass})`,
-  `springSettle(fps, opts)`, `beatClock(clock, bpm)` → `{beat, index, phase, bar, beatInBar, pulse, framesPerBeat,
-  frameOfBeat(i)}`, `mixColor(a, b, t)`, `cycle(list, i)`, `toFrames(seconds, clock)`. Easing names: `linear`,
-  `inCubic`, `outCubic`, `inOutCubic`, `outBack`, or `cubicEasing(x1, y1, x2, y2)`.
-- **Time containers:** `<Stage background>` (full-frame group), `<LocalTime start duration>` (shift/trim time),
-  `<Steps>` + `<Step duration offset>` (play children back to back; negative `offset` overlaps; only the last Step may
-  omit `duration`). Fractional frames are fine, so beat math never drifts.
-- **Layout:** `style={{ display: 'flex' | 'grid', … }}` on a `<group>` (or `<Stage>`) lays out its children every
-  frame with taffy (flex direction/wrap, justify/align, gap, grow/shrink/basis, padding/margin, min/max, aspectRatio,
-  grid templates with px/%/fr/auto/minmax/repeat, line/span placement, `position: 'absolute'` children). Text is
-  measured with the real render fonts. Layout values may animate.
-- Details, the full style map and every unsupported feature with its alternative: `references/jsx.md`.
+Use atomic NLE ops instead of hand-calculating timeline ripple offsets:
+- **Atomic ops** (`project_edit` with `op: "nle_op"`): `razor_cut`, `ripple_delete`, `ripple_trim`, `roll_edit`, `slip_edit`, `slide_edit`, `split_av_jl_cut` (cinematic J-Cut/L-Cut audio lead/lag), `nest_compound_clip`, `auto_silence_cut` (RMS silence removal), `auto_beat_assembly`.
+- **GPU Composite & Grading (`nle_composite.wgsl`)**: Chroma Key (`key_color`, `similarity`, `smoothness`, `spill_suppress`, `edge_choke`), keyframeable Vector Mask (`rect` / `ellipse` / `polygon` + `feather` + `invert` + Track Matte), DaVinci 3-Way Wheels (`lift`/`gamma`/`gain`), 256-pt RGB/Luma Curves, HSL Qualifier, and `.cube` 3D LUTs.
+- **Bidirectional Interchange**: `vmotion export edit.vmotion.json --format fcpxml -o timeline.fcpxml` or `--format otio -o timeline.otio` (and open `.fcpxml` / `.otio` directly in Vmotion).
 
-## Stable ids (they matter)
+### Domain 3 · AI Music Composition (`.vmmusic.json` / `<Music>` -> MIDI + Stems)
 
-The human edits your output visually; those edits are stored as **overrides keyed by generated node id** on the
-component layer, and the change feed/undo attach to ids too. So:
+Declarative FL Studio-style IR rendered 100% deterministically in pure Rust (`vmotion-music`) — also streams sample-accurate `audio.musicTriggers` (`kick`, `snare`, `hat`, `channels[id].gate`, `activeNotes`, `sidechain`) straight to your visuals:
 
-- Give every element that matters an `id`. Ids nest: `<group id="card">` → children are `card/<id>`;
-  `<Stage id="stage">` → `stage/title`. A keyed function component, `<LocalTime>`, `<Step>` or Fragment with `key`
-  adds a `key/` prefix, so `items.map(i => <Card key={i.id} />)` gives `card-a/title`, `card-b/title`.
-- On intrinsic tags `key` is only a fallback name, not a scope: `list.map((w, i) => <text key={i} id="word">)` makes
-  `word` twice → `JSX_DUPLICATE_ID`. In maps over intrinsic elements use unique ids (or key alone); use a keyed
-  function component for per-item scopes.
-- Elements without `id`/`key` get positional names like `rect-0` that shift when siblings change (`JSX_AUTO_ID`
-  warning). The root element of a function component needs its own `id` too.
-- Never rename ids casually in an existing project: it orphans the human's overrides. Scene node ids, sequence/clip
-  ids and parameter names are equally load-bearing.
-- To fold the human's visual tweaks back into source: `vmotion jsx-writeback --project . --scene <scene> --node
-  <componentLayerId>` (prints the plan) then add `--apply`. Literal props are rewritten; expression- or layout-driven
-  props stay overrides.
+```json
+{
+  "version": 1, "title": "Neon Drive", "bpm": 128,
+  "scale_lock": { "root": "A", "mode": "minor" },
+  "channels": [
+    { "id": "kick", "instrument": { "kind": "drum_synth", "voice": "kick", "punch": 0.9 }, "bus": "drums" },
+    { "id": "bass", "instrument": { "kind": "fm4", "algorithm": 2, "operators": [
+      { "ratio": 1, "level": 1.0, "adsr": { "attack_sec": 0.005, "decay_sec": 0.18, "sustain": 0.5, "release_sec": 0.08 } },
+      { "ratio": 2, "level": 1.6, "adsr": { "attack_sec": 0.002, "decay_sec": 0.12, "sustain": 0.2, "release_sec": 0.05 } },
+      { "ratio": 1, "level": 0.4, "adsr": { "attack_sec": 0.01, "decay_sec": 0.2, "sustain": 0.4, "release_sec": 0.08 } },
+      { "ratio": 0.5, "level": 0.3, "adsr": { "attack_sec": 0.01, "decay_sec": 0.2, "sustain": 0.4, "release_sec": 0.08 } }
+    ] }, "bus": "bass_bus" },
+    { "id": "piano", "instrument": { "kind": "soundfont", "sf2_path": "assets/gm.sf2", "preset": 0 }, "bus": "music" }
+  ],
+  "patterns": {
+    "groove": {
+      "length_beats": 4,
+      "drum_steps": { "kick": { "euclidean": { "pulses": 4, "steps": 16 } } },
+      "chords": [{ "channel_id": "piano", "symbol": "Am9", "start_beat": 0, "duration_beats": 4, "arp_mode": "up" }]
+    }
+  },
+  "playlist": [{ "pattern_id": "groove", "start_beat": 0, "repeats": 8 }],
+  "mixer": {
+    "buses": [
+      { "id": "drums" },
+      { "id": "bass_bus", "inserts": [{ "kind": "compressor", "threshold_db": -18, "ratio": 4, "sidechain_source": "kick" }] },
+      { "id": "music", "inserts": [{ "kind": "fdn_reverb", "decay_sec": 2.0, "mix": 0.25 }] }
+    ],
+    "master": { "target_lufs": -14.0, "limiter_ceiling_dbtp": -1.0 }
+  }
+}
+```
 
-## Determinism and other hard rules
+- Export: `vmotion export song.vmmusic.json --format midi -o song.mid`, `--format stems -o stems/`, `--format wav -o master.wav`.
 
-- No `Math.random()`, `Date.now()`, `new Date()` → use `random(seed)` from `@vmotion/sdk` (returns a generator
-  function; seed it from `useClock().seed` plus an index) and the clock.
-- No React hooks/imports, DOM/browser APIs (`window`, `document`, `fetch`, timers), `async`/Promises, event handlers,
-  `className`, `ref`, HTML tags (`div`, `span`, `img`, `svg`…), `<audio>`, CSS `transition`/`animation`.
-- Any frame must render correctly in isolation (random seeking). Never accumulate state across frames.
-- Do not hand-edit generated or cache files: `.vmotion/**`, `exports/**`, `assets/` media; captions/component code
-  generated by tools may be edited, but keep their ids. In the Vmotion repo itself, `schemas/*.schema.json` and
-  `*.generated.ts` are generated by scripts.
-- Do not overwrite unresolved conflicts or a file the human is editing; re-read before writing if time has passed.
-- Sound comes from sequence audio tracks, not components (`ctx.audio` only *analyses* an assigned audio asset).
+### Domain 4 · AI 3D Modeling & Rigging (`.vm3d.json` / `<Model3D>` -> Blender `.glb`)
 
-## Diagnostics you will meet
+Never hand-author raw triangle indices or UVs. Combine **Parametric hard-surface ops** (`extrude_2d`, `lathe`, `loft_sweep`, `subdivide`, `mirror`, `polar_array`, `crease`, `auto_uv`) with **Smooth SDF Sculpting** (`smooth_union(k)`, `smooth_subtract(k)`, `twist`, `onion_shell` -> Surface Nets watertight mesh) plus **Auto-Skin Skeleton + 2-Bone IK + Spring Chain + Morph Targets**:
 
-| Code | Meaning | Fix |
-|---|---|---|
-| `JSX_AUTO_ID` (warning) | Element has no `id`/`key`; positional id may shift | Add `id="…"` |
-| `JSX_DUPLICATE_ID` | Two elements resolve to the same id | Rename one, or add `key` on the repeated component |
-| `JSX_LAYOUT_CONTEXT` | Layout key used where it has no meaning: container keys (`gap`, `justifyContent`…) without `display:flex/grid` on the same group, item keys (`flexGrow`, `margin`, `gridColumn`…) outside a layout parent, `display:flex` on a non-group | Move the key, or wrap in `<group style={{display:'flex'}}>` |
-| `JSX_STYLE_UNSUPPORTED` | CSS key/value with no mapping (transition, perspective, per-corner radius, clipPath…) | Message names the alternative |
-| `JSX_STYLE_VALUE` | Value cannot be parsed (bad length, enum) | Use numbers/`'12px'`/`'50%'` or a listed keyword |
-| `JSX_PROP` / `JSX_PROP_VALUE` | Unknown prop on an element / bad value (with "did you mean") | Use the node prop name |
-| `JSX_HTML_ELEMENT`, `JSX_UNKNOWN_ELEMENT` | `div`, `span`, `img`, `svg`… / unknown tag | `group`, `rect`, `text`, `image`, `path` |
-| `JSX_NONDETERMINISTIC` | `Math.random`, `Date` | `random(seed)`, clock |
-| `JSX_REACT_HOOK`, `JSX_REACT_IMPORT`, `JSX_BROWSER_API`, `JSX_ASYNC`, `JSX_EVENT_HANDLER`, `JSX_CLASSNAME`, `JSX_REF`, `JSX_AUDIO` | React/browser habits | Clock, params, module-level precompute, sequence audio |
-| `JSX_TEXT_CHILD`, `JSX_CHILDREN` | Text directly in a group / children on a leaf | Wrap in `<text>`; group the shapes |
-| `JSX_STEPS_CHILD`, `JSX_STEP_DURATION`, `JSX_STEP_OUTSIDE`, `JSX_TIME` | Misused `<Steps>`/`<Step>` or bad frame numbers | Only `<Step>` inside `<Steps>`; every Step but the last needs `duration` |
-| `JSX_CLOCK` | `useClock()` called outside rendering | Call it inside `render` or a function component |
+```json
+{
+  "version": 1, "name": "SentinelBot",
+  "materials": {
+    "chassis": { "base_color": "#E2E8F0", "metallic": 0.25, "roughness": 0.35 },
+    "visor": { "base_color": "#E11D48", "emissive": "#E11D48", "emissive_strength": 3.5 }
+  },
+  "nodes": [
+    {
+      "id": "body", "material": "chassis",
+      "sdf": { "resolution": 64, "tree": {
+        "op": "smooth_union", "k": 0.1,
+        "children": [
+          { "op": "round_box", "half": [0.38, 0.48, 0.24], "radius": 0.07 },
+          { "op": "sphere", "radius": 0.26, "center": [0, 0.68, 0] }
+        ]
+      } }
+    },
+    {
+      "id": "fin", "material": "visor",
+      "parametric": { "kind": "extrude_2d", "svg_d": "M -0.15 0 L 0 0.28 L 0.15 0 Z", "depth": 0.06, "bevel_size": 0.01 },
+      "modifiers": [{ "kind": "mirror", "axis": "x" }, { "kind": "auto_uv", "projection": "triplanar" }]
+    }
+  ],
+  "skeleton": {
+    "bones": [
+      { "id": "root", "head": [0, 0, 0], "tail": [0, 0.5, 0] },
+      { "id": "head", "parent": "root", "head": [0, 0.5, 0], "tail": [0, 0.9, 0] }
+    ],
+    "auto_skin": { "method": "capsule_heat", "max_influences": 4 }
+  },
+  "animations": [{ "name": "idle_nod", "duration_sec": 2.0, "loop": true, "tracks": [
+    { "target": "bone:head.rotation", "keys": [{ "t": 0, "value": [0,0,0] }, { "t": 1, "value": [0.18,0,0], "ease": "ease_in_out_cubic" }, { "t": 2, "value": [0,0,0] }] }
+  ] }]
+}
+```
 
-Static checks run during validate/preflight (TypeScript phase, with line/column). **`validate` does not render
-frames**: runtime errors (`JSX_DUPLICATE_ID`, layout/style errors from dynamic values, exceptions in your code) only
-fire on frames that are actually rendered. A project with duplicate ids passes `validate` and then fails in
-`frame`/`sample`/`render`. Always render a few frames across the timeline.
+- Export lossless glTF 2.0 for Blender (`File -> Import -> glTF 2.0`):
+  - `vmotion export bot.vm3d.json --format glb -o bot.glb`
+  - `vmotion export bot.vm3d.json --format blender-py -o import_to_blender.py` (sets up Cycles/Eevee lighting, HDRI & camera in Blender).
 
-## Live app: what the human sees
+---
 
-- Valid external edits hot-reload in the open window (about 150 ms after the write settles) and appear in the change
-  feed as a 文件 (file) change listing the touched scene/node ids; they are undoable from the UI.
-- An invalid edit (bad JSON, failing TypeScript, schema error) does **not** replace the working project: the app keeps
-  the last good version, marks pending files and shows diagnostics. Fix the file and it reloads.
-- If you and the UI changed the same file, JSON is three-way merged; real conflicts are reported. Do not clobber them.
-- The human can pause external AI edits; MCP writes then fail with `AGENT_ON_HOLD` and file reloads are deferred until
-  they resume. Wait; do not work around it.
+## 3. Mandatory Visual & Technical Self-Check Protocol
 
-## UE-style Timeline Blueprints (时间线拆解与 AI 要求节点蓝图)
+**Never declare a video, edit, track, or 3D asset done after `validate` alone** (`validate` does not render pixels or check framing/audio). Always run this closed loop:
 
-`components/blueprints/*.bp.json` (`kind: "blueprint"`, `scope: "timeline" | "macro"`) provides Unreal Engine Blueprint visual scripting for timeline decomposition, deterministic motion/transitions, and MCP AI task handoff:
-- **Timeline Decomposition ⇄ Sync** (`Event Build Timeline ▷`): decompose any `Sequence` into a connected node chain (`vmotion blueprint decompose`), splice in splits (`1 → 2`), motion presets/springs/text reveals, camera moves, visual filters, transitions, or overlay layers, and sync back (`vmotion blueprint run`). Eye-enabled (`instanceEditable: true`) variables expose reusable episode parameters.
-- **MCP AI Requirement Nodes** (`ai.requirement`): non-generative requirement nodes placed mid-chain on the Blueprint canvas. Vmotion never calls AI models; instead `blueprint_inspect` and `vmotion blueprint ai-task dispatch` package upstream/downstream clip/scene/frame context into `.vmotion/requests/<id>.json` for external MCP agents to fulfill with TSX/Scene/JSON edits and mark complete (`vmotion blueprint ai-task complete`).
-- CLI: `vmotion blueprint list`, `vmotion blueprint decompose components/blueprints/main.bp.json`, `vmotion blueprint run components/blueprints/main.bp.json`, `vmotion blueprint ai-task dispatch components/blueprints/main.bp.json`, and portable `.vmbp` templates via `vmotion blueprint pack-export` / `vmotion blueprint pack-import`.
-
-## Canvas requests (画布指令)
-
-The person can select things on the canvas and type an instruction for you. It is stored in
-`.vmotion/requests/<id>.json` with the selected nodes, their component `.tsx` file and line range, current props, and an
-optional frame PNG (`<id>.png`, when checked in the Studio). Clients advertising MCP `sampling` receive requests pushed
-immediately via `sampling/createMessage`; otherwise loop with `vmotion inbox wait --project .` (claims the next one) →
-read context → edit files → validate → `vmotion inbox done <id> --project . --summary "…"`. Unclear? `vmotion inbox ask
-<id> --project . --question "…" [--options a,b] --wait 20000` (shown inside Vmotion Studio only). MCP: tools in the
-`inbox` category. Details: `references/inbox.md`.
-
-## References
-
-- `references/jsx.md`: full JSX/TSX API, style map, flex/grid layout, unsupported features, write-back.
-- `references/project-files.md`: manifest, scenes, nodes, sequences, assets, stills, captions, glyph sets, schemas.
-- `references/cli.md`: verified CLI commands and options.
-- `references/recipes.md`: text animation, beat-synced cuts, captions, still images, CJK/glyphs, render/export.
-- `references/inbox.md`: canvas requests (画布指令) from the Studio: CLI/MCP loop, context fields, rules.
-- `references/mcp.md`: last resort; the plan → project_preflight → project_apply contract and compact mode.
-- `examples/starter/`: verified minimal project (validate, sample and render all pass).
-- In the Vmotion repo: `docs/JSX-COMPONENTS.md`, `docs/STILL-IMAGES.md`, `docs/GLYPHS.md`, `docs/AGENT-WORKFLOW.md`,
-  `examples/jsx-lab/` (22.5 s, 128 BPM, layout chapters). `vmotion guide` prints the SDK helper reference.
+1. **Validate**: `vmotion validate <project>` (or `project_validate`) -> fix every error.
+2. **Contact Sheet**: `vmotion sample <project> --every-section --cols 4 -o .vmotion/review-sheet.png` (or `frame_sample`) -> **open and visually inspect the PNG** for pacing, palette shifts, framing, and legibility.
+3. **Hero Frames**: `vmotion snapshot <project> --time <key_sec> -o .vmotion/hero.png` on entrance, climax/beat-drop, 3D model angle, or chroma-key edge -> **visually inspect full-res PNG** (check for clipped text, overlaps, matte spill, broken normals).
+4. **Automated Audit**: `vmotion audit <project>` (or `visual_audit`) and verify:
+   - **Zero black/blank frames** and zero unexpected text truncation/out-of-bounds.
+   - **Video Scopes**: `black_clip_ratio`, `highlight_clip_ratio`, `rgb_means`, `exposure_ev_offset`, and `skin_tone_deviation_deg` are intentional and balanced.
+   - **Audio Loudness**: integrated loudness near `-14 LUFS` (unless intentionally overridden) and `true_peak <= -1.0 dBTP`.
+   - **Determinism**: `determinism_max_diff == 0` across dual renders.
+5. **Diff & Perf on Edits**: After targeted fixes, run `vmotion diff` to confirm only intended regions changed, and `perf_profile` if frame time regresses.
+6. **Final Export Verification**: Render/export (`vmotion render` / `vmotion export` / `export_artifact`) and confirm output integrity via `vmotion probe` (and `.glb` / `.mid` / `.fcpxml` / `.otio` roundtrip check).

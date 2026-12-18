@@ -1,14 +1,9 @@
 name: Windows verification
 on:
   push:
-    branches: [main, 'codex/**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      portable:
-        description: Build and verify a portable release candidate
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -17,100 +12,25 @@ concurrency:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 90
-    env:
-      VMOTION_GPU: cpu
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: studio-ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            crates/vmotion-core
-            crates/vmotion-gpu
-      - run: npm ci
-      - run: npm run native:build
-      - name: Configure local FFmpeg and fonts
+      - name: Build embedded studio-ui
+        working-directory: studio-ui
         run: |
-          node --import tsx --input-type=module -e "import {prepareRuntime} from './scripts/prepare-runtime.ts'; await prepareRuntime(process.cwd());"
-          $runtime = Join-Path $PWD 'dist/runtime'
-          "VMOTION_RUNTIME=$runtime" >> $env:GITHUB_ENV
-      # D3D12 WARP (Microsoft Basic Render Driver) runs the real DX12 wgpu path on a GPU-less runner.
-      # VMOTION_GPU_ADAPTER=warp is an explicit opt-in; the adapter reports hardware:false.
-      # This measures CORRECTNESS of the DX12 kernels and IPC only, never performance.
-      - name: GPU effects on D3D12 WARP (correctness only, not performance)
-        timeout-minutes: 15
-        env:
-          VMOTION_GPU: auto
-          VMOTION_GPU_ADAPTER: warp
-        run: |
-          New-Item -ItemType Directory -Force -Path artifacts/gpu-warp | Out-Null
-          npx vitest run --config vitest.config.ts --reporter=verbose --reporter=json --outputFile.json=artifacts/gpu-warp/vitest.json tests/gpu-effects.test.ts tests/render-programs.test.ts 2>&1 | Tee-Object -FilePath artifacts/gpu-warp/vitest.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm run test:fast
-      - run: npm run test:integration
-      # Hosted runners have no GPU: hardware rows are expected to be unavailable; software exports
-      # (and possibly the h264_mf software MFT) must still validate. Non-strict, report only.
-      - name: Hardware encode probe (expected unavailable on hosted CI)
-        if: success() || failure()
-        continue-on-error: true
-        timeout-minutes: 15
-        run: node scripts/check-hw-encode.mjs --width 1280 --height 720 --frames 60 --export-frames 30
-      - name: Portable release candidate
-        if: github.event_name == 'workflow_dispatch' && inputs.portable
-        run: npx tsx scripts/package.ts
-      - name: Portable ZIP
-        if: github.event_name == 'workflow_dispatch' && inputs.portable
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/portable-zip.ps1
-      - name: NSIS installer
-        if: github.event_name == 'workflow_dispatch' && inputs.portable
-        run: |
-          if (!(Get-Command makensis -ErrorAction SilentlyContinue) -and !(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
-          npx tsx scripts/package-installer.ts
-      - name: Upload portable release candidate
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.portable
-        uses: actions/upload-artifact@v4
-        with:
-          name: vmotion-portable-${{ github.sha }}
-          if-no-files-found: warn
-          retention-days: 14
-          compression-level: 0
-          path: |
-            release/Vmotion-Windows-x64-Portable.zip
-            release/Vmotion-Windows-x64-Portable.zip.sha256
-            release/Vmotion/portable-manifest.json
-      - name: Upload installer release candidate
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.portable
-        uses: actions/upload-artifact@v4
-        with:
-          name: vmotion-installer-${{ github.sha }}
-          if-no-files-found: warn
-          retention-days: 14
-          compression-level: 0
-          path: |
-            release/Vmotion-Setup-*-x64.exe
-            release/Vmotion-Setup-*-x64.exe.sha256
-      - name: Actual stdio, portable and desktop acceptance
-        if: github.event_name == 'workflow_dispatch' && inputs.portable
-        run: npm run test:acceptance
-      - name: Upload test logs and reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: vmotion-windows-reports-${{ github.run_attempt }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            artifacts/tests/**
-            artifacts/gpu-warp/**
-            artifacts/hw-encode/report-*.json
-            artifacts/gpu-effects-*/report.json
-      - name: Explicit GPU scope
-        if: always()
-        run: Write-Output 'Hosted CI verifies CPU fallback plus DX12 correctness on the WARP software adapter. Hardware GPU parity/performance and hardware video encoders are verified separately with VMOTION_TEST_GPU=1 on the reference workstation.'
+          npm ci
+          npm run typecheck
+          npm run build
+      - name: Rust workspace clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust unit and integration tests
+        run: cargo test --workspace

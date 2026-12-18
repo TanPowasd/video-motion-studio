@@ -1,16 +1,23 @@
 [package]
 name = "vmotion-gpu"
-version = "0.1.0"
-edition = "2024"
-license = "Apache-2.0"
+description = "Layer 2: Unified linear-light RGBA16F HDR wgpu Render Graph, 2D/3D GPU pipelines, GPU NV12 compute, multi-pass Kawase Bloom, custom WGSL cache, and SubmissionIndex pipelined readback"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
 
 [dependencies]
-serde_json = "1.0"
-wgpu = { version = "0.19.4", default-features = false, features = ["dx12", "wgsl"] }
-pollster = "0.3"
-bytemuck = "1.25"
-
-[profile.release]
-lto = "thin"
-codegen-units = 1
-strip = true
+bytemuck.workspace = true
+crossbeam-channel.workspace = true
+glam.workspace = true
+pollster.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+vmotion-core.workspace = true
+vmotion-native-cpp.workspace = true
+wgpu.workspace = true
