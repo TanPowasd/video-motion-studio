@@ -5,10 +5,21 @@ import type {
   NleToolMode,
   TimelineState,
   TransportState,
+  ViewportTool,
   WorkspaceMode,
 } from '../ipc/types';
 import type { StudioTheme } from './TopBar';
-import { CursorIcon, ScissorsIcon } from './Icons';
+import {
+  BoxIcon,
+  CursorIcon,
+  LoopIcon,
+  PauseIcon,
+  PlayIcon,
+  ScissorsIcon,
+  StepBackIcon,
+  StepFwdIcon,
+} from './Icons';
+import { formatTimecode } from './ViewportHud';
 import { drawTimelineCanvas, RULER_H, TRACK_H, type TimelineDrag } from './timelineDraw';
 
 interface TimelinePanelProps {
@@ -17,6 +28,14 @@ interface TimelinePanelProps {
   transport: TransportState;
   forge3d: Forge3DState;
   theme: StudioTheme;
+  vpTool: ViewportTool;
+  volume: number;
+  muted: boolean;
+  onVpToolChange: (tool: ViewportTool) => void;
+  onVolumeChange: (volume: number, muted: boolean) => void;
+  onPlayToggle: () => void;
+  onLoopToggle: () => void;
+  onStep: (delta: number) => void;
   onSeek: (frame: number) => void;
   onSelectClip: (clipId: string | null) => void;
   onTrackToggle: (trackId: string, field: 'muted' | 'solo' | 'locked' | 'visible') => void;
@@ -33,6 +52,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   transport,
   forge3d,
   theme,
+  vpTool,
+  volume,
+  muted,
+  onVpToolChange,
+  onVolumeChange,
+  onPlayToggle,
+  onLoopToggle,
+  onStep,
   onSeek,
   onSelectClip,
   onTrackToggle,
@@ -44,15 +71,18 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [nleTool, setNleTool] = useState<NleToolMode>('select');
-  const [pxPerSec, setPxPerSec] = useState(50);
+  const [pxPerSec, setPxPerSec] = useState(64);
   const [snapBeat, setSnapBeat] = useState(true);
   const [drag, setDrag] = useState<TimelineDrag | null>(null);
   const [hoverSec, setHoverSec] = useState<number | null>(null);
   const [hoverClipId, setHoverClipId] = useState<string | null>(null);
   const [hoverCursor, setHoverCursor] = useState<string>('default');
-  const [canvasSize, setCanvasSize] = useState({ w: 800, h: 220 });
+  const [canvasSize, setCanvasSize] = useState({ w: 960, h: 240 });
   const pendingSeekRef = useRef<number | null>(null);
   const rafSeekRef = useRef<number | null>(null);
+
+  const durationSec = Math.max(4, transport.totalFrames / Math.max(1, transport.fps));
+  const beatSec = 60 / Math.max(20, transport.bpm);
 
   const emitSeek = (frame: number) => {
     pendingSeekRef.current = frame;
@@ -68,23 +98,19 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   };
 
   useEffect(() => {
-    if (workspace !== 'edit') return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'a') setNleTool('select');
-      else if (k === 'b') setNleTool('razor');
-      else if (k === 't') setNleTool('ripple');
+      else if (k === 'b' && workspace === 'edit') setNleTool('razor');
+      else if (k === 't' && workspace === 'edit') setNleTool('ripple');
       else if (k === 'n') setSnapBeat((v) => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [workspace]);
-
-  const durationSec = Math.max(1, transport.totalFrames / Math.max(1, transport.fps));
-  const beatSec = 60 / Math.max(20, transport.bpm);
 
   const snapTime = (sec: number): number => {
     const clamped = Math.max(0, Math.min(durationSec, sec));
@@ -101,7 +127,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     const update = () => {
       const br = bodyEl.getBoundingClientRect();
       const wr = wrapEl.getBoundingClientRect();
-      setCanvasSize({ w: Math.max(200, Math.floor(wr.width)), h: Math.max(120, Math.floor(br.height)) });
+      setCanvasSize({ w: Math.max(240, Math.floor(wr.width)), h: Math.max(120, Math.floor(br.height)) });
     };
     update();
     const ro = new ResizeObserver(update);
@@ -110,9 +136,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const totalTracksH = RULER_H + timeline.tracks.length * TRACK_H + 6;
+  const totalTracksH = RULER_H + timeline.tracks.length * TRACK_H + 8;
   const effectiveCanvasH = Math.max(canvasSize.h, totalTracksH);
-  const effectiveCanvasW = Math.max(canvasSize.w, Math.ceil((durationSec + 2) * pxPerSec));
+  const effectiveCanvasW = Math.max(canvasSize.w, Math.ceil((durationSec + 4) * pxPerSec));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -132,7 +158,20 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       hoverClipId,
       theme,
     });
-  }, [effectiveCanvasW, effectiveCanvasH, timeline, transport.seconds, transport.fps, pxPerSec, beatSec, durationSec, drag, hoverSec, hoverClipId, theme]);
+  }, [
+    effectiveCanvasW,
+    effectiveCanvasH,
+    timeline,
+    transport.seconds,
+    transport.fps,
+    pxPerSec,
+    beatSec,
+    durationSec,
+    drag,
+    hoverSec,
+    hoverClipId,
+    theme,
+  ]);
 
   const hitTest = (lx: number, ly: number) => {
     const sec = Math.max(0, lx / pxPerSec);
@@ -144,7 +183,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       const x1 = clip.startSec * pxPerSec;
       const x2 = (clip.startSec + clip.durationSec) * pxPerSec;
       if (lx >= x1 - 2 && lx <= x2 + 2) {
-        const edge = Math.abs(lx - x1) <= EDGE_HIT_PX ? ('in' as const) : Math.abs(lx - x2) <= EDGE_HIT_PX ? ('out' as const) : null;
+        const edge =
+          Math.abs(lx - x1) <= EDGE_HIT_PX
+            ? ('in' as const)
+            : Math.abs(lx - x2) <= EDGE_HIT_PX
+              ? ('out' as const)
+              : null;
         return { zone: 'clip' as const, sec, track, clip, edge };
       }
     }
@@ -231,105 +275,202 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     }
   };
 
-  const zoomToFit = () => {
-    const avail = Math.max(240, canvasSize.w - 40);
-    setPxPerSec(Math.max(16, Math.min(160, Math.floor(avail / Math.max(1, durationSec)))));
+  const scrubOverview = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    emitSeek(Math.round(ratio * Math.max(1, transport.totalFrames - 1)));
   };
 
   const selectedClip = timeline.clips.find((c) => c.id === timeline.selectedClipId) ?? null;
+  const playheadPct = Math.max(0, Math.min(100, (transport.seconds / durationSec) * 100));
 
   return (
     <section className="studio-bottom">
+      {/* Exact DaVinci Resolve 20 Middle 32px Spine Bar (Tools Left | Transport Center | Timecode Right) */}
       <div className="bottom-toolbar">
-        <div className="topbar-group">
-          {workspace === 'edit' && (
-            <>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'select' ? 'active' : ''}`} onClick={() => setNleTool('select')} title="选择工具 (A)">
-                <CursorIcon size={12} /> <span>选择</span>
-              </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'ripple' ? 'active' : ''}`} onClick={() => setNleTool('ripple')} title="波纹裁剪 (T)">
-                <span>裁剪</span>
-              </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'razor' ? 'active' : ''}`} onClick={() => setNleTool('razor')} title="切刀分割 (B)">
-                <ScissorsIcon size={12} /> <span>切刀</span>
-              </button>
-              <button type="button" className={`resolve-tl-tool ${nleTool === 'slip' ? 'active' : ''}`} onClick={() => setNleTool('slip')} title="滑移编辑">
-                <span>滑移</span>
-              </button>
-              <div className="topbar-sep" />
-              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'ripple_delete', trackId: selectedClip.trackId, clipId: selectedClip.id })}>
-                波纹删除
-              </button>
-              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: -0.6, audioTailDeltaSec: 0 })}>
-                J-Cut
-              </button>
-              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: 0, audioTailDeltaSec: 0.6 })}>
-                L-Cut
-              </button>
-              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'auto_silence_cut', clipId: selectedClip.id, thresholdDb: -36, minSilenceSec: 0.35 })}>
-                自动切气口
-              </button>
-            </>
-          )}
-
-          {workspace === 'motion' && (
-            <>
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', paddingRight: 4 }}>时间轴</span>
-              {timeline.markers.slice(0, 8).map((m) => (
-                <button key={m.id} type="button" className="resolve-tl-tool" onClick={() => onSeek(Math.round(m.timeSec * transport.fps))}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: m.color }} />
-                  {m.label}
-                </button>
-              ))}
-            </>
-          )}
-
-          {workspace === 'forge3d' && (
-            <>
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', paddingRight: 4 }}>动画片段</span>
-              {forge3d.animations.map((a) => (
-                <button key={a.id} type="button" className={`resolve-tl-tool ${forge3d.activeAnimationId === a.id ? 'active-soft' : ''}`} onClick={() => onSelectAnimation(a.id)}>
-                  {a.name} ({a.durationSec}s)
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-
-        <div className="topbar-group">
-          <button type="button" className={`resolve-tl-tool ${snapBeat ? 'active-soft' : ''}`} onClick={() => setSnapBeat((v) => !v)} title="节拍吸附 (N)">
+        <div className="dr-spine-left">
+          <button
+            type="button"
+            className={`resolve-tl-tool ${nleTool === 'select' ? 'active' : ''}`}
+            onClick={() => setNleTool('select')}
+            title="选择模式 (A)"
+          >
+            <CursorIcon size={11} /> <span>选择</span>
+          </button>
+          <button
+            type="button"
+            className={`resolve-tl-tool ${nleTool === 'razor' ? 'active' : ''}`}
+            onClick={() => setNleTool('razor')}
+            title="切刀分割 (B)"
+          >
+            <ScissorsIcon size={11} /> <span>切刀</span>
+          </button>
+          <button
+            type="button"
+            className="resolve-tl-tool"
+            disabled={!selectedClip}
+            onClick={() => selectedClip && onNleOp({ op: 'ripple_delete', trackId: selectedClip.trackId, clipId: selectedClip.id })}
+            title="波纹删除选中片段"
+          >
+            波纹删除
+          </button>
+          <button
+            type="button"
+            className={`resolve-tl-tool ${snapBeat ? 'active-soft' : ''}`}
+            onClick={() => setSnapBeat((v) => !v)}
+            title="磁铁吸附 (N)"
+          >
             吸附
           </button>
-          <span className="mono card-sub">{transport.bpm} BPM</span>
           <div className="topbar-sep" />
-          <button type="button" className="resolve-tl-tool" onClick={zoomToFit} title="适配全长">
-            适配
+          <button
+            type="button"
+            className="resolve-tl-tool"
+            disabled={!selectedClip}
+            onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: -0.6, audioTailDeltaSec: 0 })}
+          >
+            J-Cut
           </button>
-          <button type="button" className="icon-btn" onClick={() => setPxPerSec((z) => Math.max(16, z - 12))} title="Zoom Out">
-            −
+          <button
+            type="button"
+            className="resolve-tl-tool"
+            disabled={!selectedClip}
+            onClick={() => selectedClip && onNleOp({ op: 'auto_silence_cut', clipId: selectedClip.id, thresholdDb: -36, minSilenceSec: 0.35 })}
+          >
+            切气口
+          </button>
+          <button
+            type="button"
+            className={`resolve-tl-tool ${vpTool === 'box' ? 'active' : ''}`}
+            onClick={() => onVpToolChange(vpTool === 'box' ? 'select' : 'box')}
+            title="在画面上框选区域交给 AI 修改"
+          >
+            <BoxIcon size={11} /> <span>框选给 AI</span>
+          </button>
+          {workspace === 'forge3d' &&
+            forge3d.animations.slice(0, 2).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`resolve-tl-tool ${forge3d.activeAnimationId === a.id ? 'active' : ''}`}
+                onClick={() => onSelectAnimation(a.id)}
+              >
+                {a.name}
+              </button>
+            ))}
+        </div>
+
+        {/* Centered Monochrome DaVinci Transport */}
+        <div className="dr-spine-center">
+          <button type="button" className="icon-btn" onClick={() => onSeek(0)} title="跳到开头 (Home)">
+            <span className="mono" style={{ fontSize: 10 }}>|&lt;</span>
+          </button>
+          <button type="button" className="icon-btn" onClick={() => onStep(-1)} title="上一帧 (←)">
+            <StepBackIcon size={12} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn ${transport.playing ? 'active' : ''}`}
+            onClick={onPlayToggle}
+            title="播放 / 暂停 (Space)"
+          >
+            {transport.playing ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
+          </button>
+          <button type="button" className="icon-btn" onClick={() => onStep(1)} title="下一帧 (→)">
+            <StepFwdIcon size={12} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn ${transport.loop ? 'active' : ''}`}
+            onClick={onLoopToggle}
+            title="循环播放"
+          >
+            <LoopIcon size={12} />
+          </button>
+        </div>
+
+        {/* Right: Volume + Zoom + Pure White DaVinci Timecode */}
+        <div className="dr-spine-right">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => onVolumeChange(volume, !muted)}
+            title={muted ? '取消静音' : '静音'}
+          >
+            <span className="mono" style={{ fontSize: 10 }}>{muted || volume === 0 ? '✕' : '♪'}</span>
           </button>
           <input
             type="range"
             className="range-slider"
-            style={{ width: 88 }}
+            style={{ width: 52 }}
+            min={0}
+            max={1}
+            step={0.02}
+            value={muted ? 0 : volume}
+            onChange={(e) => onVolumeChange(Number(e.target.value), false)}
+            aria-label="音量"
+          />
+          <div className="topbar-sep" />
+          <input
+            type="range"
+            className="range-slider"
+            style={{ width: 64 }}
             min={16}
             max={180}
             value={pxPerSec}
             onChange={(e) => setPxPerSec(Number(e.target.value))}
-            title="Timeline Zoom (Alt/Ctrl+Wheel)"
-            aria-label="Timeline zoom"
+            title="缩放时间轴 (Alt/Ctrl+滚轮)"
+            aria-label="缩放时间轴"
           />
-          <button type="button" className="icon-btn" onClick={() => setPxPerSec((z) => Math.min(180, z + 12))} title="Zoom In">
-            +
-          </button>
+          <span className="dr-spine-tc">{formatTimecode(transport.frame, transport.fps)}</span>
         </div>
       </div>
 
+      {/* DaVinci Resolve 20 Iconic Upper Full-Extent Overview Mini-Timeline */}
+      <div className="dr-overview-row">
+        <div className="dr-overview-gutter">
+          <span>全片总览</span>
+        </div>
+        <div
+          className="dr-overview-track"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            scrubOverview(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons === 1) scrubOverview(e);
+          }}
+          title="全片总览条：点击或拖动快速跳转到任意位置"
+        >
+          <div className="dr-overview-ruler">
+            <span>01:00:00:00</span>
+            <span>{formatTimecode(Math.round((durationSec * 0.5) * transport.fps), transport.fps)}</span>
+            <span>{formatTimecode(Math.round(durationSec * transport.fps), transport.fps)}</span>
+          </div>
+          <div className="dr-overview-bars">
+            {timeline.clips.map((c) => {
+              const isAudio = timeline.tracks.find((t) => t.id === c.trackId)?.kind === 'audio';
+              const leftPct = Math.max(0, Math.min(100, (c.startSec / durationSec) * 100));
+              const wPct = Math.max(1.2, Math.min(100 - leftPct, (c.durationSec / durationSec) * 100));
+              return (
+                <div
+                  key={c.id}
+                  className={`dr-overview-clip ${isAudio ? 'audio' : ''}`}
+                  style={{ left: `${leftPct}%`, width: `${wPct}%` }}
+                />
+              );
+            })}
+          </div>
+          <div className="dr-overview-playhead" style={{ left: `${playheadPct}%` }} />
+        </div>
+      </div>
+
+      {/* Lower Detailed Multi-Track Timeline */}
       <div className="timeline-body" ref={bodyRef}>
         <div className="track-headers">
-          <div className="track-header-spacer">
+          <div className="track-header-spacer mono">
             <span>轨道</span>
-            <span className="mono">{timeline.tracks.length}</span>
+            <span>{timeline.tracks.length}</span>
           </div>
           {timeline.tracks.map((tr, idx) => {
             const isAudio = tr.kind === 'audio';
@@ -340,13 +481,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 <span className={`resolve-track-badge ${isAudio ? 'audio' : isFx ? 'fx' : ''}`}>
                   {badge}
                 </span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 10.5, fontWeight: 500, color: tr.muted ? 'var(--text-muted)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {tr.name}
-                </span>
                 <div style={{ display: 'flex', gap: 1 }}>
-                  <button type="button" className={`track-mini-btn ${tr.muted ? 'on-mute' : ''}`} onClick={() => onTrackToggle(tr.id, 'muted')} title="Mute">M</button>
-                  <button type="button" className={`track-mini-btn ${tr.solo ? 'on-solo' : ''}`} onClick={() => onTrackToggle(tr.id, 'solo')} title="Solo">S</button>
-                  <button type="button" className={`track-mini-btn ${tr.locked ? 'on-lock' : ''}`} onClick={() => onTrackToggle(tr.id, 'locked')} title="Lock">L</button>
+                  <button type="button" className={`track-mini-btn ${tr.muted ? 'on-mute' : ''}`} onClick={() => onTrackToggle(tr.id, 'muted')} title="静音 / 隐藏">M</button>
+                  <button type="button" className={`track-mini-btn ${tr.solo ? 'on-solo' : ''}`} onClick={() => onTrackToggle(tr.id, 'solo')} title="独奏">S</button>
+                  <button type="button" className={`track-mini-btn ${tr.locked ? 'on-lock' : ''}`} onClick={() => onTrackToggle(tr.id, 'locked')} title="锁定">L</button>
                 </div>
               </div>
             );

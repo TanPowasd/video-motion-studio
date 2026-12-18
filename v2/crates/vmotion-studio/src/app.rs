@@ -290,7 +290,7 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
         let shared_frame = self.bridge.shared_frame();
         let webview_res = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_transparent(false)
-            .with_background_color((20, 21, 24, 255))
+            .with_background_color((22, 22, 24, 255))
             .with_devtools(cfg!(debug_assertions))
             .with_clipboard(true)
             .with_autoplay(true)
@@ -395,7 +395,20 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
 
 /// Launch the native hybrid `winit` + `wgpu` + `wry` Studio desktop application (interactive or `--smoke-test`).
 pub fn run_studio(args: StudioCliArgs) -> Result<Option<SmokeTestSummary>, String> {
-    let bridge = StudioBridge::open(args.project_path.as_deref(), None, args.smoke_test)?;
+    let interactive_nle_entry = if !args.smoke_test && args.project_path.is_none() {
+        let dir = std::env::temp_dir().join("vmotion-studio-untitled-cut");
+        let entry = crate::starter_project::create_starter_project("nle-empty", &dir)?;
+        let tm = vmotion_service::TrustManager::default();
+        let _ = tm.trust_workspace(&dir);
+        Some(entry)
+    } else {
+        None
+    };
+    let effective_project = args
+        .project_path
+        .as_deref()
+        .or(interactive_nle_entry.as_deref());
+    let bridge = StudioBridge::open(effective_project, None, args.smoke_test)?;
     let event_loop = EventLoop::<StudioUserEvent>::with_user_event()
         .build()
         .map_err(|e| format!("failed to initialize winit EventLoop: {e}"))?;

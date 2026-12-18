@@ -8,9 +8,9 @@ pub use crate::state_builder_domains::{
 use crate::ipc_types::{
     AuditWarningUi, ChromaKeyStateUi, ClipTransformEffect, ColorGrade3WayUi, CurveChannelsUi,
     CurvePointUi, DiagnosticsStateUi, EditInspectorState, HotReloadErrorUi, InboxQuestionOptionUi,
-    InboxQuestionUi, InboxRequestUi, MotionNodeUi, OverrideEntryUi, ProjectMeta, TimelineClip,
-    TimelineMarker, TimelineState, TimelineTrack, TrackKind, TransportState, VectorMaskStateUi,
-    VideoScopesUi, WaveformData, WritebackItemUi, WritebackPlanUi,
+    InboxQuestionUi, InboxRequestUi, MediaPoolItemUi, MotionNodeUi, OverrideEntryUi, ProjectMeta,
+    TimelineClip, TimelineMarker, TimelineState, TimelineTrack, TrackKind, TransportState,
+    VectorMaskStateUi, VideoScopesUi, WaveformData, WritebackItemUi, WritebackPlanUi,
 };
 use crate::state_builder_domains::{CHANNEL_PALETTE, rgb_to_hex};
 use crate::viewport::ViewportEngine;
@@ -460,6 +460,7 @@ pub fn build_timeline_and_edit_inspector(
             tracks,
             clips,
             markers,
+            media_pool: Vec::new(),
             selected_clip_id: resolved_selected,
             in_sec: 0.0,
             out_sec: duration_sec,
@@ -628,11 +629,42 @@ fn build_timeline_from_nle(
 
     let inspector = extract_edit_inspector_from_nle(seq, resolved_selected.as_deref(), scopes);
 
+    let mut media_pool: Vec<MediaPoolItemUi> = seq
+        .media_pool
+        .values()
+        .map(|item| {
+            let name = std::path::Path::new(&item.path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&item.id)
+                .to_owned();
+            let kind = match item.kind {
+                vmotion_nle::MediaKind::Video => "video",
+                vmotion_nle::MediaKind::Audio => "audio",
+                vmotion_nle::MediaKind::Image => "image",
+                vmotion_nle::MediaKind::Lut => "lut",
+            }
+            .to_owned();
+            MediaPoolItemUi {
+                id: item.id.clone(),
+                name,
+                kind,
+                path: item.path.clone(),
+                duration_sec: item.duration_sec,
+                width: item.width,
+                height: item.height,
+                has_audio: item.has_audio,
+            }
+        })
+        .collect();
+    media_pool.sort_by(|a, b| a.id.cmp(&b.id));
+
     (
         TimelineState {
             tracks,
             clips,
             markers,
+            media_pool,
             selected_clip_id: resolved_selected,
             in_sec: 0.0,
             out_sec: seq.duration_sec().max(duration_sec),

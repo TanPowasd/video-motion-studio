@@ -91,6 +91,31 @@ pub struct TimelineMarker {
     pub color: String,
 }
 
+/// Media pool asset entry shown in the DaVinci Media Pool pane.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaPoolItemUi {
+    /// Stable media pool identifier.
+    pub id: String,
+    /// Display filename.
+    pub name: String,
+    /// Asset kind (`"video"`, `"audio"`, `"image"`, `"lut"`).
+    pub kind: String,
+    /// Project-relative path.
+    pub path: String,
+    /// Duration in seconds (when known).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    /// Pixel width (when known).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Pixel height (when known).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Whether this media carries audio.
+    pub has_audio: bool,
+}
+
 /// Multi-track timeline state snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +126,9 @@ pub struct TimelineState {
     pub clips: Vec<TimelineClip>,
     /// Timeline markers.
     pub markers: Vec<TimelineMarker>,
+    /// Imported media assets registered in `NleSequenceSpec::media_pool`.
+    #[serde(default)]
+    pub media_pool: Vec<MediaPoolItemUi>,
     /// Currently selected clip ID.
     pub selected_clip_id: Option<String>,
     /// Work-area in point in seconds.

@@ -99,6 +99,41 @@ pub fn create_starter_project(template: &str, target_dir: &Path) -> Result<PathB
                 .map_err(|e| format!("failed to write starter video.tsx: {e}"))?;
             Ok(entry)
         }
+        "nle-empty" | "empty" | "cut" => {
+            let mut spec = starter_nle_edit(&[]);
+            spec.title = "Untitled Project".to_owned();
+            spec.duration_sec = 10.0;
+            for layer in &mut spec.tracks {
+                match &mut layer.kind {
+                    vmotion_project::LayerKindSpec::PostFx { clear_color, .. } => {
+                        *clear_color = Some(vmotion_project::ColorSpec::Rgba([0.0, 0.0, 0.0, 1.0]));
+                    }
+                    vmotion_project::LayerKindSpec::NleSequence { spec: Some(seq), .. } => {
+                        seq.title = "Untitled Timeline".to_owned();
+                        seq.media_pool.clear();
+                        seq.adjustment_tracks.clear();
+                        seq.subtitle_tracks.clear();
+                        seq.markers.clear();
+                        for vt in &mut seq.video_tracks {
+                            vt.clips.clear();
+                        }
+                        if seq.audio_tracks.is_empty() {
+                            seq.audio_tracks
+                                .push(vmotion_nle::AudioTrackSpec::new("A1", "Audio 1"));
+                        } else {
+                            for at in &mut seq.audio_tracks {
+                                at.clips.clear();
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let entry = target_dir.join("project.vmotion.json");
+            save_project_atomic(&entry, &spec)
+                .map_err(|e| format!("failed to save empty NLE project: {e}"))?;
+            Ok(entry)
+        }
         "nle" | "nle-edit" | "edit" => {
             let plate_a = target_dir.join("plate_a.png");
             let plate_b = target_dir.join("plate_b.png");

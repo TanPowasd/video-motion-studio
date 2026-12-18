@@ -13,8 +13,8 @@ import type {
   WritebackPlan,
 } from './ipc/types';
 import { TopBar, type StudioTheme } from './components/TopBar';
-import { ResolveSidebar } from './components/ResolveSidebar';
-import type { ResolvePageId } from './components/ResolvePageBar';
+import { MediaPoolPane, type LeftPaneTab } from './components/MediaPoolPane';
+import { ResolvePageBar, type ResolvePageId } from './components/ResolvePageBar';
 import { ColorDeck } from './components/ColorDeck';
 import { ViewportOverlay } from './components/ViewportOverlay';
 import { TimelinePanel } from './components/TimelinePanel';
@@ -22,13 +22,11 @@ import { MusicWorkspace } from './components/MusicWorkspace';
 import { InspectorPanel } from './components/InspectorPanel';
 import { WritebackModal } from './components/WritebackModal';
 import { ExportModal } from './components/ExportModal';
-import { ProjectHome } from './components/ProjectHome';
 import { McpConnectModal } from './components/McpConnectModal';
 import { SplitHandle } from './components/SplitHandle';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { buildPaletteCommands } from './components/paletteCommands';
 import { ShortcutModal } from './components/ShortcutModal';
-import { PanelBottomIcon, PanelRightIcon } from './components/Icons';
 import { useStudioShortcuts } from './hooks/useStudioShortcuts';
 
 interface ToastMsg {
@@ -37,48 +35,32 @@ interface ToastMsg {
   message: string;
 }
 
-const SIDEBAR_DEFAULT = 236;
-const SIDEBAR_MIN = 188;
-const SIDEBAR_MAX = 360;
-const INSPECTOR_DEFAULT = 336;
-const INSPECTOR_MIN = 268;
-const INSPECTOR_MAX = 500;
-const BOTTOM_DEFAULT = 248;
-const BOTTOM_MUSIC_DEFAULT = 312;
-const BOTTOM_MIN = 176;
-const BOTTOM_MAX = 460;
-
-function readInitialTheme(): StudioTheme {
-  try {
-    const saved = window.localStorage.getItem('vmotion-studio-theme');
-    if (saved === 'light' || saved === 'dark') return saved;
-  } catch {
-    // Ignore storage access restrictions inside embedded runtimes
-  }
-  return 'dark';
-}
+const INSPECTOR_DEFAULT = 312;
+const INSPECTOR_MIN = 260;
+const INSPECTOR_MAX = 460;
+const BOTTOM_MIN = 200;
+const BOTTOM_MAX = 560;
 
 export const App: React.FC = () => {
   const [state, setState] = useState<StudioState | null>(null);
+  const [leftTab, setLeftTab] = useState<LeftPaneTab>('media');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('properties');
   const [vpTool, setVpTool] = useState<ViewportTool>('select');
 
-  const [theme, setTheme] = useState<StudioTheme>(readInitialTheme);
+  const [theme, setTheme] = useState<StudioTheme>('dark');
   const [zenMode, setZenMode] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_DEFAULT);
-  const [bottomHeight, setBottomHeight] = useState(BOTTOM_DEFAULT);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // DaVinci Resolve 20 Cut-Page default: Inspector CLOSED so Media Pool (50%) + Viewer (50%) breathe!
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
+  const [bottomHeight, setBottomHeight] = useState(() =>
+    Math.max(260, Math.min(460, Math.round(window.innerHeight * 0.45))),
+  );
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
   const [resizeAxis, setResizeAxis] = useState<'col' | 'row' | null>(null);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [homeOpen, setHomeOpen] = useState(false);
-  const [homeInitialized, setHomeInitialized] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
-
   const [writebackOpen, setWritebackOpen] = useState(false);
   const [writebackLoading, setWritebackLoading] = useState(false);
   const [writebackPlan, setWritebackPlan] = useState<WritebackPlan | null>(null);
@@ -95,11 +77,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      window.localStorage.setItem('vmotion-studio-theme', theme);
-    } catch {
-      // Ignore storage restrictions
-    }
   }, [theme]);
 
   const pushToast = useCallback((level: 'info' | 'warn' | 'error', message: string) => {
@@ -107,7 +84,7 @@ export const App: React.FC = () => {
     setToasts((prev) => [...prev.slice(-3), { id, level, message }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
+    }, 3200);
   }, []);
 
   useEffect(() => {
@@ -115,13 +92,7 @@ export const App: React.FC = () => {
     ipcBridge
       .call('get_state', {})
       .then((snap) => {
-        if (mounted) {
-          setState(snap);
-          if (!homeInitialized && snap.project.path.includes('vmotion-studio-default-tsx')) {
-            setHomeOpen(true);
-          }
-          setHomeInitialized(true);
-        }
+        if (mounted) setState(snap);
       })
       .catch((err: Error) => pushToast('error', err.message));
 
@@ -174,6 +145,8 @@ export const App: React.FC = () => {
   const handleWorkspaceChange = useCallback((mode: WorkspaceMode) => {
     setColorPageActive(false);
     setVpTool((prev) => (mode === 'forge3d' ? 'orbit' : prev === 'orbit' ? 'select' : prev));
+    if (mode === 'motion') setLeftTab('nodes');
+    else if (mode === 'edit') setLeftTab('media');
     void ipcBridge.call('set_workspace', { workspace: mode });
   }, []);
 
@@ -209,11 +182,7 @@ export const App: React.FC = () => {
     (target?: ExportTarget) => {
       const inferred: ExportTarget =
         target ??
-        (state?.workspace === 'forge3d'
-          ? 'glb'
-          : state?.workspace === 'music'
-            ? 'music'
-            : 'mp4');
+        (state?.workspace === 'forge3d' ? 'glb' : state?.workspace === 'music' ? 'music' : 'mp4');
       setExportTarget(inferred);
       setExportProgress(null);
       setExportOpen(true);
@@ -223,8 +192,7 @@ export const App: React.FC = () => {
 
   const armQuickInbox = useCallback(() => {
     setVpTool('box');
-    setInspectorTab('inbox');
-    setInspectorCollapsed(false);
+    setLeftTab('ai');
     setZenMode(false);
   }, []);
 
@@ -246,7 +214,6 @@ export const App: React.FC = () => {
     onEscape: useCallback(() => {
       setPaletteOpen(false);
       setShortcutsOpen(false);
-      setHomeOpen(false);
       setMcpOpen(false);
       setWritebackOpen(false);
       setExportOpen(false);
@@ -278,15 +245,16 @@ export const App: React.FC = () => {
       onDiagnosticsUpdated: (diag, tab) => {
         setState((p) => (p ? { ...p, diagnostics: diag } : p));
         setInspectorTab(tab);
+        setInspectorCollapsed(false);
       },
     });
   }, [state, zenMode, theme, handleWorkspaceChange, openWriteback, openExport]);
 
   if (!state) {
     return (
-      <div className="studio-shell is-mock" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div className="mono" style={{ color: 'var(--accent-cyan)', fontSize: 12 }}>
-          Connecting to Vmotion Studio Host…
+      <div className="studio-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <div className="mono" style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
+          正在启动 Vmotion Studio…
         </div>
       </div>
     );
@@ -307,20 +275,12 @@ export const App: React.FC = () => {
         state.motionNodes.find((n) => typeof n.props.x === 'number' || typeof n.props.y === 'number');
       if (!node) return;
       if (typeof node.props.x === 'number') {
-        void ipcBridge.call('set_override', {
-          nodeId: node.id,
-          prop: 'x',
-          value: Math.round(node.props.x + dxPx),
-        });
+        void ipcBridge.call('set_override', { nodeId: node.id, prop: 'x', value: Math.round(node.props.x + dxPx) });
       }
       if (typeof node.props.y === 'number') {
-        void ipcBridge.call('set_override', {
-          nodeId: node.id,
-          prop: 'y',
-          value: Math.round(node.props.y + dyPx),
-        });
+        void ipcBridge.call('set_override', { nodeId: node.id, prop: 'y', value: Math.round(node.props.y + dyPx) });
       }
-    } else if (state.workspace === 'edit' || colorPageActive) {
+    } else {
       handleEditPatch({
         transform: {
           ...state.editInspector.transform,
@@ -332,23 +292,19 @@ export const App: React.FC = () => {
   };
 
   const handleStartExport = (cfg: ExportJobConfig) => {
-    setExportProgress({ jobId: 'starting', status: 'running', progress: 0.05, message: 'Initializing export…' });
+    setExportProgress({ jobId: 'starting', status: 'running', progress: 0.05, message: '正在初始化渲染导出…' });
     void ipcBridge.call('export_start', cfg).catch((err: Error) => {
       setExportProgress({ jobId: 'err', status: 'error', progress: 0, message: err.message });
     });
   };
 
-  const showSidebar = !zenMode && !sidebarCollapsed;
+  const showMediaPool = !zenMode;
   const showInspector = !zenMode && !inspectorCollapsed;
   const showBottom = !zenMode && !bottomCollapsed;
-  const effectiveBottomH = Math.max(
-    BOTTOM_MIN,
-    Math.min(BOTTOM_MAX, state.workspace === 'music' ? Math.max(bottomHeight, 248) : bottomHeight),
-  );
-  const layoutKey = `${zenMode}:${sidebarCollapsed}:${sidebarWidth}:${inspectorCollapsed}:${bottomCollapsed}:${inspectorWidth}:${effectiveBottomH}:${state.trust.trusted}:${state.workspace}`;
+  const effectiveBottomH = Math.max(BOTTOM_MIN, Math.min(BOTTOM_MAX, bottomHeight));
+  const layoutKey = `${zenMode}:${inspectorCollapsed}:${bottomCollapsed}:${inspectorWidth}:${effectiveBottomH}:${state.trust.trusted}:${state.workspace}`;
 
   const shellStyle = {
-    '--sidebar-w': `${sidebarWidth}px`,
     '--inspector-w': `${inspectorWidth}px`,
     '--bottom-h': `${effectiveBottomH}px`,
   } as React.CSSProperties;
@@ -357,7 +313,6 @@ export const App: React.FC = () => {
     <div
       className={[
         'studio-shell',
-        ipcBridge.isNativeHost ? '' : 'is-mock',
         resizeAxis === 'col' ? 'is-resizing' : '',
         resizeAxis === 'row' ? 'is-resizing-row' : '',
       ].join(' ')}
@@ -365,40 +320,21 @@ export const App: React.FC = () => {
     >
       <TopBar
         project={state.project}
-        activePage={colorPageActive ? 'color' : state.workspace}
+        leftTab={leftTab}
         transport={state.transport}
         trust={state.trust}
-        overrideCount={state.overrides.length}
-        theme={theme}
-        sidebarOpen={showSidebar}
         inspectorOpen={showInspector}
-        bottomOpen={showBottom}
         zenMode={zenMode}
-        onSelectPage={handleSelectResolvePage}
-        onToggleSidebar={() => {
-          setZenMode(false);
-          setSidebarCollapsed((v) => !v);
-        }}
+        onLeftTabChange={setLeftTab}
         onToggleInspector={() => {
           setZenMode(false);
           setInspectorCollapsed((v) => !v);
         }}
-        onToggleBottom={() => {
-          setZenMode(false);
-          setBottomCollapsed((v) => !v);
-        }}
         onToggleZen={() => setZenMode((v) => !v)}
         onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
-        onHoldToggle={() => void ipcBridge.call('set_agent_hold', { hold: !state.transport.agentOnHold })}
         onUndo={() => void ipcBridge.call('undo', {})}
         onRedo={() => void ipcBridge.call('redo', {})}
-        onOpenWriteback={openWriteback}
         onOpenExport={() => openExport()}
-        onOpenHome={() => setHomeOpen(true)}
-        onOpenMcp={() => setMcpOpen(true)}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        onOpenPalette={() => setPaletteOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
         onTrustWorkspace={() =>
           void ipcBridge.call('set_trust', { trusted: true, allowPythonLayer: true, allowWebLayer: true })
         }
@@ -409,34 +345,20 @@ export const App: React.FC = () => {
         }}
       />
 
+      {/* Top 50%: Left 50% Media Pool + Right 50% Matte Viewer (Inspector collapsed by default!) */}
       <main className="studio-middle">
-        {showSidebar && (
-          <>
-            <ResolveSidebar
-              state={state}
-              onSelectClip={(clipId) => {
-                void ipcBridge.call('select_clip', { clipId });
-                const c = state.timeline.clips.find((x) => x.id === clipId);
-                if (c) void ipcBridge.call('transport_seek', { frame: Math.round(c.startSec * state.transport.fps) });
-              }}
-              onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
-              onSelectForgeNode={(nodeId) => void ipcBridge.call('forge3d_select_node', { nodeId })}
-              onSelectPattern={(patternId) => void ipcBridge.call('music_select_pattern', { patternId })}
-              onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
-              onArmViewportTool={(tool) => setVpTool(tool)}
-              onExportBlender={() => void ipcBridge.call('forge3d_export_blender', { generatePy: true })}
-            />
-            <SplitHandle
-              orientation="vertical"
-              onDelta={(dx) =>
-                setSidebarWidth((w) => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w + dx)))
-              }
-              onReset={() => setSidebarWidth(SIDEBAR_DEFAULT)}
-              onCollapse={() => setSidebarCollapsed(true)}
-              onDraggingChange={(d) => setResizeAxis(d ? 'col' : null)}
-              collapseTitle="Collapse Left Drawer 折叠左侧池"
-            />
-          </>
+        {showMediaPool && (
+          <MediaPoolPane
+            tab={leftTab}
+            compact={showInspector}
+            state={state}
+            onNleOp={(op) => void ipcBridge.call('nle_op', op)}
+            onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
+            onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
+            onArmViewportTool={(tool) => setVpTool(tool)}
+            onOpenMcp={() => setMcpOpen(true)}
+            onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
+          />
         )}
 
         <ViewportOverlay
@@ -444,27 +366,16 @@ export const App: React.FC = () => {
           nativeFrameSeq={nativeFrameSeq}
           state={state}
           tool={vpTool}
-          zenMode={zenMode}
           layoutKey={layoutKey}
           onToolChange={setVpTool}
-          onQuickInbox={armQuickInbox}
-          onExitZen={() => setZenMode(false)}
-          onSeek={(frame) => void ipcBridge.call('transport_seek', { frame })}
-          onPlayToggle={() => void ipcBridge.call('transport_play', { playing: !state.transport.playing })}
-          onLoopToggle={() => void ipcBridge.call('transport_loop', { loop: !state.transport.loop })}
-          onStep={(delta) => void ipcBridge.call('transport_step', { delta })}
           onPreviewScale={(scale) => void ipcBridge.call('set_preview_scale', { scale })}
           onBoundsChange={handleBoundsChange}
           onViewportPointer={(payload) => void ipcBridge.call('viewport_pointer', payload)}
           onDragMoveSelected={handleDragMoveSelected}
-          volume={volume}
-          muted={muted}
-          onVolumeChange={handleVolumeChange}
           onSubmitInbox={(payload) => {
             void ipcBridge.call('inbox_create', payload).then(() => {
-              setInspectorTab('inbox');
-              setInspectorCollapsed(false);
-              pushToast('info', 'Canvas Inbox request queued for AI Agent');
+              setLeftTab('ai');
+              pushToast('info', '已派发画面批注到 AI Inbox');
             });
           }}
           onOpenDiagnostics={() => {
@@ -484,7 +395,7 @@ export const App: React.FC = () => {
               onReset={() => setInspectorWidth(INSPECTOR_DEFAULT)}
               onCollapse={() => setInspectorCollapsed(true)}
               onDraggingChange={(d) => setResizeAxis(d ? 'col' : null)}
-              collapseTitle="Collapse Inspector 折叠属性栏 (])"
+              collapseTitle="收起检查器"
             />
             <InspectorPanel
               state={state}
@@ -515,34 +426,9 @@ export const App: React.FC = () => {
             />
           </>
         )}
-
-        {!zenMode && inspectorCollapsed && (
-          <button
-            type="button"
-            className="dock-restore-btn right"
-            onClick={() => setInspectorCollapsed(false)}
-            title="Show Inspector (])"
-          >
-            <PanelRightIcon size={12} />
-            <span>Inspector</span>
-            <span className="kbd">]</span>
-          </button>
-        )}
-
-        {!zenMode && bottomCollapsed && (
-          <button
-            type="button"
-            className="dock-restore-btn bottom"
-            onClick={() => setBottomCollapsed(false)}
-            title="Show Timeline / Music Dock ([)"
-          >
-            <PanelBottomIcon size={12} />
-            <span>{state.workspace === 'music' ? 'Music DAW' : 'Timeline'}</span>
-            <span className="kbd">[</span>
-          </button>
-        )}
       </main>
 
+      {/* Bottom 45%: Middle Spine + Dual Timeline (or Color Deck / Music DAW) */}
       {showBottom && (
         <>
           <SplitHandle
@@ -550,12 +436,10 @@ export const App: React.FC = () => {
             onDelta={(dy) =>
               setBottomHeight((h) => Math.max(BOTTOM_MIN, Math.min(BOTTOM_MAX, h - dy)))
             }
-            onReset={() =>
-              setBottomHeight(state.workspace === 'music' ? BOTTOM_MUSIC_DEFAULT : BOTTOM_DEFAULT)
-            }
+            onReset={() => setBottomHeight(Math.round(window.innerHeight * 0.45))}
             onCollapse={() => setBottomCollapsed(true)}
             onDraggingChange={(d) => setResizeAxis(d ? 'row' : null)}
-            collapseTitle="Collapse Bottom Dock 折叠底栏 ([)"
+            collapseTitle="收起时间轴"
           />
 
           {colorPageActive ? (
@@ -580,6 +464,14 @@ export const App: React.FC = () => {
               transport={state.transport}
               forge3d={state.forge3d}
               theme={theme}
+              vpTool={vpTool}
+              volume={volume}
+              muted={muted}
+              onVpToolChange={setVpTool}
+              onVolumeChange={handleVolumeChange}
+              onPlayToggle={() => void ipcBridge.call('transport_play', { playing: !state.transport.playing })}
+              onLoopToggle={() => void ipcBridge.call('transport_loop', { loop: !state.transport.loop })}
+              onStep={(delta) => void ipcBridge.call('transport_step', { delta })}
               onSeek={(frame) => void ipcBridge.call('transport_seek', { frame })}
               onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
               onTrackToggle={(trackId, field) => void ipcBridge.call('track_toggle', { trackId, field })}
@@ -591,17 +483,13 @@ export const App: React.FC = () => {
         </>
       )}
 
-      <ProjectHome
-        open={homeOpen}
-        currentProjectName={state.project.name}
-        currentProjectPath={state.project.path}
-        onClose={() => setHomeOpen(false)}
-        onCreateTemplate={(template) => void ipcBridge.call('open_project', { template })}
-        onOpenLocal={() => {
-          setHomeOpen(false);
-          void ipcBridge.call('open_project', {});
-        }}
-        onOpenMcp={() => setMcpOpen(true)}
+      {/* Very Bottom 34px DaVinci Resolve 20 Page Bar */}
+      <ResolvePageBar
+        activePage={colorPageActive ? 'color' : state.workspace}
+        onSelectPage={handleSelectResolvePage}
+        onOpenDeliver={() => openExport()}
+        onOpenProjectManager={() => void ipcBridge.call('open_project', {})}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       <McpConnectModal

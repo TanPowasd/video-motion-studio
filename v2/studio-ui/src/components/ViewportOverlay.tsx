@@ -6,24 +6,19 @@ import type {
   ViewportBounds,
   ViewportTool,
 } from '../ipc/types';
-import { AlertIcon } from './Icons';
+import { AlertIcon, SafeFrameIcon } from './Icons';
 import { MockViewportCanvas } from './MockViewportCanvas';
-import { ViewportAiPopover, ViewportHud } from './ViewportHud';
+import { formatTimecode, ViewportAiPopover } from './ViewportHud';
+
+const SCALES: PreviewScale[] = ['1/1', '1/2', '1/4'];
 
 interface ViewportOverlayProps {
   isNativeHost: boolean;
   nativeFrameSeq: number;
   state: StudioState;
   tool: ViewportTool;
-  zenMode: boolean;
   layoutKey: string;
   onToolChange: (tool: ViewportTool) => void;
-  onQuickInbox: () => void;
-  onExitZen: () => void;
-  onSeek: (frame: number) => void;
-  onPlayToggle: () => void;
-  onLoopToggle: () => void;
-  onStep: (delta: number) => void;
   onPreviewScale: (scale: PreviewScale) => void;
   onBoundsChange: (bounds: ViewportBounds) => void;
   onViewportPointer: (payload: {
@@ -35,9 +30,6 @@ interface ViewportOverlayProps {
     wheel?: number;
   }) => void;
   onDragMoveSelected: (dxCanvasPx: number, dyCanvasPx: number) => void;
-  volume: number;
-  muted: boolean;
-  onVolumeChange: (volume: number, muted: boolean) => void;
   onSubmitInbox: (payload: InboxCreatePayload) => void;
   onOpenDiagnostics: () => void;
 }
@@ -52,22 +44,12 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   nativeFrameSeq,
   state,
   tool,
-  zenMode,
   layoutKey,
   onToolChange,
-  onQuickInbox,
-  onExitZen,
-  onSeek,
-  onPlayToggle,
-  onLoopToggle,
-  onStep,
   onPreviewScale,
   onBoundsChange,
   onViewportPointer,
   onDragMoveSelected,
-  volume,
-  muted,
-  onVolumeChange,
   onSubmitInbox,
   onOpenDiagnostics,
 }) => {
@@ -184,15 +166,12 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
         hasPaintedNativeRef.current = true;
       })
-      .catch((err) => {
-        if (mountedRef.current) {
-          console.warn('[vmotion-studio] viewport-frame fetch error:', err);
-          if (!hasPaintedNativeRef.current) {
-            retryTimerRef.current = window.setTimeout(() => {
-              retryTimerRef.current = null;
-              pullNativeFrameRef.current(seq);
-            }, 120);
-          }
+      .catch(() => {
+        if (mountedRef.current && !hasPaintedNativeRef.current) {
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            pullNativeFrameRef.current(seq);
+          }, 120);
         }
       })
       .finally(() => {
@@ -266,9 +245,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.vp-ai-popover, .vp-hud-top-center')) {
-      return;
-    }
+    if (target.closest('.vp-ai-popover, .vp-hud-top-center')) return;
     if (tool === 'orbit') {
       e.currentTarget.setPointerCapture(e.pointerId);
       orbitPrevRef.current = { x: e.clientX, y: e.clientY };
@@ -351,123 +328,146 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     inputRef.current?.focus();
   };
 
+  const masterStrip = state.music.mixer.find((m) => m.id === 'master') ?? state.music.mixer[0];
+  const peakL = transport.playing ? Math.round((masterStrip?.peakL ?? 0.55) * 100) : 0;
+  const peakR = transport.playing ? Math.round((masterStrip?.peakR ?? 0.52) * 100) : 0;
+
   return (
     <div className="resolve-viewer-col">
-      {/* V1 Calm Elevated Video Frame — Zero Noisy Telemetry Bar Above Video */}
-      <div className="resolve-viewer-chamber">
-        <section
-          id="viewport-slot"
-          ref={slotRef}
-          className={[isNativeHost ? '' : 'is-mock', draggingCanvas ? 'is-dragging' : ''].join(' ')}
-          onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
-          onPointerMove={tool === 'select' || tool === 'orbit' ? handleStagePointerMove : undefined}
-          onPointerUp={tool === 'select' || tool === 'orbit' ? handleStagePointerUp : undefined}
-          onWheel={handleWheel}
-        >
-        {isNativeHost ? (
-          <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
-        ) : (
-          <MockViewportCanvas state={state} orbit={mockOrbit} />
-        )}
-
-        {safeArea && (
-          <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(84,152,216,0.58)" strokeWidth="0.22" strokeDasharray="1.2 1" />
-            <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(220,58,62,0.58)" strokeWidth="0.22" strokeDasharray="1 1" />
-            <line x1="50" y1="47.5" x2="50" y2="52.5" stroke="rgba(84,152,216,0.6)" strokeWidth="0.22" />
-            <line x1="47.5" y1="50" x2="52.5" y2="50" stroke="rgba(84,152,216,0.6)" strokeWidth="0.22" />
-          </svg>
-        )}
-
-        {(tool === 'box' || tool === 'brush') && (
-          <svg
-            className="vp-draw-surface"
-            viewBox="0 0 1000 1000"
-            preserveAspectRatio="none"
-            onPointerDown={handleDrawPointerDown}
-            onPointerMove={handleDrawPointerMove}
-            onPointerUp={handleDrawPointerUp}
+      {/* Slim 28px DaVinci Viewer Top Strip */}
+      <div className="dr-viewer-topstrip">
+        <div className="topbar-group">
+          {SCALES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`resolve-tl-tool mono ${transport.previewScale === s ? 'active' : ''}`}
+              onClick={() => onPreviewScale(s)}
+              title="预览分辨率比例"
+            >
+              {s}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`icon-btn ${safeArea ? 'active' : ''}`}
+            onClick={() => setSafeArea((v) => !v)}
+            title="安全框参考线"
           >
-            {boxNorm && (
-              <rect
-                x={boxNorm.x * 1000}
-                y={boxNorm.y * 1000}
-                width={boxNorm.w * 1000}
-                height={boxNorm.h * 1000}
-                rx="4"
-                fill="rgba(84, 152, 216, 0.16)"
-                stroke="#5498D8"
-                strokeWidth="2.4"
-                strokeDasharray="8 5"
-              />
-            )}
-            {strokes.map((pts, idx) => (
-              <polyline
-                key={idx}
-                fill="none"
-                stroke="rgba(220, 58, 62, 0.88)"
-                strokeWidth="16"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={pts.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
-              />
-            ))}
-          </svg>
-        )}
+            <SafeFrameIcon size={12} />
+          </button>
+        </div>
 
-        {hotReloadError && (
-          <div className="vp-hud-top-center">
-            <div className="vp-error-banner" role="status">
-              <AlertIcon size={13} />
-              <span className="tag crimson">Last-Good Frame</span>
-              <span className="vp-error-text mono">
-                {hotReloadError.file}:{hotReloadError.line}:{hotReloadError.col} — {hotReloadError.message}
-              </span>
-              <button type="button" className="pill-btn" onClick={onOpenDiagnostics}>
-                Inspect 定位
-              </button>
-            </div>
-          </div>
-        )}
-
-        <ViewportAiPopover
-          tool={tool}
-          hasMask={hasMask}
-          promptText={promptText}
-          inputRef={inputRef}
-          onPromptChange={setPromptText}
-          onAppendChip={appendChip}
-          onSubmitInbox={submitInbox}
-          onCancelMask={() => {
-            clearMask();
-            onToolChange('select');
-          }}
-        />
-      </section>
+        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+          {formatTimecode(transport.frame, transport.fps)}
+        </span>
       </div>
 
-      {/* Docked DaVinci Scrubber, Transport & Volume Controls */}
-      <ViewportHud
-        tool={tool}
-        transport={transport}
-        safeArea={safeArea}
-        zenMode={zenMode}
-        volume={volume}
-        muted={muted}
-        onVolumeChange={onVolumeChange}
-        onToolChange={(next) => {
-          clearMask();
-          onToolChange(next);
-        }}
-        onQuickInbox={onQuickInbox}
-        onSeek={onSeek}
-        onPlayToggle={onPlayToggle}
-        onLoopToggle={onLoopToggle}
-        onStep={onStep}
-        onPreviewScale={onPreviewScale}
-        onToggleSafeArea={() => setSafeArea((v) => !v)}
-        onExitZen={onExitZen}
-      />
+      {/* Main Viewer Chamber + Far-Right 24px Vertical Stereo dB Meter */}
+      <div className="dr-viewer-main">
+        <div className="resolve-viewer-chamber">
+          <section
+            id="viewport-slot"
+            ref={slotRef}
+            className={[isNativeHost ? '' : 'is-mock', draggingCanvas ? 'is-dragging' : ''].join(' ')}
+            onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
+            onPointerMove={tool === 'select' || tool === 'orbit' ? handleStagePointerMove : undefined}
+            onPointerUp={tool === 'select' || tool === 'orbit' ? handleStagePointerUp : undefined}
+            onWheel={handleWheel}
+          >
+            {isNativeHost ? (
+              <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
+            ) : (
+              <MockViewportCanvas state={state} orbit={mockOrbit} />
+            )}
+
+            {safeArea && (
+              <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(220,220,226,0.35)" strokeWidth="0.22" strokeDasharray="1.2 1" />
+                <rect x="10" y="10" width="80" height="80" fill="none" stroke="rgba(220,220,226,0.22)" strokeWidth="0.22" strokeDasharray="1 1" />
+              </svg>
+            )}
+
+            {(tool === 'box' || tool === 'brush') && (
+              <svg
+                className="vp-draw-surface"
+                viewBox="0 0 1000 1000"
+                preserveAspectRatio="none"
+                onPointerDown={handleDrawPointerDown}
+                onPointerMove={handleDrawPointerMove}
+                onPointerUp={handleDrawPointerUp}
+              >
+                {boxNorm && (
+                  <rect
+                    x={boxNorm.x * 1000}
+                    y={boxNorm.y * 1000}
+                    width={boxNorm.w * 1000}
+                    height={boxNorm.h * 1000}
+                    rx="3"
+                    fill="rgba(76, 134, 196, 0.16)"
+                    stroke="#7db0e3"
+                    strokeWidth="2.2"
+                    strokeDasharray="8 5"
+                  />
+                )}
+                {strokes.map((pts, idx) => (
+                  <polyline
+                    key={idx}
+                    fill="none"
+                    stroke="rgba(201, 72, 68, 0.85)"
+                    strokeWidth="16"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={pts.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
+                  />
+                ))}
+              </svg>
+            )}
+
+            {hotReloadError && (
+              <div className="vp-hud-top-center">
+                <div className="vp-error-banner" role="status">
+                  <AlertIcon size={12} />
+                  <span className="vp-error-text mono">
+                    {hotReloadError.file}:{hotReloadError.line} — {hotReloadError.message}
+                  </span>
+                  <button type="button" className="pill-btn" onClick={onOpenDiagnostics}>
+                    定位
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <ViewportAiPopover
+              tool={tool}
+              hasMask={hasMask}
+              promptText={promptText}
+              inputRef={inputRef}
+              onPromptChange={setPromptText}
+              onAppendChip={appendChip}
+              onSubmitInbox={submitInbox}
+              onCancelMask={() => {
+                clearMask();
+                onToolChange('select');
+              }}
+            />
+          </section>
+        </div>
+
+        {/* Exact DaVinci Resolve 20 Ultra-Thin Far-Right Vertical dB Audio Meter */}
+        <aside className="dr-vmeter" aria-label="音频电平表" title="立体声主输出电平">
+          <span className="dr-vmeter-scale">0</span>
+          <div className="dr-vmeter-bars">
+            <div className="dr-vmeter-col">
+              <div className="dr-vmeter-fill" style={{ height: `${peakL}%` }} />
+            </div>
+            <div className="dr-vmeter-col">
+              <div className="dr-vmeter-fill" style={{ height: `${peakR}%` }} />
+            </div>
+          </div>
+          <span className="dr-vmeter-scale">-45</span>
+        </aside>
+      </div>
     </div>
   );
 };

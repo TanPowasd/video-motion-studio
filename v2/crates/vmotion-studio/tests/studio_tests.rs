@@ -655,3 +655,56 @@ fn shared_frame_protocol_serves_live_gpu_rgba8_packet_and_auto_trusts_default_st
     let hh = u32::from_le_bytes(hbody[4..8].try_into().expect("half height"));
     assert_eq!((hw, hh), (640, 360));
 }
+
+#[test]
+fn nle_import_media_and_append_clip_roundtrip() {
+    let tmp = TempDirGuard::new("import_media");
+    let entry = create_starter_project("nle-empty", tmp.path()).expect("create empty nle project");
+    let mut bridge = StudioBridge::open(Some(&entry), None, true).expect("open empty nle");
+
+    let initial = ipc(&mut bridge, "get_state", json!({}));
+    assert_eq!(initial["workspace"], "edit");
+    assert_eq!(initial["timeline"]["mediaPool"].as_array().map_or(99, Vec::len), 0);
+
+    // Create a real local PNG asset to import
+    let sample_png = tmp.path().join("hero_shot.png");
+    let rgba = [28u8, 120, 210, 255].repeat(64 * 36);
+    vmotion_media::write_png(&sample_png, 64, 36, &rgba).expect("write test png");
+
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({
+            "op": "import_media",
+            "paths": [sample_png.to_string_lossy()],
+            "autoAppend": true
+        }),
+    );
+
+    let after = ipc(&mut bridge, "get_state", json!({}));
+    let pool = after["timeline"]["mediaPool"].as_array().expect("mediaPool array");
+    assert_eq!(pool.len(), 1);
+    assert_eq!(pool[0]["kind"], "image");
+    assert_eq!(pool[0]["name"], "hero_shot.png");
+    let clips = after["timeline"]["clips"].as_array().expect("clips array");
+    assert!(
+        clips.iter().any(|c| c["trackId"] == "V1" && c["label"] == "hero_shot.png"),
+        "imported image should be appended onto V1: {clips:?}"
+    );
+
+    // Add subtitle & adjustment layer with zero code
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "add_subtitle", "text": "主标题", "startSec": 0.5, "durationSec": 2.5 }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "add_adjustment", "label": "胶片调色层", "startSec": 0.0, "durationSec": 5.0 }),
+    );
+    let with_layers = ipc(&mut bridge, "get_state", json!({}));
+    let tracks = with_layers["timeline"]["tracks"].as_array().expect("tracks");
+    assert!(tracks.iter().any(|t| t["id"] == "SUB1"));
+    assert!(tracks.iter().any(|t| t["id"] == "ADJ1"));
+}

@@ -82,10 +82,22 @@ export interface TimelineMarker {
   color: string;
 }
 
+export interface MediaPoolItem {
+  id: string;
+  name: string;
+  kind: 'video' | 'audio' | 'image' | 'lut';
+  path: string;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  hasAudio: boolean;
+}
+
 export interface TimelineState {
   tracks: TimelineTrack[];
   clips: TimelineClip[];
   markers: TimelineMarker[];
+  mediaPool?: MediaPoolItem[];
   selectedClipId: string | null;
   inSec: number;
   outSec: number;
@@ -173,6 +185,10 @@ export type NleOp =
   | { op: 'split_av_jl_cut'; clipId: string; audioHeadDeltaSec: number; audioTailDeltaSec: number }
   | { op: 'auto_silence_cut'; clipId: string; thresholdDb: number; minSilenceSec: number }
   | { op: 'auto_beat_assembly'; trackId: string }
+  | { op: 'import_media'; paths?: string[]; autoAppend?: boolean }
+  | { op: 'append_clip'; mediaId: string; trackId?: string; startSec?: number }
+  | { op: 'add_subtitle'; text: string; startSec?: number; durationSec?: number }
+  | { op: 'add_adjustment'; label?: string; startSec?: number; durationSec?: number }
   | { op: 'update_clip_effect'; clipId: string; patch: Partial<EditInspectorState> };
 
 export interface MotionNode {

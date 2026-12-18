@@ -1,8 +1,8 @@
 import type { TimelineClip, TimelineState } from '../ipc/types';
 import type { StudioTheme } from './TopBar';
 
-export const RULER_H = 26;
-export const TRACK_H = 36;
+export const RULER_H = 24;
+export const TRACK_H = 38;
 
 export type TimelineDrag =
   | { kind: 'scrub' }
@@ -81,24 +81,24 @@ export function drawTimelineCanvas({
         hoverPillText: '#FFFFFF',
       }
     : {
-        bg: '#0e0f11',
-        ruler: '#141518',
-        rulerBorder: '#26282d',
-        rowEven: '#111215',
-        rowOdd: '#141519',
-        rowBorder: '#222429',
-        barLine: 'rgba(236,233,227,0.08)',
-        beatLine: 'rgba(236,233,227,0.03)',
-        tickBar: '#8e8c87',
-        tickSub: '#3c3f46',
-        tickText: '#8e8c87',
-        markerBg: 'rgba(28,29,33,0.95)',
-        clipText: '#ece9e3',
-        mutedOverlay: 'rgba(14,15,17,0.62)',
-        playhead: '#ff8a5b',
-        hoverLine: 'rgba(236,233,227,0.2)',
-        hoverPillBg: '#24262b',
-        hoverPillText: '#ece9e3',
+        bg: '#1a1a1d',
+        ruler: '#18181b',
+        rulerBorder: '#131315',
+        rowEven: '#1a1a1d',
+        rowOdd: '#1c1c20',
+        rowBorder: '#232328',
+        barLine: 'rgba(255,255,255,0.055)',
+        beatLine: 'rgba(255,255,255,0.02)',
+        tickBar: '#565660',
+        tickSub: '#2d2d34',
+        tickText: '#6c6c76',
+        markerBg: 'rgba(30,30,35,0.95)',
+        clipText: '#dcdce2',
+        mutedOverlay: 'rgba(20,20,24,0.62)',
+        playhead: '#dcdce2',
+        hoverLine: 'rgba(255,255,255,0.16)',
+        hoverPillBg: '#26262a',
+        hoverPillText: '#dcdce2',
       };
 
   ctx.save();
@@ -197,11 +197,11 @@ export function drawTimelineCanvas({
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x, y, cw, ch, 7);
-    ctx.fillStyle = isLight ? `${clip.color}2a` : `${clip.color}36`;
+    ctx.roundRect(x, y, cw, ch, 2);
+    ctx.fillStyle = isLight ? `${clip.color}2a` : `${clip.color}44`;
     ctx.fill();
-    ctx.lineWidth = isSel ? 1.6 : isHover ? 1.2 : 1;
-    ctx.strokeStyle = isSel ? '#ff8a5b' : isHover ? '#c6c3bd' : `${clip.color}99`;
+    ctx.lineWidth = isSel ? 1.4 : 1;
+    ctx.strokeStyle = isSel ? '#dcdce2' : isHover ? '#9c9ca5' : `${clip.color}88`;
     ctx.stroke();
     ctx.clip();
 
@@ -287,26 +287,23 @@ export function drawTimelineCanvas({
     ctx.restore();
   }
 
-  // Glowing playhead
+  // Clean DaVinci Resolve 20 silver-white hairline playhead (no neon glow)
   const phX = playheadSec * pxPerSec;
   ctx.save();
   ctx.strokeStyle = pal.playhead;
-  ctx.lineWidth = 1.6;
-  ctx.shadowColor = pal.playhead;
-  ctx.shadowBlur = 8;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(phX + 0.5, 0);
   ctx.lineTo(phX + 0.5, height);
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   ctx.fillStyle = pal.playhead;
   ctx.beginPath();
-  ctx.moveTo(phX - 6, 0);
-  ctx.lineTo(phX + 6, 0);
-  ctx.lineTo(phX + 6, 8);
-  ctx.lineTo(phX, 14);
-  ctx.lineTo(phX - 6, 8);
+  ctx.moveTo(phX - 4.5, 0);
+  ctx.lineTo(phX + 4.5, 0);
+  ctx.lineTo(phX + 4.5, 5);
+  ctx.lineTo(phX, 10);
+  ctx.lineTo(phX - 4.5, 5);
   ctx.closePath();
   ctx.fill();
   ctx.restore();

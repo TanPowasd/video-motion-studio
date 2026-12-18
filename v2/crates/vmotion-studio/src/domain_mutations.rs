@@ -7,8 +7,13 @@ pub use crate::domain_mutations_media::*;
 
 use crate::ipc_types::EditInspectorState;
 use serde_json::Value as JsonValue;
+use std::path::Path;
 use vmotion_core::{Easing, HdrColor, VectorMaskShape};
-use vmotion_nle::{AnimValue, NleEditOp, NleSequenceSpec, SpeedKeyframe, apply_nle_op};
+use vmotion_nle::{
+    AdjustmentClipSpec, AdjustmentTrackSpec, AnimValue, AudioTrackSpec, MediaKind, MediaPoolItem,
+    NleAudioClip, NleEditOp, NleSequenceSpec, NleVideoClip, SpeedKeyframe, SubtitleCueSpec,
+    SubtitleTrackSpec, VideoTrackSpec, apply_nle_op,
+};
 use vmotion_project::{LayerKindSpec, load_project, resolve_asset_path};
 use vmotion_service::{EditActor, ProjectJournal, ProjectKind, ProjectSession};
 
@@ -25,7 +30,8 @@ pub fn apply_studio_nle_op(
 
     let mut seq_opt = session.active().resolve_nle_sequence().ok().flatten();
     if let Some(ref mut seq) = seq_opt {
-        let summary = mutate_nle_sequence(seq, op_name, params)?;
+        let project_dir = session.project_dir().to_path_buf();
+        let summary = mutate_nle_sequence(seq, &project_dir, op_name, params)?;
         persist_nle_sequence(session, seq, &summary)?;
         let _ = session.reload_candidate();
         return Ok(summary);
@@ -104,6 +110,7 @@ pub fn apply_track_toggle(
 
 fn mutate_nle_sequence(
     seq: &mut NleSequenceSpec,
+    project_dir: &Path,
     op_name: &str,
     params: &JsonValue,
 ) -> Result<String, String> {
@@ -313,8 +320,312 @@ fn mutate_nle_sequence(
             apply_clip_effect_patch(seq, clip_id, patch)?;
             Ok(format!("Updated effects on clip {clip_id}"))
         }
+        "import_media" => import_media_into_sequence(seq, project_dir, params),
+        "append_clip" => append_media_clip_to_sequence(seq, params),
+        "add_subtitle" => add_subtitle_cue_to_sequence(seq, params),
+        "add_adjustment" => add_adjustment_clip_to_sequence(seq, params),
         other => Err(format!("unknown nle_op '{other}'")),
     }
+}
+
+fn import_media_into_sequence(
+    seq: &mut NleSequenceSpec,
+    project_dir: &Path,
+    params: &JsonValue,
+) -> Result<String, String> {
+    let raw_paths: Vec<String> = params
+        .get("paths")
+        .and_then(JsonValue::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(JsonValue::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    if raw_paths.is_empty() {
+        return Err("import_media requires at least one file path".to_owned());
+    }
+    let auto_append = params
+        .get("autoAppend")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+
+    let media_dir = project_dir.join("media");
+    std::fs::create_dir_all(&media_dir)
+        .map_err(|e| format!("failed to create media directory: {e}"))?;
+
+    let mut imported_ids = Vec::new();
+    for raw in raw_paths {
+        let src = Path::new(&raw);
+        if !src.exists() {
+            return Err(format!("media file not found: {raw}"));
+        }
+        let file_name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("clip.mp4")
+            .to_owned();
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+
+        // Copy into project_dir/media/ with collision-safe name so the project stays self-contained.
+        let mut dest_name = file_name.clone();
+        let mut dest = media_dir.join(&dest_name);
+        if dest != src && dest.exists() {
+            let stem = src
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("media");
+            let mut suffix = 2u32;
+            while dest.exists() {
+                dest_name = if ext.is_empty() {
+                    format!("{stem}_{suffix}")
+                } else {
+                    format!("{stem}_{suffix}.{ext}")
+                };
+                dest = media_dir.join(&dest_name);
+                suffix += 1;
+            }
+        }
+        if dest != src {
+            std::fs::copy(src, &dest)
+                .map_err(|e| format!("failed to copy '{}' into media pool: {e}", src.display()))?;
+        }
+        let rel_path = format!("media/{dest_name}");
+
+        let base_id: String = src
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("media")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+            .collect();
+        let mut media_id = if base_id.trim_matches('_').is_empty() {
+            format!("media_{:02}", seq.media_pool.len() + 1)
+        } else {
+            base_id
+        };
+        let mut idx = 2u32;
+        while seq.media_pool.contains_key(&media_id) {
+            media_id = format!("{}_{idx}", media_id.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_'));
+            idx += 1;
+        }
+
+        let item = match ext.as_str() {
+            "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tif" | "tiff" => {
+                let mut img = MediaPoolItem::image(media_id.clone(), rel_path);
+                img.duration_sec = Some(5.0);
+                img
+            }
+            "wav" | "mp3" | "flac" | "ogg" | "m4a" | "aac" => {
+                let dur = vmotion_media::probe_video(&dest)
+                    .ok()
+                    .map(|m| m.duration_sec)
+                    .filter(|d| *d > 0.05)
+                    .or(Some(8.0));
+                MediaPoolItem::audio(media_id.clone(), rel_path, dur)
+            }
+            "cube" => MediaPoolItem::lut(media_id.clone(), rel_path),
+            _ => {
+                let probed = vmotion_media::probe_video(&dest).ok();
+                let dur = probed
+                    .as_ref()
+                    .map(|m| m.duration_sec)
+                    .filter(|d| *d > 0.05)
+                    .or(Some(6.0));
+                let mut v = MediaPoolItem::video(media_id.clone(), rel_path, dur);
+                if let Some(meta) = probed {
+                    if meta.width > 0 {
+                        v.width = Some(meta.width);
+                    }
+                    if meta.height > 0 {
+                        v.height = Some(meta.height);
+                    }
+                    v.has_audio = meta.has_audio;
+                }
+                v
+            }
+        };
+
+        seq.media_pool.insert(media_id.clone(), item);
+        imported_ids.push(media_id);
+    }
+
+    if auto_append {
+        for mid in &imported_ids {
+            let _ = append_media_clip_to_sequence(seq, &serde_json::json!({ "mediaId": mid }));
+        }
+    }
+
+    Ok(format!("已导入 {} 个媒体到媒体池", imported_ids.len()))
+}
+
+fn append_media_clip_to_sequence(
+    seq: &mut NleSequenceSpec,
+    params: &JsonValue,
+) -> Result<String, String> {
+    let media_id = params
+        .get("mediaId")
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| "append_clip missing mediaId".to_owned())?;
+    let item = seq
+        .media_pool
+        .get(media_id)
+        .cloned()
+        .ok_or_else(|| format!("media '{media_id}' not found in media pool"))?;
+
+    let dur = item.duration_sec.unwrap_or(5.0).max(0.25);
+    let label = Path::new(&item.path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(media_id)
+        .to_owned();
+    let explicit_start = params.get("startSec").and_then(JsonValue::as_f64);
+
+    match item.kind {
+        MediaKind::Audio => {
+            if seq.audio_tracks.is_empty() {
+                seq.audio_tracks.push(AudioTrackSpec::new("A1", "Audio 1"));
+            }
+            let tr = &mut seq.audio_tracks[0];
+            let start = explicit_start.unwrap_or_else(|| {
+                tr.clips
+                    .iter()
+                    .map(|c| c.timeline_start + c.duration)
+                    .fold(0.0_f64, f64::max)
+            });
+            let cid = format!("aclip_{}_{}", tr.clips.len() + 1, media_id);
+            let mut clip = NleAudioClip::new(cid, media_id, start, dur);
+            clip.label = label.clone();
+            tr.clips.push(clip);
+            Ok(format!("已将音频 '{label}' 追加到 A1"))
+        }
+        MediaKind::Video | MediaKind::Image => {
+            if seq.video_tracks.is_empty() {
+                seq.video_tracks.push(VideoTrackSpec::new("V1", "Video 1"));
+            }
+            let target_track_id = params.get("trackId").and_then(JsonValue::as_str);
+            let v_idx = target_track_id
+                .and_then(|tid| seq.video_tracks.iter().position(|t| t.id == tid))
+                .unwrap_or(0);
+            let vt = &mut seq.video_tracks[v_idx];
+            let start = explicit_start.unwrap_or_else(|| {
+                vt.clips
+                    .iter()
+                    .map(|c| c.timeline_start + c.duration)
+                    .fold(0.0_f64, f64::max)
+            });
+            let cid = format!("vclip_{}_{}", vt.clips.len() + 1, media_id);
+            let mut clip = NleVideoClip::new(cid.clone(), media_id, start, dur);
+            clip.label = label.clone();
+
+            if item.kind == MediaKind::Video && item.has_audio {
+                if seq.audio_tracks.is_empty() {
+                    seq.audio_tracks.push(AudioTrackSpec::new("A1", "Audio 1"));
+                }
+                let at = &mut seq.audio_tracks[0];
+                let aid = format!("aclip_{}_{}", at.clips.len() + 1, media_id);
+                let mut aclip = NleAudioClip::new(aid.clone(), media_id, start, dur);
+                aclip.label = label.clone();
+                aclip.linked_video_clip_id = Some(cid);
+                clip.linked_audio_clip_id = Some(aid);
+                at.clips.push(aclip);
+            }
+
+            vt.clips.push(clip);
+            Ok(format!("已将 '{label}' 追加到 {}", vt.id))
+        }
+        MediaKind::Lut => {
+            if seq.adjustment_tracks.is_empty() {
+                seq.adjustment_tracks
+                    .push(AdjustmentTrackSpec::new("ADJ1", "Color Grade"));
+            }
+            let adj_dur = seq.duration_sec().max(5.0);
+            let at = &mut seq.adjustment_tracks[0];
+            let start = explicit_start.unwrap_or(0.0);
+            let mut clip = AdjustmentClipSpec::new(
+                format!("lut_{}_{}", at.clips.len() + 1, media_id),
+                start,
+                adj_dur,
+            );
+            clip.lut_id = Some(media_id.to_owned());
+            clip.label = label.clone();
+            at.clips.push(clip);
+            Ok(format!("已应用 LUT '{label}' 到调整层 ADJ1"))
+        }
+    }
+}
+
+fn add_subtitle_cue_to_sequence(
+    seq: &mut NleSequenceSpec,
+    params: &JsonValue,
+) -> Result<String, String> {
+    let text = params
+        .get("text")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("新标题字幕")
+        .to_owned();
+    let start = params
+        .get("startSec")
+        .and_then(JsonValue::as_f64)
+        .unwrap_or(0.0)
+        .max(0.0);
+    let dur = params
+        .get("durationSec")
+        .and_then(JsonValue::as_f64)
+        .unwrap_or(3.0)
+        .max(0.25);
+
+    if seq.subtitle_tracks.is_empty() {
+        seq.subtitle_tracks
+            .push(SubtitleTrackSpec::new("SUB1", "字幕与标题"));
+    }
+    let st = &mut seq.subtitle_tracks[0];
+    let cid = format!("sub_{}", st.cues.len() + 1);
+    st.cues.push(SubtitleCueSpec {
+        id: cid,
+        start_sec: start,
+        end_sec: start + dur,
+        text: text.clone(),
+        words: Vec::new(),
+        style: None,
+    });
+    Ok(format!("已添加字幕 '{text}' 到 SUB1"))
+}
+
+fn add_adjustment_clip_to_sequence(
+    seq: &mut NleSequenceSpec,
+    params: &JsonValue,
+) -> Result<String, String> {
+    let label = params
+        .get("label")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("调色调整层")
+        .to_owned();
+    let start = params
+        .get("startSec")
+        .and_then(JsonValue::as_f64)
+        .unwrap_or(0.0)
+        .max(0.0);
+    let dur = params
+        .get("durationSec")
+        .and_then(JsonValue::as_f64)
+        .unwrap_or(4.0)
+        .max(0.25);
+
+    if seq.adjustment_tracks.is_empty() {
+        seq.adjustment_tracks
+            .push(AdjustmentTrackSpec::new("ADJ1", "调整图层"));
+    }
+    let at = &mut seq.adjustment_tracks[0];
+    let mut clip = AdjustmentClipSpec::new(format!("adj_{}", at.clips.len() + 1), start, dur);
+    clip.label = label.clone();
+    at.clips.push(clip);
+    Ok(format!("已添加调整图层 '{label}' 到 ADJ1"))
 }
 
 fn apply_clip_effect_patch(
@@ -514,6 +825,7 @@ fn persist_nle_sequence(
                 {
                     if inline_slot.is_some() {
                         *inline_slot = Some(Box::new(seq.clone()));
+                        spec.duration_sec = spec.duration_sec.max(seq.duration_sec().max(1.0));
                         let pretty =
                             serde_json::to_string_pretty(&spec).map_err(|e| e.to_string())?;
                         journal

@@ -24,12 +24,74 @@ pub(crate) fn handle_nle_op(
     bridge: &mut StudioBridge,
     params: &JsonValue,
 ) -> Result<JsonValue, String> {
+    let op_name = params.get("op").and_then(JsonValue::as_str).unwrap_or("");
+    let mut effective_params = params.clone();
+
+    if op_name == "import_media" {
+        let has_paths = effective_params
+            .get("paths")
+            .and_then(JsonValue::as_array)
+            .is_some_and(|a| !a.is_empty());
+        if !has_paths && !bridge.headless_mode {
+            let picked = rfd::FileDialog::new()
+                .set_title("导入媒体文件 (视频 / 图片 / 音频 / 3D LUT)")
+                .add_filter(
+                    "媒体文件",
+                    &[
+                        "mp4", "mov", "mkv", "webm", "avi", "m4v", "png", "jpg", "jpeg", "webp",
+                        "bmp", "wav", "mp3", "flac", "ogg", "m4a", "cube",
+                    ],
+                )
+                .pick_files();
+            let Some(files) = picked else {
+                return Ok(json!({ "ok": true, "cancelled": true }));
+            };
+            if files.is_empty() {
+                return Ok(json!({ "ok": true, "cancelled": true }));
+            }
+            let path_vals: Vec<JsonValue> = files
+                .into_iter()
+                .map(|p| JsonValue::String(p.to_string_lossy().into_owned()))
+                .collect();
+            if let Some(obj) = effective_params.as_object_mut() {
+                obj.insert("paths".to_owned(), JsonValue::Array(path_vals));
+            }
+        }
+    }
+
+    // If the user initiates a real human NLE action (import media, add title, add adjustment)
+    // while sitting on a TSX starter without an NLE sequence, transparently open a clean trusted
+    // NLE editing project so importing media ALWAYS works on the very first click!
+    let needs_nle = matches!(op_name, "import_media" | "add_subtitle" | "add_adjustment");
+    if needs_nle {
+        let has_nle = bridge
+            .service
+            .session()
+            .and_then(|s| s.active().resolve_nle_sequence().ok().flatten())
+            .is_some();
+        if !has_nle {
+            let dir = std::env::temp_dir().join(format!(
+                "vmotion-studio-edit-{}",
+                now_epoch_ms() % 1_000_000
+            ));
+            let entry = crate::starter_project::create_starter_project("nle-empty", &dir)?;
+            let _ = bridge.service.set_workspace_trust(
+                &dir,
+                true,
+                true,
+                true,
+                Some("Studio NLE workspace".to_owned()),
+            );
+            bridge.open_project_path(&entry)?;
+        }
+    }
+
     let summary = {
         let sess = bridge
             .service
             .session_mut()
             .ok_or_else(|| "no project is currently open".to_owned())?;
-        apply_studio_nle_op(sess, params, &mut bridge.fallback_inspector)?
+        apply_studio_nle_op(sess, &effective_params, &mut bridge.fallback_inspector)?
     };
     bridge.rebuild_audio_player(true);
     bridge.refresh_frame_eval_cache();
