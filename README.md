@@ -217,4 +217,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\verify-release.ps1
 - [studio-ui/IPC_PROTOCOL.md](studio-ui/IPC_PROTOCOL.md) — 混合原生 Studio IPC 协议契约
 - [docs/](docs/) — 底层架构、HDR Render Graph、AI 创作模型与人机协同深度设计文档
 
-Vmotion v2 采用 **Apache-2.0** 协议开源（见根目录 [../LICENSE](../LICENSE)）。
+Vmotion v2 采用 **Apache-2.0** 协议开源（见根目录 [LICENSE](LICENSE)）。

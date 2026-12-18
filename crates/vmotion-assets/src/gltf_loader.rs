@@ -254,8 +254,8 @@ pub fn build_minimal_glb_bytes(mesh: &RtMesh, material_json: &str) -> Vec<u8> {
 
     let norm_offset = bin.len();
     for v in &mesh.vertices {
-        for k in 0..3 {
-            bin.extend_from_slice(&v.normal[k].to_le_bytes());
+        for n in v.normal {
+            bin.extend_from_slice(&n.to_le_bytes());
         }
     }
     let norm_len = bin.len() - norm_offset;
