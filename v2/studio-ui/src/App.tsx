@@ -22,6 +22,8 @@ import { MusicWorkspace } from './components/MusicWorkspace';
 import { InspectorPanel } from './components/InspectorPanel';
 import { WritebackModal } from './components/WritebackModal';
 import { ExportModal } from './components/ExportModal';
+import { ProjectHome } from './components/ProjectHome';
+import { McpConnectModal } from './components/McpConnectModal';
 import { SplitHandle } from './components/SplitHandle';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { buildPaletteCommands } from './components/paletteCommands';
@@ -73,6 +75,9 @@ export const App: React.FC = () => {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [homeOpen, setHomeOpen] = useState(false);
+  const [homeInitialized, setHomeInitialized] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
 
   const [writebackOpen, setWritebackOpen] = useState(false);
   const [writebackLoading, setWritebackLoading] = useState(false);
@@ -110,7 +115,13 @@ export const App: React.FC = () => {
     ipcBridge
       .call('get_state', {})
       .then((snap) => {
-        if (mounted) setState(snap);
+        if (mounted) {
+          setState(snap);
+          if (!homeInitialized && snap.project.path.includes('vmotion-studio-default-tsx')) {
+            setHomeOpen(true);
+          }
+          setHomeInitialized(true);
+        }
       })
       .catch((err: Error) => pushToast('error', err.message));
 
@@ -235,6 +246,8 @@ export const App: React.FC = () => {
     onEscape: useCallback(() => {
       setPaletteOpen(false);
       setShortcutsOpen(false);
+      setHomeOpen(false);
+      setMcpOpen(false);
       setWritebackOpen(false);
       setExportOpen(false);
       setVpTool('select');
@@ -381,6 +394,8 @@ export const App: React.FC = () => {
         onRedo={() => void ipcBridge.call('redo', {})}
         onOpenWriteback={openWriteback}
         onOpenExport={() => openExport()}
+        onOpenHome={() => setHomeOpen(true)}
+        onOpenMcp={() => setMcpOpen(true)}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -575,6 +590,28 @@ export const App: React.FC = () => {
           )}
         </>
       )}
+
+      <ProjectHome
+        open={homeOpen}
+        currentProjectName={state.project.name}
+        currentProjectPath={state.project.path}
+        onClose={() => setHomeOpen(false)}
+        onCreateTemplate={(template) => void ipcBridge.call('open_project', { template })}
+        onOpenLocal={() => {
+          setHomeOpen(false);
+          void ipcBridge.call('open_project', {});
+        }}
+        onOpenMcp={() => setMcpOpen(true)}
+      />
+
+      <McpConnectModal
+        open={mcpOpen}
+        projectPath={state.project.path}
+        entryFile={state.project.entryFile}
+        agentOnHold={state.transport.agentOnHold}
+        onToggleHold={() => void ipcBridge.call('set_agent_hold', { hold: !state.transport.agentOnHold })}
+        onClose={() => setMcpOpen(false)}
+      />
 
       <WritebackModal
         open={writebackOpen}

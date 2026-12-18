@@ -161,7 +161,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   );
                 })}
                 <div className="card-sub">
-                  Tip: Drag any numeric pill to scrub · Shift = 0.1× · Double-click to reset override
+                  提示：左右拖动数值可直接微调，按住 Shift 精细调节，双击恢复默认值
                 </div>
               </CollapsibleCard>
             )}

@@ -79,6 +79,8 @@ interface TopBarProps {
   onRedo: () => void;
   onOpenWriteback: () => void;
   onOpenExport: () => void;
+  onOpenHome: () => void;
+  onOpenMcp: () => void;
   onToggleTheme: () => void;
   onOpenPalette: () => void;
   onOpenShortcuts: () => void;
@@ -108,6 +110,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRedo,
   onOpenWriteback,
   onOpenExport,
+  onOpenHome,
+  onOpenMcp,
   onToggleTheme,
   onOpenPalette,
   onOpenShortcuts,
@@ -142,11 +146,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <>
       <header className="topbar">
-        {/* Left: V1 Iconic Ring Logo + Project Switcher */}
+        {/* Left: V1 Iconic Ring Logo (opens Project Home) + Project Switcher */}
         <div className="topbar-left">
-          <div className="st-logo" title="Vmotion Studio" aria-hidden>
+          <button
+            type="button"
+            className="st-logo"
+            onClick={onOpenHome}
+            title="返回项目首页与新建向导"
+            aria-label="项目首页"
+          >
             <i />
-          </div>
+          </button>
 
           <div className="project-switcher" ref={projRef}>
             <button
@@ -225,16 +235,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </nav>
 
-        {/* Right: Mint AI Pill + Undo/Redo + More (...) + Solid Coral Export */}
+        {/* Right: Mint AI/MCP Connect Pill + Undo/Redo + More (...) + Solid Coral Export */}
         <div className="topbar-right">
           <button
             type="button"
             className={`st-pill ${transport.agentOnHold ? 'held' : ''}`}
-            onClick={onHoldToggle}
-            title="点击暂停或恢复外部 AI / MCP 修改 (H)"
+            onClick={onOpenMcp}
+            title="查看 MCP 配置、复制工程路径或暂停 AI 修改"
           >
             <i className="st-dot" />
-            <span>{transport.agentOnHold ? '已暂停 AI' : '本地就绪 · MCP'}</span>
+            <span>{transport.agentOnHold ? '已暂停 AI' : '连接 AI · MCP'}</span>
           </button>
 
           {overrideCount > 0 && (
@@ -286,6 +296,31 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {moreOpen && (
               <div className="popover-menu align-right" role="menu">
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenHome();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <FolderIcon size={13} /> 项目首页与新建向导
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onHoldToggle();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <ShieldIcon size={13} /> {transport.agentOnHold ? '恢复 AI 写入' : '暂停 AI 写入 (Hold)'}
+                  </span>
+                  <span className="kbd">H</span>
+                </button>
                 <button
                   type="button"
                   className="popover-item"

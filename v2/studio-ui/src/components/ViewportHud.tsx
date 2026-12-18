@@ -5,7 +5,6 @@ import {
   BrushIcon,
   CloseIcon,
   CursorIcon,
-  InboxIcon,
   LoopIcon,
   OrbitIcon,
   PauseIcon,
@@ -155,7 +154,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
   muted,
   onVolumeChange,
   onToolChange,
-  onQuickInbox,
+  onQuickInbox: _onQuickInbox,
   onSeek,
   onPlayToggle,
   onLoopToggle,
@@ -206,53 +205,47 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
 
       {/* Docked DaVinci Viewer Controls — Never overlaps video! */}
       <div className="resolve-transport-row">
-        <div className="resolve-transport-left" role="toolbar" aria-label="Viewer tools">
+        <div className="resolve-transport-left" role="toolbar" aria-label="画布工具">
           <button
             type="button"
             className={`vp-tool-btn ${tool === 'select' ? 'active' : ''}`}
             onClick={() => onToolChange('select')}
-            title="Select Node 选择节点 (V)"
+            title="选中并拖动画面中的元素 (V)"
           >
             <CursorIcon size={13} />
+            <span>选择</span>
           </button>
           <button
             type="button"
-            className={`vp-tool-btn ${tool === 'box' ? 'active' : ''}`}
+            className={`vp-tool-btn ${tool === 'box' ? 'active-crimson' : ''}`}
             onClick={() => onToolChange('box')}
-            title="AI Canvas Box Mask 框选派单 (B)"
+            title="在画面框选区域并写一句话交给 AI 修改 (B)"
           >
             <BoxIcon size={13} />
+            <span>框选给 AI</span>
           </button>
           <button
             type="button"
             className={`vp-tool-btn ${tool === 'brush' ? 'active-crimson' : ''}`}
             onClick={() => onToolChange('brush')}
-            title="AI Canvas Brush Mask 涂抹派单 (P)"
+            title="用画笔涂抹区域交给 AI 精修 (P)"
           >
             <BrushIcon size={13} />
+            <span>涂抹</span>
           </button>
           <button
             type="button"
             className={`vp-tool-btn ${tool === 'orbit' ? 'active' : ''}`}
             onClick={() => onToolChange('orbit')}
-            title="3D Camera Orbit 旋转视角 (O)"
+            title="旋转 3D 视角 (O)"
           >
             <OrbitIcon size={13} />
-          </button>
-          <div className="topbar-sep" />
-          <button
-            type="button"
-            className="vp-tool-btn"
-            onClick={onQuickInbox}
-            title="AI Director Quick Inbox 快速批注 (I)"
-          >
-            <InboxIcon size={13} />
           </button>
           <button
             type="button"
             className={`vp-tool-btn ${safeArea ? 'active' : ''}`}
             onClick={onToggleSafeArea}
-            title="Title / Action Safe Guides 安全框"
+            title="显示安全框参考线"
           >
             <SafeFrameIcon size={13} />
           </button>
