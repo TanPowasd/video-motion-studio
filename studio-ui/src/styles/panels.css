@@ -157,3 +157,51 @@
 .resolve-color-pane:last-child { border-right: none; }
 .resolve-color-pane-head { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 11px; background: var(--bg-chrome); border-bottom: 1px solid var(--border); font-size: 10.5px; color: var(--text-secondary); }
 .resolve-color-pane-body { flex: 1; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center; gap: 9px; }
+
+/* Dark DaVinci / AE Native Right-Click Context Menu (Replaces WebView2 browser menu) */
+.dr-context-menu {
+  position: fixed;
+  z-index: 950;
+  padding: 4px;
+  background: #232327;
+  border: 1px solid #3a3a42;
+  border-radius: 3px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dr-context-item {
+  width: 100%;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #dcdce2;
+  text-align: left;
+}
+.dr-context-item:hover:not(:disabled) {
+  background: #35353e;
+  color: #ffffff;
+}
+.dr-context-item:disabled {
+  color: #5b5b66;
+  cursor: default;
+}
+.dr-context-item.danger:hover:not(:disabled) {
+  background: #472525;
+  color: #f4a4a1;
+}
+.dr-context-kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #7b7b86;
+}
+.dr-context-sep {
+  height: 1px;
+  margin: 3px 4px;
+  background: #32323a;
+}

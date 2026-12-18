@@ -29,6 +29,7 @@ import { SplitHandle } from './components/SplitHandle';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { buildPaletteCommands } from './components/paletteCommands';
 import { ShortcutModal } from './components/ShortcutModal';
+import { StudioContextMenu, type ContextMenuState, type ContextZone } from './components/StudioContextMenu';
 import { useStudioShortcuts } from './hooks/useStudioShortcuts';
 
 interface ToastMsg {
@@ -62,6 +63,7 @@ export const App: React.FC = () => {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [writebackOpen, setWritebackOpen] = useState(false);
   const [writebackLoading, setWritebackLoading] = useState(false);
@@ -95,6 +97,38 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Block native WebView2 browser context menu & browser accelerators (Ctrl+P, Ctrl+R, F5, Alt+Left)
+  // and open Vmotion Studio's own dark DaVinci/AE context menu instead!
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      e.preventDefault();
+      let zone: ContextZone = 'timeline';
+      if (target?.closest('.dr-media-pane')) zone = 'media';
+      else if (target?.closest('.viewport-stage')) zone = 'viewer';
+      else if (target?.closest('.ae-deck-body')) zone = 'ae';
+      setContextMenu({ x: e.clientX, y: e.clientY, zone });
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'F5' ||
+        ((e.ctrlKey || e.metaKey) && ['p', 'P', 'r', 'R', 's', 'S'].includes(e.key)) ||
+        (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
+      ) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   const pushToast = useCallback((level: 'info' | 'warn' | 'error', message: string) => {
     const id = Date.now() + Math.random();
@@ -583,6 +617,25 @@ export const App: React.FC = () => {
       />
 
       <ShortcutModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <StudioContextMenu
+        menu={contextMenu}
+        state={state}
+        inspectorOpen={showInspector}
+        zenMode={zenMode}
+        onClose={() => setContextMenu(null)}
+        onNleOp={(op) => void ipcBridge.call('nle_op', op)}
+        onUndo={() => void ipcBridge.call('undo', {})}
+        onRedo={() => void ipcBridge.call('redo', {})}
+        onPreviewScale={(scale) => void ipcBridge.call('set_preview_scale', { scale })}
+        onToggleInspector={() => {
+          setZenMode(false);
+          setInspectorCollapsed((v) => !v);
+        }}
+        onToggleZen={() => setZenMode((v) => !v)}
+        onOpenExport={() => openExport()}
+        onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
+      />
 
       {toasts.length > 0 && (
         <div className="toast-stack" aria-live="polite">

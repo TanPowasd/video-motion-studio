@@ -17,6 +17,8 @@ use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
+#[cfg(target_os = "windows")]
+use wry::WebViewBuilderExtWindows;
 use wry::{WebContext, WebView, WebViewBuilder};
 
 /// Parsed command-line options for `vmotion-studio`.
@@ -288,7 +290,7 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
         let mut web_context = WebContext::new(Some(data_dir));
         let proxy = self.proxy.clone();
         let shared_frame = self.bridge.shared_frame();
-        let webview_res = WebViewBuilder::new_with_web_context(&mut web_context)
+        let builder = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_transparent(false)
             .with_background_color((22, 22, 24, 255))
             .with_devtools(cfg!(debug_assertions))
@@ -300,8 +302,10 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
             .with_url(STUDIO_ENTRY_URL)
             .with_ipc_handler(move |req| {
                 let _ = proxy.send_event(StudioUserEvent::IpcMessage(req.into_body()));
-            })
-            .build(&*win);
+            });
+        #[cfg(target_os = "windows")]
+        let builder = builder.with_browser_accelerator_keys(false);
+        let webview_res = builder.build(&*win);
 
         match webview_res {
             Ok(wv) => {
