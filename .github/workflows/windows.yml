@@ -33,7 +33,7 @@ jobs:
       - name: Ensure FFmpeg is available for media tests
         run: |
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg-essentials -y --no-progress
+            choco install ffmpeg -y --no-progress
           }
       - name: Rust workspace clippy (-D warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
