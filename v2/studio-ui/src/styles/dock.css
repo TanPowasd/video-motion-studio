@@ -254,3 +254,237 @@
 .diff-line.add { background: var(--accent-teal-soft); color: #8ad8c3; }
 .diff-line.del { background: var(--accent-red-soft); color: #ea9a97; }
 .diff-line.hunk { background: var(--accent-blue-soft); color: #8abae6; }
+
+/* ── After Effects Motion Deck (Calm Monochrome matching DaVinci Resolve 20) ── */
+.ae-deck-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--bg-base);
+}
+.ae-layer-panel {
+  width: 39%;
+  min-width: 320px;
+  max-width: 480px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 6px 8px;
+  gap: 5px;
+}
+.ae-sub-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 2px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.ae-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ae-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: #1b1b1e;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.ae-layer-row:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ae-layer-row.selected { background: var(--bg-elevated-2); border-color: #464652; color: #ffffff; }
+.ae-layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ae-eye-btn {
+  width: 14px;
+  height: 14px;
+  font-size: 8px;
+  color: #4e4e58;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ae-eye-btn.on { color: #b8c7dc; }
+.ae-mini-select {
+  height: 20px;
+  padding: 0 4px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.ae-del-btn {
+  width: 16px;
+  height: 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-radius: 2px;
+}
+.ae-del-btn:hover { background: #3b2222; color: #e28683; }
+.ae-prop-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ae-kf-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ae-kf-row:hover { background: rgba(255, 255, 255, 0.03); }
+.ae-kf-row.active { background: #26262b; }
+.ae-kf-diamond {
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
+  color: #54545f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+}
+.ae-kf-diamond:hover { color: #dcdce2; background: var(--bg-hover); }
+.ae-kf-diamond.armed { color: #7ab2e6; }
+.ae-kf-diamond.on { color: #ffffff; background: #2d4c6b; }
+.ae-kf-nav {
+  width: 13px;
+  height: 16px;
+  font-size: 11px;
+  color: #666672;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ae-kf-nav:hover { color: var(--text-primary); }
+.ae-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.ae-empty-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 8px 4px;
+  line-height: 1.5;
+}
+
+.ae-graph-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-track-lane);
+}
+.ae-graph-header {
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: #1b1b1e;
+  border-bottom: 1px solid var(--border);
+}
+.ae-graph-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.ae-graph-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+.ae-dopesheet {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.ae-dope-row {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.ae-dope-row.active { background: #1e1e22; }
+.ae-dope-label {
+  width: 96px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  border-right: 1px solid var(--border);
+}
+.ae-dope-lane {
+  flex: 1;
+  height: 100%;
+  position: relative;
+}
+.ae-dope-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #dcdce2;
+  pointer-events: none;
+}
+.ae-dope-diamond {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  background: #7ab2e6;
+  border: 1px solid #101012;
+  transform: rotate(45deg);
+  cursor: pointer;
+}
+.ae-dope-diamond:hover { background: #ffffff; }
+
+.ae-prop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #1c1c20;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.ae-prop-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}

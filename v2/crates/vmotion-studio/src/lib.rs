@@ -10,6 +10,7 @@
 //! - [`export_worker`]: non-blocking background exporter streaming `export_progress`
 //! - [`app`]: native desktop shell and automated `--smoke-test [--screenshot <out.png>]` verification gate.
 
+pub mod ae_mutations;
 pub mod app;
 pub mod assets;
 pub mod bridge;

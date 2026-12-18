@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as JsonValue};
+use std::collections::BTreeMap;
 
 /// Stereo audio waveform peak buckets attached to timeline audio clips.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -350,8 +351,134 @@ impl Default for VideoScopesUi {
     }
 }
 
-/// Complete Edit workspace inspector state.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// Single keyframe knot displayed in the After Effects dopesheet & Graph Editor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyframeUi {
+    /// Clip- or layer-local timestamp in seconds.
+    pub time_sec: f64,
+    /// Scalar channel value at `time_sec`.
+    pub value: f32,
+    /// Outgoing easing curve (`"linear"`, `"ease_in_out"`, `"ease_out"`, `"ease_in"`, `"back_out"`, `"hold"`).
+    pub easing: String,
+}
+
+/// Active GPU transition attached to a clip boundary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipTransitionUi {
+    /// Transition shader style (`"cross_dissolve"`, `"hdr_flash"`, `"whip_pan"`, `"zoom_punch"`, `"glitch_split"`, `"diagonal_wipe"`).
+    pub kind: String,
+    /// Transition duration in seconds.
+    pub duration_sec: f64,
+}
+
+/// No-code After Effects motion graphics layer (`Text2D`, `Shape2D`, `GlassPanel`) persisted in `project.vmotion.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AeLayerUi {
+    /// Stable layer ID.
+    pub id: String,
+    /// Graphic layer kind (`"text"`, `"shape"`, or `"glass"`).
+    pub kind: String,
+    /// Human-readable display name.
+    pub name: String,
+    /// Visibility toggle.
+    pub enabled: bool,
+    /// Timeline activation start in seconds.
+    pub start_sec: f64,
+    /// Timeline activation end in seconds.
+    pub end_sec: f64,
+    /// Evaluated X coordinate (1080p ref px).
+    pub x: f32,
+    /// Evaluated Y coordinate (1080p ref px).
+    pub y: f32,
+    /// Evaluated width (1080p ref px).
+    pub width: f32,
+    /// Evaluated height (1080p ref px).
+    pub height: f32,
+    /// Evaluated rotation in degrees.
+    pub rotation_deg: f32,
+    /// Primary sRGB hex color.
+    pub color: String,
+    /// Secondary/stroke/accent sRGB hex color.
+    pub accent_color: String,
+    /// Compositing blend mode (`"alpha"`, `"additive"`, `"screen"`, `"multiply"`, `"difference"`).
+    pub blend: String,
+    /// Text string for `"text"` layers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Font size for `"text"` layers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<f32>,
+    /// Typography mode (`"standard"`, `"outlined"`, `"redaction_wipe"`, `"karaoke"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_mode: Option<String>,
+    /// HDR text glow radius in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glow_radius: Option<f32>,
+    /// Analytic shape primitive for `"shape"` layers (`"rounded_rect"`, `"circle"`, `"ring"`, `"star"`, `"polygon"`, `"swiss_sparkle"`, `"cross"`, `"chevron"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
+    /// Corner radius in pixels (`"shape"` / `"glass"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corner_radius: Option<f32>,
+    /// Border stroke width in pixels (`"shape"` / `"glass"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stroke_width: Option<f32>,
+    /// Frosted glass blur radius in pixels (`"glass"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blur_radius: Option<f32>,
+    /// Keyframed channels (`"x"`, `"y"`, `"rotationDeg"`, `"width"`).
+    #[serde(default)]
+    pub keyframes: BTreeMap<String, Vec<KeyframeUi>>,
+}
+
+/// Composition-level GPU PostFX effect stack (Bloom, Chromatic Aberration, Radial Blur, Halation, Grain, Halftone, Mosaic).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompPostFxUi {
+    /// HDR Bloom intensity (`0..2`).
+    pub bloom_intensity: f32,
+    /// Optical chromatic aberration in pixels (`0..12`).
+    pub chromatic_aberration_px: f32,
+    /// Edge vignette strength (`0..1`).
+    pub vignette: f32,
+    /// CRT scanlines strength (`0..1`).
+    pub scanlines: f32,
+    /// Film grain intensity (`0..0.15`).
+    pub film_grain: f32,
+    /// Analog warm edge halation (`0..1`).
+    pub halation_strength: f32,
+    /// Radial zoom/burst motion blur (`0..1`).
+    pub radial_blur_strength: f32,
+    /// Halftone dot-matrix blend (`0..1`).
+    pub halftone_strength: f32,
+    /// Adaptive quadtree mosaic blend (`0..1`).
+    pub quadtree_strength: f32,
+    /// Exposure multiplier (`0.2..2.5`).
+    pub exposure: f32,
+}
+
+impl Default for CompPostFxUi {
+    fn default() -> Self {
+        Self {
+            bloom_intensity: 0.0,
+            chromatic_aberration_px: 0.0,
+            vignette: 0.0,
+            scanlines: 0.0,
+            film_grain: 0.0,
+            halation_strength: 0.0,
+            radial_blur_strength: 0.0,
+            halftone_strength: 0.0,
+            quadtree_strength: 0.0,
+            exposure: 1.0,
+        }
+    }
+}
+
+/// Complete Edit & AE Compositing inspector state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditInspectorState {
     /// Clip spatial transform and speed.
@@ -366,6 +493,51 @@ pub struct EditInspectorState {
     pub vector_mask: VectorMaskStateUi,
     /// Live video scope measurements.
     pub scopes: VideoScopesUi,
+    /// Selected clip start timestamp in seconds.
+    #[serde(default)]
+    pub clip_start_sec: f64,
+    /// Selected clip duration in seconds.
+    #[serde(default)]
+    pub clip_duration_sec: f64,
+    /// Selected clip compositing blend mode.
+    #[serde(default = "default_blend_alpha")]
+    pub blend_mode: String,
+    /// Selected clip incoming GPU transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_in: Option<ClipTransitionUi>,
+    /// Selected clip keyframed transform channels (`"x"`, `"y"`, `"scale"`, `"rotationDeg"`, `"opacity"`).
+    #[serde(default)]
+    pub keyframes: BTreeMap<String, Vec<KeyframeUi>>,
+    /// No-code AE motion graphics layers (`Text2D`, `Shape2D`, `GlassPanel`) in the active composition.
+    #[serde(default)]
+    pub ae_layers: Vec<AeLayerUi>,
+    /// Composition-wide GPU PostFX effect stack.
+    #[serde(default)]
+    pub post_fx: CompPostFxUi,
+}
+
+fn default_blend_alpha() -> String {
+    "alpha".to_owned()
+}
+
+impl Default for EditInspectorState {
+    fn default() -> Self {
+        Self {
+            transform: ClipTransformEffect::default(),
+            grade: ColorGrade3WayUi::default(),
+            curves: CurveChannelsUi::default(),
+            chroma_key: ChromaKeyStateUi::default(),
+            vector_mask: VectorMaskStateUi::default(),
+            scopes: VideoScopesUi::default(),
+            clip_start_sec: 0.0,
+            clip_duration_sec: 0.0,
+            blend_mode: default_blend_alpha(),
+            transition_in: None,
+            keyframes: BTreeMap::new(),
+            ae_layers: Vec::new(),
+            post_fx: CompPostFxUi::default(),
+        }
+    }
 }
 
 /// Retained motion node entry displayed in the Motion workspace tree & inspector.

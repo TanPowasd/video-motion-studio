@@ -111,6 +111,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <button
             type="button"
+            className={`dr-top-tab ${leftTab === 'ae' ? 'active' : ''}`}
+            onClick={() => onLeftTabChange('ae')}
+          >
+            <SparkIcon size={11} />
+            <span>AE 特效</span>
+          </button>
+          <button
+            type="button"
             className={`dr-top-tab ${leftTab === 'nodes' ? 'active' : ''}`}
             onClick={() => onLeftTabChange('nodes')}
           >

@@ -5,12 +5,15 @@
 
 pub use crate::domain_mutations_media::*;
 
+use crate::ae_mutations::{
+    apply_clip_ae_op, apply_comp_ae_op, is_comp_ae_op, update_anim_value_preserving_keys,
+};
 use crate::ipc_types::EditInspectorState;
 use serde_json::Value as JsonValue;
 use std::path::Path;
 use vmotion_core::{Easing, HdrColor, VectorMaskShape};
 use vmotion_nle::{
-    AdjustmentClipSpec, AdjustmentTrackSpec, AnimValue, AudioTrackSpec, MediaKind, MediaPoolItem,
+    AdjustmentClipSpec, AdjustmentTrackSpec, AudioTrackSpec, MediaKind, MediaPoolItem,
     NleAudioClip, NleEditOp, NleSequenceSpec, NleVideoClip, SpeedKeyframe, SubtitleCueSpec,
     SubtitleTrackSpec, VideoTrackSpec, apply_nle_op,
 };
@@ -27,6 +30,10 @@ pub fn apply_studio_nle_op(
         .get("op")
         .and_then(JsonValue::as_str)
         .ok_or_else(|| "nle_op missing 'op' field".to_owned())?;
+
+    if is_comp_ae_op(op_name) {
+        return apply_comp_ae_op(session, params);
+    }
 
     let mut seq_opt = session.active().resolve_nle_sequence().ok().flatten();
     if let Some(ref mut seq) = seq_opt {
@@ -317,14 +324,24 @@ fn mutate_nle_sequence(
             let patch = params
                 .get("patch")
                 .ok_or_else(|| "update_clip_effect missing patch".to_owned())?;
-            apply_clip_effect_patch(seq, clip_id, patch)?;
+            let current_sec = params
+                .get("timeSec")
+                .and_then(JsonValue::as_f64)
+                .unwrap_or(0.0);
+            apply_clip_effect_patch(seq, clip_id, current_sec, patch)?;
             Ok(format!("Updated effects on clip {clip_id}"))
         }
         "import_media" => import_media_into_sequence(seq, project_dir, params),
         "append_clip" => append_media_clip_to_sequence(seq, params),
         "add_subtitle" => add_subtitle_cue_to_sequence(seq, params),
         "add_adjustment" => add_adjustment_clip_to_sequence(seq, params),
-        other => Err(format!("unknown nle_op '{other}'")),
+        other => {
+            if let Some(res) = apply_clip_ae_op(seq, other, params) {
+                res
+            } else {
+                Err(format!("unknown nle_op '{other}'"))
+            }
+        }
     }
 }
 
@@ -631,6 +648,7 @@ fn add_adjustment_clip_to_sequence(
 fn apply_clip_effect_patch(
     seq: &mut NleSequenceSpec,
     clip_id: &str,
+    current_sec: f64,
     patch: &JsonValue,
 ) -> Result<(), String> {
     // Resolve `(track_idx, clip_idx)` immutably first to avoid overlapping mutable borrows.
@@ -655,23 +673,32 @@ fn apply_clip_effect_patch(
         return Err(format!("no video clip found for effect patch '{clip_id}'"));
     };
     let target = &mut seq.video_tracks[ti].clips[ci];
+    let local_t = (current_sec - target.timeline_start).clamp(0.0, target.duration.max(0.05));
 
     if let Some(tf) = patch.get("transform") {
         if let Some(v) = tf.get("x").and_then(JsonValue::as_f64) {
-            target.transform.x = AnimValue::Const(v as f32);
+            update_anim_value_preserving_keys(&mut target.transform.x, local_t, v as f32);
         }
         if let Some(v) = tf.get("y").and_then(JsonValue::as_f64) {
-            target.transform.y = AnimValue::Const(v as f32);
+            update_anim_value_preserving_keys(&mut target.transform.y, local_t, v as f32);
         }
         if let Some(v) = tf.get("scale").and_then(JsonValue::as_f64) {
-            target.transform.scale_x = AnimValue::Const(v as f32);
-            target.transform.scale_y = AnimValue::Const(v as f32);
+            update_anim_value_preserving_keys(&mut target.transform.scale_x, local_t, v as f32);
+            update_anim_value_preserving_keys(&mut target.transform.scale_y, local_t, v as f32);
         }
         if let Some(v) = tf.get("rotationDeg").and_then(JsonValue::as_f64) {
-            target.transform.rotation_rad = AnimValue::Const((v as f32).to_radians());
+            update_anim_value_preserving_keys(
+                &mut target.transform.rotation_rad,
+                local_t,
+                (v as f32).to_radians(),
+            );
         }
         if let Some(v) = tf.get("opacity").and_then(JsonValue::as_f64) {
-            target.transform.opacity = AnimValue::Const((v as f32).clamp(0.0, 1.0));
+            update_anim_value_preserving_keys(
+                &mut target.transform.opacity,
+                local_t,
+                (v as f32).clamp(0.0, 1.0),
+            );
         }
         if let Some(v) = tf.get("cropLeft").and_then(JsonValue::as_f64) {
             target.transform.crop_ltrb[0] = (v as f32).clamp(0.0, 0.9);

@@ -5,12 +5,17 @@ pub use crate::state_builder_domains::{
     build_music_state_from_song,
 };
 
+use crate::ae_mutations::{
+    blend_mode_to_str, extract_ae_layers_and_postfx, extract_clip_keyframes,
+    extract_clip_transition,
+};
 use crate::ipc_types::{
-    AuditWarningUi, ChromaKeyStateUi, ClipTransformEffect, ColorGrade3WayUi, CurveChannelsUi,
-    CurvePointUi, DiagnosticsStateUi, EditInspectorState, HotReloadErrorUi, InboxQuestionOptionUi,
-    InboxQuestionUi, InboxRequestUi, MediaPoolItemUi, MotionNodeUi, OverrideEntryUi, ProjectMeta,
-    TimelineClip, TimelineMarker, TimelineState, TimelineTrack, TrackKind, TransportState,
-    VectorMaskStateUi, VideoScopesUi, WaveformData, WritebackItemUi, WritebackPlanUi,
+    AeLayerUi, AuditWarningUi, ChromaKeyStateUi, ClipTransformEffect, ColorGrade3WayUi,
+    CompPostFxUi, CurveChannelsUi, CurvePointUi, DiagnosticsStateUi, EditInspectorState,
+    HotReloadErrorUi, InboxQuestionOptionUi, InboxQuestionUi, InboxRequestUi, MediaPoolItemUi,
+    MotionNodeUi, OverrideEntryUi, ProjectMeta, TimelineClip, TimelineMarker, TimelineState,
+    TimelineTrack, TrackKind, TransportState, VectorMaskStateUi, VideoScopesUi, WaveformData,
+    WritebackItemUi, WritebackPlanUi,
 };
 use crate::state_builder_domains::{CHANNEL_PALETTE, rgb_to_hex};
 use crate::viewport::ViewportEngine;
@@ -337,12 +342,17 @@ pub fn build_timeline_and_edit_inspector(
     session: &ProjectSession,
     nle_override: Option<&NleSequenceSpec>,
     selected_clip_id: Option<&str>,
+    current_sec: f64,
     scopes: VideoScopesUi,
     fallback_inspector: Option<&EditInspectorState>,
 ) -> (TimelineState, EditInspectorState) {
     let active = session.active();
     let duration_sec = active.duration_sec().max(1.0);
     let waveform = build_waveform_data(active.waveform_peaks());
+    let (ae_layers, post_fx) = active
+        .project_spec()
+        .map(|spec| extract_ae_layers_and_postfx(spec, current_sec))
+        .unwrap_or_else(|| (Vec::new(), CompPostFxUi::default()));
 
     let seq_owned = if nle_override.is_none() {
         active.resolve_nle_sequence().ok().flatten()
@@ -352,7 +362,16 @@ pub fn build_timeline_and_edit_inspector(
     let seq_ref = nle_override.or(seq_owned.as_ref());
 
     if let Some(seq) = seq_ref {
-        return build_timeline_from_nle(seq, duration_sec, waveform, selected_clip_id, scopes);
+        return build_timeline_from_nle(
+            seq,
+            duration_sec,
+            waveform,
+            selected_clip_id,
+            current_sec,
+            scopes,
+            ae_layers,
+            post_fx,
+        );
     }
 
     let mut tracks = Vec::new();
@@ -454,6 +473,8 @@ pub fn build_timeline_and_edit_inspector(
 
     let mut inspector = fallback_inspector.cloned().unwrap_or_default();
     inspector.scopes = scopes;
+    inspector.ae_layers = ae_layers;
+    inspector.post_fx = post_fx;
 
     (
         TimelineState {
@@ -469,15 +490,49 @@ pub fn build_timeline_and_edit_inspector(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_timeline_from_nle(
     seq: &NleSequenceSpec,
     duration_sec: f64,
     waveform: WaveformData,
     selected_clip_id: Option<&str>,
+    current_sec: f64,
     scopes: VideoScopesUi,
+    ae_layers: Vec<AeLayerUi>,
+    post_fx: CompPostFxUi,
 ) -> (TimelineState, EditInspectorState) {
     let mut tracks = Vec::new();
     let mut clips = Vec::new();
+
+    if !ae_layers.is_empty() {
+        tracks.push(TimelineTrack {
+            id: "AE1".to_owned(),
+            name: "AE1 · 动效层".to_owned(),
+            kind: TrackKind::Motion,
+            muted: false,
+            solo: false,
+            locked: false,
+            visible: true,
+        });
+        for layer in &ae_layers {
+            clips.push(TimelineClip {
+                id: layer.id.clone(),
+                track_id: "AE1".to_owned(),
+                label: layer.name.clone(),
+                start_sec: layer.start_sec,
+                duration_sec: (layer.end_sec - layer.start_sec).max(0.1),
+                source_in_sec: 0.0,
+                color: match layer.kind.as_str() {
+                    "text" => "#8b5cf6".to_owned(),
+                    "glass" => "#0ea5e9".to_owned(),
+                    _ => "#ec4899".to_owned(),
+                },
+                has_override: Some(!layer.keyframes.values().all(Vec::is_empty)),
+                transition_in: None,
+                waveform: None,
+            });
+        }
+    }
 
     for (ti, vt) in seq.video_tracks.iter().enumerate() {
         tracks.push(TimelineTrack {
@@ -627,7 +682,14 @@ fn build_timeline_from_nle(
         .filter(|id| clips.iter().any(|c| &c.id == id))
         .or_else(|| clips.first().map(|c| c.id.clone()));
 
-    let inspector = extract_edit_inspector_from_nle(seq, resolved_selected.as_deref(), scopes);
+    let inspector = extract_edit_inspector_from_nle(
+        seq,
+        resolved_selected.as_deref(),
+        current_sec,
+        scopes,
+        ae_layers,
+        post_fx,
+    );
 
     let mut media_pool: Vec<MediaPoolItemUi> = seq
         .media_pool
@@ -676,7 +738,10 @@ fn build_timeline_from_nle(
 fn extract_edit_inspector_from_nle(
     seq: &NleSequenceSpec,
     clip_id: Option<&str>,
+    current_sec: f64,
     scopes: VideoScopesUi,
+    ae_layers: Vec<AeLayerUi>,
+    post_fx: CompPostFxUi,
 ) -> EditInspectorState {
     let clip = clip_id
         .and_then(|id| {
@@ -690,11 +755,14 @@ fn extract_edit_inspector_from_nle(
     let Some(c) = clip else {
         return EditInspectorState {
             scopes,
+            ae_layers,
+            post_fx,
             ..Default::default()
         };
     };
 
-    let tf = c.transform.evaluate(0.0);
+    let local_t = (current_sec - c.timeline_start).clamp(0.0, c.duration.max(0.05));
+    let tf = c.transform.evaluate(local_t);
     let speed = c.speed_ramp.first().map(|k| k.speed as f32).unwrap_or(1.0);
     let ck = &c.effect.chroma_key;
     let mask = &c.effect.mask;
@@ -754,6 +822,13 @@ fn extract_edit_inspector_from_nle(
             ry: mask.size[1] * 0.5,
         },
         scopes,
+        clip_start_sec: c.timeline_start,
+        clip_duration_sec: c.duration.max(0.05),
+        blend_mode: blend_mode_to_str(c.blend).to_owned(),
+        transition_in: extract_clip_transition(c),
+        keyframes: extract_clip_keyframes(c),
+        ae_layers,
+        post_fx,
     }
 }
 

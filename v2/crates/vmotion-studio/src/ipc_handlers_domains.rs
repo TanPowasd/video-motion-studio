@@ -59,17 +59,28 @@ pub(crate) fn handle_nle_op(
         }
     }
 
-    // If the user initiates a real human NLE action (import media, add title, add adjustment)
-    // while sitting on a TSX starter without an NLE sequence, transparently open a clean trusted
-    // NLE editing project so importing media ALWAYS works on the very first click!
-    let needs_nle = matches!(op_name, "import_media" | "add_subtitle" | "add_adjustment");
+    // Inject current playhead timeSec if omitted so AE auto-keyframing targets the live playhead.
+    if effective_params.get("timeSec").is_none()
+        && let Some(obj) = effective_params.as_object_mut()
+    {
+        obj.insert(
+            "timeSec".to_owned(),
+            json!(bridge.audio_player.current_seconds()),
+        );
+    }
+
+    // If the user initiates a real human NLE / AE action while sitting on a TSX starter without
+    // a `.vmotion.json` NLE sequence, transparently open a clean trusted NLE editing project!
+    let needs_nle = matches!(
+        op_name,
+        "import_media" | "add_subtitle" | "add_adjustment" | "add_ae_layer" | "update_post_fx"
+    );
     if needs_nle {
-        let has_nle = bridge
+        let has_json_nle = bridge
             .service
             .session()
-            .and_then(|s| s.active().resolve_nle_sequence().ok().flatten())
-            .is_some();
-        if !has_nle {
+            .is_some_and(|s| s.active().project_spec().is_some());
+        if !has_json_nle {
             let dir = std::env::temp_dir().join(format!(
                 "vmotion-studio-edit-{}",
                 now_epoch_ms() % 1_000_000

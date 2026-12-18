@@ -708,3 +708,125 @@ fn nle_import_media_and_append_clip_roundtrip() {
     assert!(tracks.iter().any(|t| t["id"] == "SUB1"));
     assert!(tracks.iter().any(|t| t["id"] == "ADJ1"));
 }
+
+#[test]
+fn ae_keyframes_layers_blend_transition_and_postfx_roundtrip() {
+    let tmp = TempDirGuard::new("ae_studio");
+    let entry = create_starter_project("nle-empty", tmp.path()).expect("create empty nle project");
+    let mut bridge = StudioBridge::open(Some(&entry), None, true).expect("open empty nle");
+
+    // 1. Import a media image onto V1 so we can test clip keyframes, blend modes & GPU transitions
+    let sample_png = tmp.path().join("plate.png");
+    let rgba = [32u8, 64, 128, 255].repeat(64 * 36);
+    vmotion_media::write_png(&sample_png, 64, 36, &rgba).expect("write test png");
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "import_media", "paths": [sample_png.to_string_lossy()], "autoAppend": true }),
+    );
+    let st0 = ipc(&mut bridge, "get_state", json!({}));
+    let clip_id = st0["timeline"]["clips"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|c| c["trackId"] == "V1"))
+        .and_then(|c| c["id"].as_str())
+        .expect("V1 clip id")
+        .to_owned();
+
+    // 2. Clip keyframes + blend mode + GPU transition
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "set_keyframe", "clipId": clip_id, "channel": "scale", "timeSec": 0.0, "value": 1.0, "easing": "ease_out" }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "set_keyframe", "clipId": clip_id, "channel": "scale", "timeSec": 2.0, "value": 1.35, "easing": "linear" }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "set_clip_blend", "clipId": clip_id, "blend": "screen" }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "set_clip_transition", "clipId": clip_id, "kind": "glitch_split", "durationSec": 0.6 }),
+    );
+
+    // 3. Add no-code AE graphic layers (Text2D + Shape2D + GlassPanel) and composition PostFX
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "add_ae_layer", "kind": "text", "text": "VMOTION AE MOTION", "startSec": 0.0, "durationSec": 4.0 }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "add_ae_layer", "kind": "shape", "shape": "swiss_sparkle", "startSec": 0.0, "durationSec": 4.0 }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "add_ae_layer", "kind": "glass", "startSec": 0.0, "durationSec": 4.0 }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({
+            "op": "update_post_fx",
+            "patch": {
+                "bloomIntensity": 0.55,
+                "chromaticAberrationPx": 2.4,
+                "radialBlurStrength": 0.18,
+                "halationStrength": 0.32
+            }
+        }),
+    );
+
+    let st1 = ipc(&mut bridge, "get_state", json!({}));
+    assert_eq!(st1["editInspector"]["blendMode"], "screen");
+    assert_eq!(st1["editInspector"]["transitionIn"]["kind"], "glitch_split");
+    assert_eq!(
+        st1["editInspector"]["keyframes"]["scale"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
+    let ae_layers = st1["editInspector"]["aeLayers"]
+        .as_array()
+        .expect("aeLayers array");
+    assert_eq!(ae_layers.len(), 3);
+    let text_id = ae_layers[0]["id"].as_str().expect("text id").to_owned();
+    assert!((st1["editInspector"]["postFx"]["bloomIntensity"].as_f64().unwrap() - 0.55).abs() < 1e-3);
+
+    // 4. Update AE text layer & keyframe it, then render a real GPU frame!
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({
+            "op": "update_ae_layer",
+            "layerId": text_id,
+            "patch": { "fontSize": 96, "textMode": "outlined", "color": "#FFFFFF", "blend": "additive" }
+        }),
+    );
+    ipc(
+        &mut bridge,
+        "nle_op",
+        json!({ "op": "set_ae_layer_keyframe", "layerId": text_id, "channel": "x", "timeSec": 1.0, "value": 340.0, "easing": "back_out" }),
+    );
+
+    ipc(&mut bridge, "transport_seek", json!({ "frame": 30 }));
+    let (w, h, rgba_out) = bridge
+        .capture_current_frame_rgba8(None)
+        .expect("GPU frame with AE layers + PostFX should render");
+    assert!(w > 0 && h > 0 && rgba_out.len() == (w * h * 4) as usize);
+
+    // 5. Delete AE layer and verify shared Undo restores it
+    ipc(&mut bridge, "nle_op", json!({ "op": "delete_ae_layer", "layerId": text_id }));
+    let after_del = ipc(&mut bridge, "get_state", json!({}));
+    assert_eq!(after_del["editInspector"]["aeLayers"].as_array().map(Vec::len), Some(2));
+    ipc(&mut bridge, "undo", json!({}));
+    let after_undo = ipc(&mut bridge, "get_state", json!({}));
+    assert_eq!(after_undo["editInspector"]["aeLayers"].as_array().map(Vec::len), Some(3));
+}

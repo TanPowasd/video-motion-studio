@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ipcBridge } from './ipc/bridge';
 import type {
   EditInspectorState,
@@ -14,6 +14,8 @@ import type {
 } from './ipc/types';
 import { TopBar, type StudioTheme } from './components/TopBar';
 import { MediaPoolPane, type LeftPaneTab } from './components/MediaPoolPane';
+import { AePropertiesPane } from './components/AePropertiesPane';
+import { AeWorkspaceDeck } from './components/AeWorkspaceDeck';
 import { ResolvePageBar, type ResolvePageId } from './components/ResolvePageBar';
 import { ColorDeck } from './components/ColorDeck';
 import { ViewportOverlay } from './components/ViewportOverlay';
@@ -72,7 +74,22 @@ export const App: React.FC = () => {
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [nativeFrameSeq, setNativeFrameSeq] = useState(0);
   const [colorPageActive, setColorPageActive] = useState(false);
+  const [selectedAeLayerId, setSelectedAeLayerId] = useState<string | null>(null);
+  const prevAeLayerCountRef = useRef(0);
   const [volume, setVolume] = useState(0.85);
+
+  useEffect(() => {
+    const layers = state?.editInspector.aeLayers ?? [];
+    if (layers.length > prevAeLayerCountRef.current && layers.length > 0) {
+      setSelectedAeLayerId(layers[layers.length - 1].id);
+    } else if (
+      selectedAeLayerId &&
+      !layers.some((l) => l.id === selectedAeLayerId)
+    ) {
+      setSelectedAeLayerId(layers.length > 0 ? layers[layers.length - 1].id : null);
+    }
+    prevAeLayerCountRef.current = layers.length;
+  }, [state?.editInspector.aeLayers, selectedAeLayerId]);
   const [muted, setMuted] = useState(false);
 
   useEffect(() => {
@@ -92,7 +109,13 @@ export const App: React.FC = () => {
     ipcBridge
       .call('get_state', {})
       .then((snap) => {
-        if (mounted) setState(snap);
+        if (!mounted) return;
+        setState(snap);
+        if (snap.workspace === 'motion') {
+          setLeftTab('ae');
+          const firstAe = snap.editInspector.aeLayers?.[0]?.id ?? null;
+          if (firstAe) setSelectedAeLayerId(firstAe);
+        }
       })
       .catch((err: Error) => pushToast('error', err.message));
 
@@ -145,7 +168,7 @@ export const App: React.FC = () => {
   const handleWorkspaceChange = useCallback((mode: WorkspaceMode) => {
     setColorPageActive(false);
     setVpTool((prev) => (mode === 'forge3d' ? 'orbit' : prev === 'orbit' ? 'select' : prev));
-    if (mode === 'motion') setLeftTab('nodes');
+    if (mode === 'motion') setLeftTab('ae');
     else if (mode === 'edit') setLeftTab('media');
     void ipcBridge.call('set_workspace', { workspace: mode });
   }, []);
@@ -269,7 +292,18 @@ export const App: React.FC = () => {
   };
 
   const handleDragMoveSelected = (dxPx: number, dyPx: number) => {
-    if (state.workspace === 'motion') {
+    const aeLayers = state.editInspector.aeLayers ?? [];
+    const activeAe = selectedAeLayerId ? aeLayers.find((l) => l.id === selectedAeLayerId) : null;
+    if (activeAe) {
+      void ipcBridge.call('nle_op', {
+        op: 'update_ae_layer',
+        layerId: activeAe.id,
+        patch: { x: Math.round(activeAe.x + dxPx), y: Math.round(activeAe.y + dyPx) },
+        timeSec: state.transport.seconds,
+      });
+      return;
+    }
+    if (state.workspace === 'motion' && state.motionNodes.length > 0) {
       const node =
         state.motionNodes.find((n) => n.id === state.selectedMotionNodeId) ??
         state.motionNodes.find((n) => typeof n.props.x === 'number' || typeof n.props.y === 'number');
@@ -345,21 +379,31 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Top 50%: Left 50% Media Pool + Right 50% Matte Viewer (Inspector collapsed by default!) */}
+      {/* Top 50%: Left 50% Media Pool / AE Properties + Right 50% Matte Viewer */}
       <main className="studio-middle">
-        {showMediaPool && (
-          <MediaPoolPane
-            tab={leftTab}
-            compact={showInspector}
-            state={state}
-            onNleOp={(op) => void ipcBridge.call('nle_op', op)}
-            onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
-            onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
-            onArmViewportTool={(tool) => setVpTool(tool)}
-            onOpenMcp={() => setMcpOpen(true)}
-            onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
-          />
-        )}
+        {showMediaPool &&
+          (leftTab === 'ae' ? (
+            <AePropertiesPane
+              compact={showInspector}
+              state={state}
+              selectedAeLayerId={selectedAeLayerId}
+              onSelectAeLayer={setSelectedAeLayerId}
+              onNleOp={(op) => void ipcBridge.call('nle_op', op)}
+              onEditPatch={handleEditPatch}
+            />
+          ) : (
+            <MediaPoolPane
+              tab={leftTab}
+              compact={showInspector}
+              state={state}
+              onNleOp={(op) => void ipcBridge.call('nle_op', op)}
+              onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
+              onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
+              onArmViewportTool={(tool) => setVpTool(tool)}
+              onOpenMcp={() => setMcpOpen(true)}
+              onOpenProject={(template) => void ipcBridge.call('open_project', { template })}
+            />
+          ))}
 
         <ViewportOverlay
           isNativeHost={ipcBridge.isNativeHost}
@@ -444,6 +488,18 @@ export const App: React.FC = () => {
 
           {colorPageActive ? (
             <ColorDeck state={state.editInspector} onPatch={handleEditPatch} />
+          ) : state.workspace === 'motion' ? (
+            <AeWorkspaceDeck
+              state={state}
+              selectedAeLayerId={selectedAeLayerId}
+              onSelectAeLayer={setSelectedAeLayerId}
+              onPlayToggle={() => void ipcBridge.call('transport_play', { playing: !state.transport.playing })}
+              onLoopToggle={() => void ipcBridge.call('transport_loop', { loop: !state.transport.loop })}
+              onStep={(delta) => void ipcBridge.call('transport_step', { delta })}
+              onSeek={(frame) => void ipcBridge.call('transport_seek', { frame })}
+              onNleOp={(op) => void ipcBridge.call('nle_op', op)}
+              onEditPatch={handleEditPatch}
+            />
           ) : state.workspace === 'music' ? (
             <MusicWorkspace
               music={state.music}

@@ -9,7 +9,7 @@ import {
   SparkIcon,
 } from './Icons';
 
-export type LeftPaneTab = 'media' | 'titles' | 'nodes' | 'ai';
+export type LeftPaneTab = 'media' | 'titles' | 'ae' | 'nodes' | 'ai';
 
 interface MediaPoolPaneProps {
   tab: LeftPaneTab;

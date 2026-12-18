@@ -370,6 +370,7 @@ impl StudioBridge {
             sess,
             None,
             self.selected_clip_id.as_deref(),
+            transport.seconds,
             self.last_scopes.clone(),
             Some(&self.fallback_inspector),
         );

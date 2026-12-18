@@ -167,6 +167,56 @@ export interface VideoScopes {
   histogramLuma: number[];
 }
 
+export interface KeyframeItem {
+  timeSec: number;
+  value: number;
+  easing: 'linear' | 'ease_in_out' | 'ease_out' | 'ease_in' | 'back_out' | 'hold' | string;
+}
+
+export interface ClipTransitionState {
+  kind: 'cross_dissolve' | 'hdr_flash' | 'whip_pan' | 'zoom_punch' | 'glitch_split' | 'diagonal_wipe' | string;
+  durationSec: number;
+}
+
+export interface AeLayerItem {
+  id: string;
+  kind: 'text' | 'shape' | 'glass' | string;
+  name: string;
+  enabled: boolean;
+  startSec: number;
+  endSec: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotationDeg: number;
+  color: string;
+  accentColor: string;
+  blend: 'alpha' | 'additive' | 'screen' | 'multiply' | 'difference' | string;
+  text?: string;
+  fontSize?: number;
+  textMode?: string;
+  glowRadius?: number;
+  shape?: string;
+  cornerRadius?: number;
+  strokeWidth?: number;
+  blurRadius?: number;
+  keyframes?: Record<string, KeyframeItem[]>;
+}
+
+export interface CompPostFxState {
+  bloomIntensity: number;
+  chromaticAberrationPx: number;
+  vignette: number;
+  scanlines: number;
+  filmGrain: number;
+  halationStrength: number;
+  radialBlurStrength: number;
+  halftoneStrength: number;
+  quadtreeStrength: number;
+  exposure: number;
+}
+
 export interface EditInspectorState {
   transform: ClipTransformEffect;
   grade: ColorGrade3Way;
@@ -174,6 +224,13 @@ export interface EditInspectorState {
   chromaKey: ChromaKeyState;
   vectorMask: VectorMaskState;
   scopes: VideoScopes;
+  clipStartSec?: number;
+  clipDurationSec?: number;
+  blendMode?: string;
+  transitionIn?: ClipTransitionState | null;
+  keyframes?: Record<string, KeyframeItem[]>;
+  aeLayers?: AeLayerItem[];
+  postFx?: CompPostFxState;
 }
 
 export type NleOp =
@@ -189,7 +246,20 @@ export type NleOp =
   | { op: 'append_clip'; mediaId: string; trackId?: string; startSec?: number }
   | { op: 'add_subtitle'; text: string; startSec?: number; durationSec?: number }
   | { op: 'add_adjustment'; label?: string; startSec?: number; durationSec?: number }
-  | { op: 'update_clip_effect'; clipId: string; patch: Partial<EditInspectorState> };
+  | { op: 'update_clip_effect'; clipId: string; patch: Partial<EditInspectorState>; timeSec?: number }
+  | { op: 'set_keyframe'; clipId: string; channel: string; timeSec: number; value: number; easing?: string }
+  | { op: 'delete_keyframe'; clipId: string; channel: string; timeSec: number }
+  | { op: 'clear_keyframes'; clipId: string; channel: string }
+  | { op: 'apply_motion_preset'; clipId: string; preset: string }
+  | { op: 'set_clip_blend'; clipId: string; blend: string }
+  | { op: 'set_clip_transition'; clipId: string; kind: string; durationSec?: number }
+  | { op: 'add_ae_layer'; kind: 'text' | 'shape' | 'glass'; text?: string; shape?: string; startSec?: number; durationSec?: number }
+  | { op: 'update_ae_layer'; layerId: string; patch: Record<string, unknown>; timeSec?: number }
+  | { op: 'set_ae_layer_keyframe'; layerId: string; channel: string; timeSec: number; value: number; easing?: string }
+  | { op: 'delete_ae_layer_keyframe'; layerId: string; channel: string; timeSec: number }
+  | { op: 'apply_ae_layer_preset'; layerId: string; preset: string }
+  | { op: 'delete_ae_layer'; layerId: string }
+  | { op: 'update_post_fx'; patch: Partial<CompPostFxState> };
 
 export interface MotionNode {
   id: string;
