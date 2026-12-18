@@ -1,10 +1,11 @@
 //! Stateful Studio host bridge coordinating `vmotion-service`, `cpal` Audio-Master playback,
 //! zero-copy `wgpu` viewport rendering, `< 50ms` hot-reload watching, and `studio-ui` IPC events.
 
+use crate::assets::{SharedViewportFrame, new_shared_viewport_frame};
 use crate::ipc_handlers::dispatch_ipc_request;
 use crate::ipc_types::{
     DiagnosticsStateUi, EditInspectorState, HostEvent, InboxRequestUi, IpcRequest, IpcResponse,
-    StudioStateUi, TransportState, VideoScopesUi, WorkspaceMode,
+    StudioStateUi, TransportState, VideoScopesUi, ViewportFrameReadyUi, WorkspaceMode,
 };
 use crate::starter_project::default_startup_project;
 use crate::state_builder::{
@@ -82,6 +83,8 @@ pub struct StudioBridge {
     last_inbox_digest: String,
     /// Count of real IPC requests handled from WebView2 or automated self-test.
     ipc_requests_handled: u64,
+    /// Latest live GPU RGBA8 frame packet served to WebView2 over `vmotion://localhost/viewport-frame`.
+    shared_frame: SharedViewportFrame,
 }
 
 impl StudioBridge {
@@ -91,11 +94,17 @@ impl StudioBridge {
         trust_manager: Option<TrustManager>,
         headless_mode: bool,
     ) -> Result<Self, String> {
+        let is_builtin_starter = project_path.is_none();
         let entry = match project_path {
             Some(p) => p.to_path_buf(),
             None => default_startup_project()?,
         };
         let tm = trust_manager.unwrap_or_default();
+        if is_builtin_starter
+            && let Some(starter_dir) = entry.parent()
+        {
+            let _ = tm.trust_workspace(starter_dir);
+        }
         let mut service = UnifiedProjectService::with_config(tm, GpuPreference::HighPerformance);
         service
             .open_with_watch(&entry, None, Some(DEFAULT_HOT_RELOAD_DEBOUNCE_MS))
@@ -149,6 +158,7 @@ impl StudioBridge {
             last_inbox_poll: now,
             last_inbox_digest: String::new(),
             ipc_requests_handled: 0,
+            shared_frame: new_shared_viewport_frame(),
         };
 
         bridge.refresh_frame_eval_cache();
@@ -178,6 +188,12 @@ impl StudioBridge {
     #[inline]
     pub fn viewport_mut(&mut self) -> &mut ViewportEngine {
         &mut self.viewport
+    }
+
+    /// Clone the thread-safe handle to the latest rendered live GPU frame for `wry` custom-protocol serving.
+    #[inline]
+    pub fn shared_frame(&self) -> SharedViewportFrame {
+        self.shared_frame.clone()
     }
 
     /// Borrow the active [`RealtimeAudioPlayer`].
@@ -496,8 +512,8 @@ impl StudioBridge {
         // 4. Determine whether a fresh GPU frame presentation is needed.
         let frame_idx = self.current_frame_index();
         let is_playing = self.audio_player.is_playing();
-        let should_present =
-            self.viewport.has_surface() && (self.frame_dirty || is_playing || self.last_presented_frame != Some(frame_idx));
+        let should_present = self.viewport.is_presentation_active()
+            && (self.frame_dirty || is_playing || self.last_presented_frame != Some(frame_idx));
 
         let mut presented = false;
         if should_present {
@@ -526,7 +542,22 @@ impl StudioBridge {
                     .service
                     .renderer()
                     .map_err(|e| format!("GPU renderer error: {e}"))?;
-                if let Some(_profile) = self.viewport.present_frame(gpu, clock, &audio, &mut plan)? {
+                if self.viewport.has_surface() {
+                    if let Some(_profile) = self.viewport.present_frame(gpu, clock, &audio, &mut plan)? {
+                        presented = true;
+                        self.last_presented_frame = Some(frame_idx);
+                        self.frame_dirty = false;
+                    }
+                } else {
+                    let shared = self.shared_frame.clone();
+                    let (seq, width, height) = self
+                        .viewport
+                        .present_to_shared_frame(gpu, clock, &audio, &mut plan, &shared)?;
+                    self.push_event(HostEvent::ViewportFrameReady(ViewportFrameReadyUi {
+                        seq,
+                        width,
+                        height,
+                    }));
                     presented = true;
                     self.last_presented_frame = Some(frame_idx);
                     self.frame_dirty = false;

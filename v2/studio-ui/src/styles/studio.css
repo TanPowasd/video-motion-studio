@@ -5,10 +5,9 @@
   flex-direction: column;
   width: 100vw;
   height: 100vh;
-  background: transparent;
+  background: var(--bg-frame);
   overflow: hidden;
 }
-.studio-shell.is-mock { background: var(--bg-frame); }
 .studio-shell.is-resizing { cursor: col-resize; }
 .studio-shell.is-resizing-row { cursor: row-resize; }
 
@@ -231,18 +230,23 @@
   font-weight: 700;
 }
 
-/* Workspace Trust Banner */
+/* Workspace Trust Banner (opaque high-contrast surface in both dark & light themes) */
 .trust-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 6px 14px;
-  background: var(--accent-amber-soft);
-  border-bottom: 1px solid rgba(251, 191, 36, 0.32);
-  color: var(--text-primary);
+  background: #1e160a;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.36);
+  color: #fde68a;
   font-size: 11px;
   flex-shrink: 0;
+}
+[data-theme='light'] .trust-banner {
+  background: #fef3c7;
+  border-bottom-color: rgba(217, 119, 6, 0.35);
+  color: #78350f;
 }
 .trust-banner-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .trust-banner-icon { color: var(--accent-amber); display: inline-flex; flex-shrink: 0; }

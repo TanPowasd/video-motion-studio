@@ -481,6 +481,12 @@ export interface IpcResponse {
   error?: string;
 }
 
+export interface ViewportFrameReadyEvent {
+  seq: number;
+  width: number;
+  height: number;
+}
+
 export type HostEvent =
   | { type: 'rpc_response'; payload: IpcResponse }
   | { type: 'state_snapshot'; payload: StudioState }
@@ -490,4 +496,5 @@ export type HostEvent =
   | { type: 'hot_reload_error'; payload: HotReloadError | null }
   | { type: 'inbox_updated'; payload: InboxRequest[] }
   | { type: 'export_progress'; payload: ExportProgressEvent }
-  | { type: 'toast'; payload: { level: 'info' | 'warn' | 'error'; message: string } };
+  | { type: 'toast'; payload: { level: 'info' | 'warn' | 'error'; message: string } }
+  | { type: 'viewport_frame_ready'; payload: ViewportFrameReadyEvent };

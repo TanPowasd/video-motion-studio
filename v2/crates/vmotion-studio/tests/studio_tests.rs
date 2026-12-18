@@ -14,7 +14,7 @@ use vmotion_service::EditActor;
 use vmotion_studio::{
     CANONICAL_IPC_COMMANDS, HostEvent, IpcRequest, PreviewScale, StudioBridge, StudioCliArgs,
     StudioUiAssets, create_starter_project, has_embedded_bundle, list_embedded_paths,
-    serve_protocol_request,
+    serve_protocol_request, serve_protocol_request_with_frame,
 };
 use wry::http::{Request, StatusCode, header};
 
@@ -589,4 +589,69 @@ fn starter_tsx_frame_renders_visible_white_title_glyphs_and_4s_duration() {
         white_title_px > 400,
         "expected visible white 'VMOTION STUDIO v2' title glyphs inside x=340..940, y=308..380, got only {white_title_px} pixels"
     );
+}
+
+#[test]
+fn shared_frame_protocol_serves_live_gpu_rgba8_packet_and_auto_trusts_default_starter() {
+    let mut bridge = StudioBridge::open(None, None, true).expect("open default built-in starter");
+    let state = ipc(&mut bridge, "ready", json!({}));
+    assert_eq!(
+        state["trust"]["trusted"], true,
+        "built-in default starter must be auto-trusted without showing a false Untrusted banner"
+    );
+
+    let shared = bridge.shared_frame();
+    let frame_req = Request::builder()
+        .uri("vmotion://localhost/viewport-frame?seq=0")
+        .body(Vec::new())
+        .expect("build viewport-frame request");
+    let before = serve_protocol_request_with_frame(&frame_req, Some(&shared));
+    assert_eq!(before.status(), StatusCode::NO_CONTENT);
+
+    bridge.viewport_mut().enable_shared_frame_mode();
+    bridge.mark_dirty();
+    assert!(
+        bridge.tick_and_render().expect("render shared frame"),
+        "shared frame mode should present frame 0"
+    );
+
+    let after = serve_protocol_request_with_frame(&frame_req, Some(&shared));
+    assert_eq!(after.status(), StatusCode::OK);
+    assert_eq!(
+        after
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("application/octet-stream")
+    );
+    let body = after.body();
+    assert!(body.len() >= 12);
+    let w = u32::from_le_bytes(body[0..4].try_into().expect("width bytes"));
+    let h = u32::from_le_bytes(body[4..8].try_into().expect("height bytes"));
+    let seq = u32::from_le_bytes(body[8..12].try_into().expect("seq bytes"));
+    assert_eq!((w, h), (1280, 720));
+    assert!(seq >= 1);
+    assert_eq!(body.len(), 12 + (w as usize) * (h as usize) * 4);
+
+    let pixels = &body[12..];
+    let mut bright_px = 0usize;
+    for chunk in pixels.chunks_exact(4) {
+        if chunk[0] > 160 || chunk[1] > 160 || chunk[2] > 160 {
+            bright_px += 1;
+        }
+    }
+    assert!(
+        bright_px > 500,
+        "shared GPU viewport frame must contain visible rendered content, got {bright_px} bright pixels"
+    );
+
+    // 1/2 preview scale must scale shared frame resolution cleanly
+    ipc(&mut bridge, "set_preview_scale", json!({ "scale": "1/2" }));
+    assert!(bridge.tick_and_render().expect("render 1/2 shared frame"));
+    let half = serve_protocol_request_with_frame(&frame_req, Some(&shared));
+    assert_eq!(half.status(), StatusCode::OK);
+    let hbody = half.body();
+    let hw = u32::from_le_bytes(hbody[0..4].try_into().expect("half width"));
+    let hh = u32::from_le_bytes(hbody[4..8].try_into().expect("half height"));
+    assert_eq!((hw, hh), (640, 360));
 }

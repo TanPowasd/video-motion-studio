@@ -75,6 +75,7 @@ export const App: React.FC = () => {
   const [exportProgress, setExportProgress] = useState<ExportProgressEvent | null>(null);
 
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  const [nativeFrameSeq, setNativeFrameSeq] = useState(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -131,6 +132,9 @@ export const App: React.FC = () => {
           break;
         case 'toast':
           pushToast(ev.payload.level, ev.payload.message);
+          break;
+        case 'viewport_frame_ready':
+          setNativeFrameSeq(ev.payload.seq);
           break;
       }
     });
@@ -315,6 +319,7 @@ export const App: React.FC = () => {
       <main className="studio-middle">
         <ViewportOverlay
           isNativeHost={ipcBridge.isNativeHost}
+          nativeFrameSeq={nativeFrameSeq}
           state={state}
           tool={vpTool}
           zenMode={zenMode}

@@ -20,6 +20,7 @@ import { ViewportHud } from './ViewportHud';
 
 interface ViewportOverlayProps {
   isNativeHost: boolean;
+  nativeFrameSeq: number;
   state: StudioState;
   tool: ViewportTool;
   zenMode: boolean;
@@ -51,6 +52,7 @@ interface NormPoint {
 
 export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   isNativeHost,
+  nativeFrameSeq,
   state,
   tool,
   zenMode,
@@ -71,6 +73,12 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   const hotReloadError = diagnostics.hotReloadError;
 
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const nativeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mountedRef = useRef(true);
+  const hasPaintedNativeRef = useRef(false);
+  const frameInFlightRef = useRef(false);
+  const framePendingSeqRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastBoundsRef = useRef<string>('');
   const [safeArea, setSafeArea] = useState(false);
@@ -119,6 +127,86 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       window.removeEventListener('resize', emitBounds);
     };
   }, [onBoundsChange, layoutKey]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const pullNativeFrameRef = useRef<(seq: number) => void>(() => {});
+  pullNativeFrameRef.current = (seq: number) => {
+    if (!mountedRef.current || !isNativeHost) return;
+    if (frameInFlightRef.current) {
+      framePendingSeqRef.current = seq;
+      return;
+    }
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    frameInFlightRef.current = true;
+    fetch(`./viewport-frame?seq=${seq}`, { cache: 'no-store' })
+      .then(async (res) => {
+        if (!mountedRef.current) return;
+        if (res.status === 204 || !res.ok) {
+          if (!hasPaintedNativeRef.current) {
+            retryTimerRef.current = window.setTimeout(() => {
+              retryTimerRef.current = null;
+              pullNativeFrameRef.current(seq);
+            }, 80);
+          }
+          return;
+        }
+        const buf = await res.arrayBuffer();
+        if (!mountedRef.current || buf.byteLength < 16) return;
+        const dv = new DataView(buf);
+        const w = dv.getUint32(0, true);
+        const h = dv.getUint32(4, true);
+        const expected = 12 + w * h * 4;
+        if (w === 0 || h === 0 || buf.byteLength < expected) return;
+        const canvas = nativeCanvasRef.current;
+        if (!canvas) return;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const pixels = new Uint8ClampedArray(buf, 12, w * h * 4);
+        ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
+        hasPaintedNativeRef.current = true;
+      })
+      .catch((err) => {
+        if (mountedRef.current) {
+          console.warn('[vmotion-studio] viewport-frame fetch error:', err);
+          if (!hasPaintedNativeRef.current) {
+            retryTimerRef.current = window.setTimeout(() => {
+              retryTimerRef.current = null;
+              pullNativeFrameRef.current(seq);
+            }, 120);
+          }
+        }
+      })
+      .finally(() => {
+        frameInFlightRef.current = false;
+        const next = framePendingSeqRef.current;
+        framePendingSeqRef.current = null;
+        if (next !== null && mountedRef.current) {
+          pullNativeFrameRef.current(next);
+        }
+      });
+  };
+
+  useEffect(() => {
+    if (!isNativeHost) return;
+    pullNativeFrameRef.current(nativeFrameSeq);
+  }, [isNativeHost, nativeFrameSeq]);
 
   const toNorm = (e: React.PointerEvent): NormPoint => {
     const rect = slotRef.current?.getBoundingClientRect();
@@ -258,7 +346,11 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       onPointerUp={tool === 'orbit' ? handleStagePointerUp : undefined}
       onWheel={handleWheel}
     >
-      {!isNativeHost && <MockViewportCanvas state={state} orbit={mockOrbit} />}
+      {isNativeHost ? (
+        <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
+      ) : (
+        <MockViewportCanvas state={state} orbit={mockOrbit} />
+      )}
 
       {safeArea && (
         <svg className="vp-safe-area" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -316,7 +408,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
               boxShadow: isNativeHost ? '0 0 8px var(--accent-green)' : '0 0 8px var(--accent-cyan)',
             }}
           />
-          {isNativeHost ? 'wgpu 0-copy' : 'Live Preview'}
+          {isNativeHost ? 'wgpu Live' : 'Live Preview'}
         </span>
         {boundsInfo && !zenMode && (
           <span className="vp-pill mono" style={{ fontSize: 10 }}>

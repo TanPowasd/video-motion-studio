@@ -12,11 +12,20 @@
   flex: 1;
   min-width: 240px;
   min-height: 160px;
-  background: transparent;
+  background: #07090e;
   overflow: hidden;
 }
-#viewport-slot.is-mock { background: #07090e; }
-.mock-stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.mock-stage-canvas,
+.vp-native-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
 
 /* Edge-only Floating Glass Viewport HUDs */
 .vp-hud-top-left,

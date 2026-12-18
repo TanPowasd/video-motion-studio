@@ -30,8 +30,10 @@ pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub use app::{SmokeIpcChecks, SmokeTestSummary, StudioCliArgs, run_studio};
 pub use assets::{
-    STUDIO_ENTRY_URL, STUDIO_PROTOCOL_SCHEME, StudioUiAssets, has_embedded_bundle,
-    list_embedded_paths, mime_type_for_path, normalize_asset_path, serve_protocol_request,
+    STUDIO_ENTRY_URL, STUDIO_PROTOCOL_SCHEME, SharedViewportFrame, StudioUiAssets,
+    ViewportFramePacket, has_embedded_bundle, list_embedded_paths, mime_type_for_path,
+    new_shared_viewport_frame, normalize_asset_path, serve_protocol_request,
+    serve_protocol_request_with_frame,
 };
 pub use bridge::StudioBridge;
 pub use ipc_handlers::{CANONICAL_IPC_COMMANDS, dispatch_ipc_request};

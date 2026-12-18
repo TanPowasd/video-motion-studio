@@ -506,7 +506,19 @@ pub struct ToastPayload {
     pub message: String,
 }
 
-/// All 9 streaming Host → UI events dispatched to `window.__VMOTION_STUDIO_EVENT__(event)`.
+/// Live GPU viewport frame availability notification (`viewport_frame_ready`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewportFrameReadyUi {
+    /// Monotonic frame sequence counter (fetch `./viewport-frame?seq=<seq>`).
+    pub seq: u64,
+    /// Rendered frame width in pixels.
+    pub width: u32,
+    /// Rendered frame height in pixels.
+    pub height: u32,
+}
+
+/// Streaming Host → UI events dispatched to `window.__VMOTION_STUDIO_EVENT__(event)`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum HostEvent {
@@ -528,6 +540,8 @@ pub enum HostEvent {
     ExportProgress(ExportProgressEventUi),
     /// Non-blocking toast banner.
     Toast(ToastPayload),
+    /// Notifies WebView2 that a new live GPU frame is ready at `vmotion://localhost/viewport-frame`.
+    ViewportFrameReady(ViewportFrameReadyUi),
 }
 
 impl HostEvent {

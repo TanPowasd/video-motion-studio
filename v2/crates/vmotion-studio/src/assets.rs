@@ -3,9 +3,33 @@
 //! Zero localhost TCP port is required: all HTML, JS, CSS, SVG, and PNG bundles are compiled
 //! directly into the `vmotion-studio` executable via `rust-embed`.
 
+use parking_lot::RwLock;
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
+use std::sync::Arc;
 use wry::http::{Request, Response, StatusCode, header};
+
+/// Binary live GPU viewport packet served over `vmotion://localhost/viewport-frame`:
+/// 12-byte little-endian header `[width: u32, height: u32, seq: u32]` followed by sRGB `RGBA8` pixels.
+#[derive(Debug, Clone)]
+pub struct ViewportFramePacket {
+    /// Monotonic frame sequence number.
+    pub seq: u64,
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// Packed `[width_le, height_le, seq_le, rgba8...]` bytes ready for zero-copy JS `DataView`.
+    pub bytes: Vec<u8>,
+}
+
+/// Thread-safe handle to the most recently rendered live GPU viewport frame.
+pub type SharedViewportFrame = Arc<RwLock<Option<ViewportFramePacket>>>;
+
+/// Construct an empty [`SharedViewportFrame`] slot.
+pub fn new_shared_viewport_frame() -> SharedViewportFrame {
+    Arc::new(RwLock::new(None))
+}
 
 /// Custom URL scheme registered with `wry` WebView2 (`vmotion://localhost/`).
 pub const STUDIO_PROTOCOL_SCHEME: &str = "vmotion";
@@ -83,6 +107,34 @@ pub fn normalize_asset_path(uri_path: &str) -> String {
 
 /// Serve a `wry` custom-protocol HTTP request from [`StudioUiAssets`].
 pub fn serve_protocol_request(req: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+    serve_protocol_request_with_frame(req, None)
+}
+
+/// Serve a `wry` custom-protocol HTTP request, including live binary GPU frames at `/viewport-frame`.
+pub fn serve_protocol_request_with_frame(
+    req: &Request<Vec<u8>>,
+    shared_frame: Option<&SharedViewportFrame>,
+) -> Response<Cow<'static, [u8]>> {
+    let raw_path = req.uri().path().split('?').next().unwrap_or("");
+    if raw_path.trim_start_matches('/') == "viewport-frame" {
+        if let Some(frame_lock) = shared_frame
+            && let Some(pkt) = frame_lock.read().as_ref()
+        {
+            return build_response_with_cache(
+                StatusCode::OK,
+                "application/octet-stream",
+                "no-store",
+                Cow::Owned(pkt.bytes.clone()),
+            );
+        }
+        return build_response_with_cache(
+            StatusCode::NO_CONTENT,
+            "application/octet-stream",
+            "no-store",
+            Cow::Borrowed(&[]),
+        );
+    }
+
     let asset_key = normalize_asset_path(req.uri().path());
     if let Some(file) = StudioUiAssets::get(&asset_key) {
         let mime = mime_type_for_path(&asset_key);
@@ -100,10 +152,19 @@ fn build_response(
     content_type: &'static str,
     body: Cow<'static, [u8]>,
 ) -> Response<Cow<'static, [u8]>> {
+    build_response_with_cache(status, content_type, "no-cache", body)
+}
+
+fn build_response_with_cache(
+    status: StatusCode,
+    content_type: &'static str,
+    cache_control: &'static str,
+    body: Cow<'static, [u8]>,
+) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
-        .header(header::CACHE_CONTROL, "no-cache")
+        .header(header::CACHE_CONTROL, cache_control)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(body)
         .unwrap_or_else(|_| Response::new(Cow::Borrowed(b"internal response error")))

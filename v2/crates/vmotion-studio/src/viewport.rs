@@ -6,6 +6,7 @@
 //! (`1/1`, `1/2`, `1/4`), 3D Forge camera orbit drag offsets, GPU `ViewportOverlay` (safe-area
 //! guides, selected node bounding box, Canvas Inbox box/brush previews), and viewport hit-testing.
 
+use crate::assets::{SharedViewportFrame, ViewportFramePacket};
 use crate::ipc_types::{
     FrameProfileStateUi, NormBoxUi, NormPointUi, PassTimingUi, PreviewScale, ViewportBounds,
     ViewportTool,
@@ -76,8 +77,11 @@ impl OrbitCameraOffset {
 
 /// Zero-copy `wgpu` Swapchain viewport controller shared by Studio's `winit` window & IPC layer.
 pub struct ViewportEngine {
+    /// Zero-copy `wgpu` Swapchain surface (when directly presenting to an OS surface).
     surface: Option<wgpu::Surface<'static>>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
+    shared_frame_mode: bool,
+    frame_seq: u64,
     bounds: Option<ViewportBounds>,
     preview_scale: PreviewScale,
     active_tool: ViewportTool,
@@ -105,6 +109,8 @@ impl ViewportEngine {
         Self {
             surface: None,
             surface_config: None,
+            shared_frame_mode: false,
+            frame_seq: 0,
             bounds: None,
             preview_scale: PreviewScale::Full,
             active_tool: ViewportTool::Select,
@@ -460,6 +466,70 @@ impl ViewportEngine {
 
         self.last_profile = Some(profile.clone());
         Ok(Some(profile))
+    }
+
+    /// Enable in-process binary shared-frame presentation for WebView2 `<canvas>` compositing.
+    pub fn enable_shared_frame_mode(&mut self) {
+        self.shared_frame_mode = true;
+    }
+
+    /// Returns `true` when either a live `wgpu::Surface` or shared-frame WebView2 presentation is active.
+    #[inline]
+    pub fn is_presentation_active(&self) -> bool {
+        self.surface.is_some() || self.shared_frame_mode
+    }
+
+    /// Render one live GPU frame (with orbit camera & GPU overlays) into `shared` for WebView2
+    /// `vmotion://localhost/viewport-frame` presentation — zero Win32 white-box DWM artifacts and
+    /// full `backdrop-filter: blur()` glass HUD support over live video!
+    pub fn present_to_shared_frame(
+        &mut self,
+        renderer: &mut GpuRenderer,
+        clock: FrameClock,
+        audio: &AudioGpuFrame,
+        plan: &mut FramePlan,
+        shared: &SharedViewportFrame,
+    ) -> Result<(u64, u32, u32), String> {
+        self.apply_orbit_camera(plan);
+        let scaled_clock = self.scale_clock(clock);
+        if plan.viewport_overlay.is_none() {
+            plan.viewport_overlay = self.build_overlay(scaled_clock.width, scaled_clock.height);
+        }
+        let frame = renderer
+            .render_frame(scaled_clock, audio, plan)
+            .map_err(|e| format!("render_frame failed: {e}"))?;
+
+        self.frame_seq = self.frame_seq.saturating_add(1);
+        let seq = self.frame_seq;
+        let w = frame.width;
+        let h = frame.height;
+
+        let mut bytes = Vec::with_capacity(12 + frame.rgba8.len());
+        bytes.extend_from_slice(&w.to_le_bytes());
+        bytes.extend_from_slice(&h.to_le_bytes());
+        bytes.extend_from_slice(&(seq as u32).to_le_bytes());
+        bytes.extend_from_slice(&frame.rgba8);
+
+        *shared.write() = Some(ViewportFramePacket {
+            seq,
+            width: w,
+            height: h,
+            bytes,
+        });
+
+        self.total_frames_presented = self.total_frames_presented.saturating_add(1);
+        self.fps_frames = self.fps_frames.saturating_add(1);
+        let dt = self.fps_window_start.elapsed().as_secs_f64();
+        if dt >= 0.35 {
+            self.measured_fps = f64::from(self.fps_frames) / dt;
+            self.fps_frames = 0;
+            self.fps_window_start = Instant::now();
+        } else if frame.profile.total_micros > 0 && self.total_frames_presented <= 4 {
+            self.measured_fps = (1_000_000.0 / (frame.profile.total_micros as f64)).min(1000.0);
+        }
+
+        self.last_profile = Some(frame.profile);
+        Ok((seq, w, h))
     }
 
     /// Render the current frame to sRGB `RGBA8` (used for snapshots, Canvas Inbox captures, scopes, and smoke-test).

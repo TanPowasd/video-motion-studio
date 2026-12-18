@@ -1,7 +1,9 @@
 //! Native `winit 0.30` + Zero-Copy `wgpu` Swapchain + Transparent `wry` WebView2 desktop host,
 //! including automated `--smoke-test [--screenshot <out.png>]` verification mode.
 
-use crate::assets::{STUDIO_ENTRY_URL, STUDIO_PROTOCOL_SCHEME, serve_protocol_request};
+use crate::assets::{
+    STUDIO_ENTRY_URL, STUDIO_PROTOCOL_SCHEME, serve_protocol_request_with_frame,
+};
 use crate::bridge::StudioBridge;
 use crate::ipc_types::{HostEvent, IpcRequest, ViewportBounds};
 use serde::Serialize;
@@ -267,25 +269,33 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
             }
         };
 
-        // Initialize shared GpuRenderer and attach zero-copy Swapchain surface to native window.
-        if let Err(err) = attach_surface_on_bridge(&mut self.bridge, Arc::clone(&win)) {
+        // Initialize shared GpuRenderer and enable binary in-process WebView2 GPU frame presentation
+        // (avoids Windows Win32 child-HWND DWM white-box artifacts while enabling real frosted-glass HUDs over video).
+        if let Err(err) = self
+            .bridge
+            .service
+            .renderer()
+            .map_err(|e| format!("GPU renderer init failed: {e}"))
+        {
             self.fatal_error = Some(err);
             event_loop.exit();
             return;
         }
+        self.bridge.viewport.enable_shared_frame_mode();
 
-        // Create WebView2 overlay with transparent cutout revealing the zero-copy wgpu Swapchain underneath.
+        // Create opaque-obsidian WebView2 host serving studio-ui + live GPU frames over vmotion://localhost/.
         let data_dir = resolve_webview_data_dir(self.smoke_test);
         let mut web_context = WebContext::new(Some(data_dir));
         let proxy = self.proxy.clone();
+        let shared_frame = self.bridge.shared_frame();
         let webview_res = WebViewBuilder::new_with_web_context(&mut web_context)
-            .with_transparent(true)
-            .with_background_color((0, 0, 0, 0))
+            .with_transparent(false)
+            .with_background_color((8, 9, 13, 255))
             .with_devtools(cfg!(debug_assertions))
             .with_clipboard(true)
             .with_autoplay(true)
-            .with_custom_protocol(STUDIO_PROTOCOL_SCHEME.to_owned(), |_id, req| {
-                serve_protocol_request(&req)
+            .with_custom_protocol(STUDIO_PROTOCOL_SCHEME.to_owned(), move |_id, req| {
+                serve_protocol_request_with_frame(&req, Some(&shared_frame))
             })
             .with_url(STUDIO_ENTRY_URL)
             .with_ipc_handler(move |req| {
@@ -416,21 +426,10 @@ pub fn run_studio(args: StudioCliArgs) -> Result<Option<SmokeTestSummary>, Strin
     Ok(app.smoke_summary)
 }
 
-fn attach_surface_on_bridge(bridge: &mut StudioBridge, window: Arc<Window>) -> Result<(), String> {
-    // Ensure GPU renderer is initialized, then attach surface without overlapping mutable borrows.
-    let _ = bridge
-        .service
-        .renderer()
-        .map_err(|e| format!("GPU renderer init failed: {e}"))?;
-    let gpu = bridge
-        .service
-        .renderer()
-        .map_err(|e| format!("GPU renderer borrow failed: {e}"))?;
-    bridge.viewport.attach_surface(gpu, window)
-}
-
 fn resize_surface_on_bridge(bridge: &mut StudioBridge, width: u32, height: u32) {
-    if let Ok(gpu) = bridge.service.renderer() {
+    if bridge.viewport.has_surface()
+        && let Ok(gpu) = bridge.service.renderer()
+    {
         bridge.viewport.resize_surface(gpu, width, height);
     }
 }
