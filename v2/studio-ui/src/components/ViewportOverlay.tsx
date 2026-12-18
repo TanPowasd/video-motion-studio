@@ -34,6 +34,10 @@ interface ViewportOverlayProps {
     dy?: number;
     wheel?: number;
   }) => void;
+  onDragMoveSelected: (dxCanvasPx: number, dyCanvasPx: number) => void;
+  volume: number;
+  muted: boolean;
+  onVolumeChange: (volume: number, muted: boolean) => void;
   onSubmitInbox: (payload: InboxCreatePayload) => void;
   onOpenDiagnostics: () => void;
 }
@@ -60,6 +64,10 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   onPreviewScale,
   onBoundsChange,
   onViewportPointer,
+  onDragMoveSelected,
+  volume,
+  muted,
+  onVolumeChange,
   onSubmitInbox,
   onOpenDiagnostics,
 }) => {
@@ -83,6 +91,8 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   const [drawing, setDrawing] = useState(false);
   const dragOriginRef = useRef<NormPoint | null>(null);
   const orbitPrevRef = useRef<{ x: number; y: number } | null>(null);
+  const selectDragRef = useRef<{ lastX: number; lastY: number; moved: boolean } | null>(null);
+  const [draggingCanvas, setDraggingCanvas] = useState(false);
   const [promptText, setPromptText] = useState('');
   const [mockOrbit, setMockOrbit] = useState({ yaw: 0.45, pitch: 0.24, zoom: 1 });
 
@@ -264,7 +274,11 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     if (tool === 'orbit') {
       e.currentTarget.setPointerCapture(e.pointerId);
       orbitPrevRef.current = { x: e.clientX, y: e.clientY };
+      setDraggingCanvas(true);
     } else if (tool === 'select') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      selectDragRef.current = { lastX: e.clientX, lastY: e.clientY, moved: false };
+      setDraggingCanvas(true);
       const pt = toNorm(e);
       onViewportPointer({ kind: 'click', nx: pt.x, ny: pt.y });
     }
@@ -284,11 +298,24 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         }));
       }
       onViewportPointer({ kind: 'orbit', nx: pt.x, ny: pt.y, dx, dy });
+    } else if (tool === 'select' && selectDragRef.current) {
+      const dx = e.clientX - selectDragRef.current.lastX;
+      const dy = e.clientY - selectDragRef.current.lastY;
+      if (!selectDragRef.current.moved && Math.hypot(dx, dy) < 3) return;
+      selectDragRef.current.moved = true;
+      selectDragRef.current.lastX = e.clientX;
+      selectDragRef.current.lastY = e.clientY;
+      const rect = slotRef.current?.getBoundingClientRect();
+      const scaleX = rect && rect.width > 0 ? project.width / rect.width : 1;
+      const scaleY = rect && rect.height > 0 ? project.height / rect.height : 1;
+      onDragMoveSelected(dx * scaleX, dy * scaleY);
     }
   };
 
   const handleStagePointerUp = () => {
     orbitPrevRef.current = null;
+    selectDragRef.current = null;
+    setDraggingCanvas(false);
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -366,16 +393,17 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         </div>
       </div>
 
-      {/* Pure Matte Viewer Well — Zero Floating Pills Blocking Video! */}
-      <section
-        id="viewport-slot"
-        ref={slotRef}
-        className={isNativeHost ? '' : 'is-mock'}
-        onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
-        onPointerMove={tool === 'orbit' ? handleStagePointerMove : undefined}
-        onPointerUp={tool === 'orbit' ? handleStagePointerUp : undefined}
-        onWheel={handleWheel}
-      >
+      {/* Pure Matte DaVinci Viewer Chamber — Zero Floating Pills Blocking Video! */}
+      <div className="resolve-viewer-chamber">
+        <section
+          id="viewport-slot"
+          ref={slotRef}
+          className={[isNativeHost ? '' : 'is-mock', draggingCanvas ? 'is-dragging' : ''].join(' ')}
+          onPointerDown={tool === 'select' || tool === 'orbit' ? handleStagePointerDown : undefined}
+          onPointerMove={tool === 'select' || tool === 'orbit' ? handleStagePointerMove : undefined}
+          onPointerUp={tool === 'select' || tool === 'orbit' ? handleStagePointerUp : undefined}
+          onWheel={handleWheel}
+        >
         {isNativeHost ? (
           <canvas ref={nativeCanvasRef} className="vp-native-canvas" />
         ) : (
@@ -456,13 +484,17 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
           }}
         />
       </section>
+      </div>
 
-      {/* Docked DaVinci Scrubber & Transport Controls */}
+      {/* Docked DaVinci Scrubber, Transport & Volume Controls */}
       <ViewportHud
         tool={tool}
         transport={transport}
         safeArea={safeArea}
         zenMode={zenMode}
+        volume={volume}
+        muted={muted}
+        onVolumeChange={onVolumeChange}
         onToolChange={(next) => {
           clearMask();
           onToolChange(next);

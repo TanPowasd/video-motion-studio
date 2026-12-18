@@ -132,6 +132,9 @@ interface ViewportTransportBarProps {
   transport: TransportState;
   safeArea: boolean;
   zenMode: boolean;
+  volume: number;
+  muted: boolean;
+  onVolumeChange: (volume: number, muted: boolean) => void;
   onToolChange: (tool: ViewportTool) => void;
   onQuickInbox: () => void;
   onSeek: (frame: number) => void;
@@ -148,6 +151,9 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
   transport,
   safeArea,
   zenMode,
+  volume,
+  muted,
+  onVolumeChange,
   onToolChange,
   onQuickInbox,
   onSeek,
@@ -160,11 +166,22 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
 }) => {
   const totalFrames = Math.max(1, transport.totalFrames - 1);
   const progressPct = Math.max(0, Math.min(100, (transport.frame / totalFrames) * 100));
+  const pendingSeekRef = React.useRef<number | null>(null);
+  const rafSeekRef = React.useRef<number | null>(null);
 
   const scrubAt = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    onSeek(Math.round(ratio * totalFrames));
+    pendingSeekRef.current = Math.round(ratio * totalFrames);
+    if (rafSeekRef.current === null) {
+      rafSeekRef.current = window.requestAnimationFrame(() => {
+        rafSeekRef.current = null;
+        if (pendingSeekRef.current !== null) {
+          onSeek(pendingSeekRef.current);
+          pendingSeekRef.current = null;
+        }
+      });
+    }
   };
 
   return (
@@ -290,7 +307,30 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
         </div>
 
         <div className="resolve-transport-right">
-          <div className="scale-group" title="Proxy Preview Scale 预览缩放">
+          <div className="resolve-vol-wrap" title="Master Monitoring Volume 监听音量">
+            <button
+              type="button"
+              className={`vp-tool-btn ${muted ? 'active-crimson' : ''}`}
+              onClick={() => onVolumeChange(volume, !muted)}
+              title={muted ? 'Unmute 取消静音' : 'Mute 静音'}
+              aria-label="Toggle mute"
+            >
+              <span className="mono" style={{ fontSize: 10 }}>{muted || volume === 0 ? '✕' : '♪'}</span>
+            </button>
+            <input
+              type="range"
+              className="range-slider"
+              style={{ width: 58 }}
+              min={0}
+              max={1}
+              step={0.02}
+              value={muted ? 0 : volume}
+              onChange={(e) => onVolumeChange(Number(e.target.value), false)}
+              aria-label="Monitoring volume"
+            />
+          </div>
+          <div className="topbar-sep" />
+          <div className="scale-group" title="Proxy Preview Scale 预览分辨率">
             {SCALES.map((s) => (
               <button
                 key={s}

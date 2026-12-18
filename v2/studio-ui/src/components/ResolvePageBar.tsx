@@ -11,48 +11,59 @@ import {
   ZenIcon,
 } from './Icons';
 
+export type ResolvePageId = WorkspaceMode | 'color';
+
 interface ResolvePageBarProps {
-  workspace: WorkspaceMode;
+  activePage: ResolvePageId;
   zenMode: boolean;
   isNativeHost: boolean;
   fps: number;
   width: number;
   height: number;
-  onWorkspaceChange: (mode: WorkspaceMode) => void;
+  onSelectPage: (page: ResolvePageId) => void;
   onOpenDeliver: () => void;
   onOpenProjectManager: () => void;
   onOpenShortcuts: () => void;
   onToggleZen: () => void;
 }
 
+const ColorWheelIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <circle cx="8" cy="5.2" r="2.7" />
+    <circle cx="5.4" cy="10.2" r="2.7" />
+    <circle cx="10.6" cy="10.2" r="2.7" />
+  </svg>
+);
+
 const RESOLVE_PAGES: Array<{
-  id: WorkspaceMode;
+  id: ResolvePageId;
   en: string;
   zh: string;
   title: string;
   icon: React.ReactNode;
 }> = [
-  { id: 'edit', en: 'Edit', zh: '剪辑', title: 'Edit Page 剪辑工作区 (DaVinci NLE)', icon: <FilmIcon size={14} /> },
-  { id: 'motion', en: 'Motion', zh: '动效', title: 'Motion / Fusion Page 动效合成', icon: <SparkIcon size={14} /> },
-  { id: 'music', en: 'Music', zh: '音频', title: 'Music / Fairlight Page 音频编曲', icon: <MusicNoteIcon size={14} /> },
-  { id: 'forge3d', en: '3D Forge', zh: '建模', title: '3D Forge Page 参数化建模与绑定', icon: <CubeIcon size={14} /> },
+  { id: 'edit', en: 'Edit', zh: '剪辑', title: 'Edit Page 剪辑 (DaVinci NLE)', icon: <FilmIcon size={14} /> },
+  { id: 'motion', en: 'Fusion', zh: '动效', title: 'Fusion / Motion Page 节点动效', icon: <SparkIcon size={14} /> },
+  { id: 'color', en: 'Color', zh: '调色', title: 'Color Page 达芬奇三色轮与示波器', icon: <ColorWheelIcon size={14} /> },
+  { id: 'music', en: 'Fairlight', zh: '音频', title: 'Fairlight / Music Page 音频编曲', icon: <MusicNoteIcon size={14} /> },
+  { id: 'forge3d', en: '3D', zh: '建模', title: '3D Forge Page 参数化建模', icon: <CubeIcon size={14} /> },
 ];
 
 export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
-  workspace,
+  activePage,
   zenMode,
   isNativeHost,
   fps,
   width,
   height,
-  onWorkspaceChange,
+  onSelectPage,
   onOpenDeliver,
   onOpenProjectManager,
   onOpenShortcuts,
   onToggleZen,
 }) => {
   return (
-    <footer className="resolve-pagebar" aria-label="Workspace Page Switcher">
+    <footer className="resolve-pagebar" aria-label="DaVinci Resolve Page Switcher">
       <div className="resolve-pagebar-left mono">
         <span
           style={{
@@ -65,19 +76,19 @@ export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
         <span>{isNativeHost ? 'wgpu' : 'Preview'}</span>
         <span>·</span>
         <span>
-          {width}×{height} · {fps} fps
+          {width}×{height} · {fps}fps
         </span>
       </div>
 
-      <nav className="resolve-pagebar-center" aria-label="DaVinci Resolve Style Pages">
+      <nav className="resolve-pagebar-center" aria-label="Workspace Pages">
         {RESOLVE_PAGES.map((page) => {
-          const active = workspace === page.id;
+          const active = activePage === page.id;
           return (
             <button
               key={page.id}
               type="button"
               className={`resolve-page-btn ${active ? 'active' : ''}`}
-              onClick={() => onWorkspaceChange(page.id)}
+              onClick={() => onSelectPage(page.id)}
               title={page.title}
             >
               {page.icon}
@@ -90,7 +101,7 @@ export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
           type="button"
           className="resolve-page-btn"
           onClick={onOpenDeliver}
-          title="Deliver Page 渲染与交付导出 (MP4 / ProRes / GLB / Stems)"
+          title="Deliver Page 渲染交付 (MP4 / ProRes / GLB / Stems)"
         >
           <ExportIcon size={14} />
           <span>Deliver</span>
@@ -103,7 +114,7 @@ export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
           type="button"
           className="icon-btn"
           onClick={onOpenProjectManager}
-          title="Open Local Project / Templates 工程管理器"
+          title="Project Manager 工程管理器 (Ctrl+O)"
           aria-label="Project manager"
         >
           <FolderIcon size={13} />
@@ -112,7 +123,7 @@ export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
           type="button"
           className={`icon-btn ${zenMode ? 'active' : ''}`}
           onClick={onToggleZen}
-          title="Cinema Fullscreen Viewer 全屏审片 (Tab)"
+          title="Cinema Fullscreen 全屏审片 (Tab)"
           aria-label="Toggle cinema viewer"
         >
           <ZenIcon size={13} />
@@ -121,7 +132,7 @@ export const ResolvePageBar: React.FC<ResolvePageBarProps> = ({
           type="button"
           className="icon-btn"
           onClick={onOpenShortcuts}
-          title="Preferences & Keyboard Shortcuts 快捷键 (?)"
+          title="Preferences & Shortcuts 快捷键 (?)"
           aria-label="Keyboard shortcuts"
         >
           <HelpIcon size={13} />

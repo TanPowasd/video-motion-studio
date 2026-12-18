@@ -51,6 +51,37 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const [hoverClipId, setHoverClipId] = useState<string | null>(null);
   const [hoverCursor, setHoverCursor] = useState<string>('default');
   const [canvasSize, setCanvasSize] = useState({ w: 800, h: 220 });
+  const pendingSeekRef = useRef<number | null>(null);
+  const rafSeekRef = useRef<number | null>(null);
+
+  const emitSeek = (frame: number) => {
+    pendingSeekRef.current = frame;
+    if (rafSeekRef.current === null) {
+      rafSeekRef.current = window.requestAnimationFrame(() => {
+        rafSeekRef.current = null;
+        if (pendingSeekRef.current !== null) {
+          onSeek(pendingSeekRef.current);
+          pendingSeekRef.current = null;
+        }
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (workspace !== 'edit') return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'a') setNleTool('select');
+      else if (k === 'b') setNleTool('razor');
+      else if (k === 't') setNleTool('ripple');
+      else if (k === 'n') setSnapBeat((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [workspace]);
 
   const durationSec = Math.max(1, transport.totalFrames / Math.max(1, transport.fps));
   const beatSec = 60 / Math.max(20, transport.bpm);
@@ -81,13 +112,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
   const totalTracksH = RULER_H + timeline.tracks.length * TRACK_H + 6;
   const effectiveCanvasH = Math.max(canvasSize.h, totalTracksH);
+  const effectiveCanvasW = Math.max(canvasSize.w, Math.ceil((durationSec + 2) * pxPerSec));
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     drawTimelineCanvas({
       canvas,
-      width: canvasSize.w,
+      width: effectiveCanvasW,
       height: effectiveCanvasH,
       timeline,
       playheadSec: transport.seconds,
@@ -100,7 +132,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       hoverClipId,
       theme,
     });
-  }, [canvasSize.w, effectiveCanvasH, timeline, transport.seconds, transport.fps, pxPerSec, beatSec, durationSec, drag, hoverSec, hoverClipId, theme]);
+  }, [effectiveCanvasW, effectiveCanvasH, timeline, transport.seconds, transport.fps, pxPerSec, beatSec, durationSec, drag, hoverSec, hoverClipId, theme]);
 
   const hitTest = (lx: number, ly: number) => {
     const sec = Math.max(0, lx / pxPerSec);
@@ -164,7 +196,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       return;
     }
 
-    if (drag.kind === 'scrub') onSeek(Math.round(Math.min(durationSec, sec) * transport.fps));
+    if (drag.kind === 'scrub') emitSeek(Math.round(Math.min(durationSec, sec) * transport.fps));
     else if (drag.kind === 'move') setDrag({ ...drag, previewSec: snapTime(Math.max(0, drag.originSec + (sec - drag.startMouseSec))) });
     else setDrag({ ...drag, previewDeltaSec: sec - drag.startMouseSec });
   };
@@ -189,11 +221,19 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey) {
+    if (e.ctrlKey || e.metaKey || e.altKey) {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      setPxPerSec((z) => Math.max(16, Math.min(140, Math.round(z * factor))));
+      const factor = e.deltaY < 0 ? 1.14 : 0.88;
+      setPxPerSec((z) => Math.max(16, Math.min(180, Math.round(z * factor))));
+    } else if (e.shiftKey && wrapRef.current) {
+      e.preventDefault();
+      wrapRef.current.scrollLeft += e.deltaY;
     }
+  };
+
+  const zoomToFit = () => {
+    const avail = Math.max(240, canvasSize.w - 40);
+    setPxPerSec(Math.max(16, Math.min(160, Math.floor(avail / Math.max(1, durationSec)))));
   };
 
   const selectedClip = timeline.clips.find((c) => c.id === timeline.selectedClipId) ?? null;
@@ -204,39 +244,39 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         <div className="topbar-group">
           {workspace === 'edit' && (
             <>
-              <button type="button" className={`pill-btn ${nleTool === 'select' ? 'cyan' : ''}`} onClick={() => setNleTool('select')}>
-                <CursorIcon size={11} /> Select 选择
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'select' ? 'active' : ''}`} onClick={() => setNleTool('select')} title="Selection Mode (A)">
+                <CursorIcon size={12} /> <span>Select</span>
               </button>
-              <button type="button" className={`pill-btn ${nleTool === 'razor' ? 'cyan' : ''}`} onClick={() => setNleTool('razor')}>
-                <ScissorsIcon size={11} /> Razor 剃刀
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'ripple' ? 'active' : ''}`} onClick={() => setNleTool('ripple')} title="Trim Edit Mode (T)">
+                <span>Trim</span>
               </button>
-              <button type="button" className={`pill-btn ${nleTool === 'ripple' ? 'cyan' : ''}`} onClick={() => setNleTool('ripple')}>
-                Ripple 波纹
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'razor' ? 'active' : ''}`} onClick={() => setNleTool('razor')} title="Blade Edit Mode (B)">
+                <ScissorsIcon size={12} /> <span>Blade</span>
               </button>
-              <button type="button" className={`pill-btn ${nleTool === 'slip' ? 'cyan' : ''}`} onClick={() => setNleTool('slip')}>
-                Slip 滑移
+              <button type="button" className={`resolve-tl-tool ${nleTool === 'slip' ? 'active' : ''}`} onClick={() => setNleTool('slip')} title="Slip Mode">
+                <span>Slip</span>
               </button>
               <div className="topbar-sep" />
-              <button type="button" className="pill-btn" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'ripple_delete', trackId: selectedClip.trackId, clipId: selectedClip.id })}>
+              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'ripple_delete', trackId: selectedClip.trackId, clipId: selectedClip.id })}>
                 Ripple Del
               </button>
-              <button type="button" className="pill-btn" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: -0.6, audioTailDeltaSec: 0 })}>
+              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: -0.6, audioTailDeltaSec: 0 })}>
                 J-Cut
               </button>
-              <button type="button" className="pill-btn" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: 0, audioTailDeltaSec: 0.6 })}>
+              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'split_av_jl_cut', clipId: selectedClip.id, audioHeadDeltaSec: 0, audioTailDeltaSec: 0.6 })}>
                 L-Cut
               </button>
-              <button type="button" className="pill-btn" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'auto_silence_cut', clipId: selectedClip.id, thresholdDb: -36, minSilenceSec: 0.35 })}>
-                Silence Cut 切气口
+              <button type="button" className="resolve-tl-tool" disabled={!selectedClip} onClick={() => selectedClip && onNleOp({ op: 'auto_silence_cut', clipId: selectedClip.id, thresholdDb: -36, minSilenceSec: 0.35 })}>
+                Silence Cut
               </button>
             </>
           )}
 
           {workspace === 'motion' && (
             <>
-              <span className="tag cyan">MOTION TIMELINE</span>
-              {timeline.markers.map((m) => (
-                <button key={m.id} type="button" className="pill-btn" onClick={() => onSeek(Math.round(m.timeSec * transport.fps))}>
+              <span className="tag mono">FUSION TIMELINE</span>
+              {timeline.markers.slice(0, 8).map((m) => (
+                <button key={m.id} type="button" className="resolve-tl-tool" onClick={() => onSeek(Math.round(m.timeSec * transport.fps))}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: m.color }} />
                   {m.label}
                 </button>
@@ -246,9 +286,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {workspace === 'forge3d' && (
             <>
-              <span className="tag violet">3D ANIMATION TRACK</span>
+              <span className="tag violet">3D ANIMATION</span>
               {forge3d.animations.map((a) => (
-                <button key={a.id} type="button" className={`pill-btn ${forge3d.activeAnimationId === a.id ? 'cyan' : ''}`} onClick={() => onSelectAnimation(a.id)}>
+                <button key={a.id} type="button" className={`resolve-tl-tool ${forge3d.activeAnimationId === a.id ? 'active-soft' : ''}`} onClick={() => onSelectAnimation(a.id)}>
                   {a.name} ({a.durationSec}s)
                 </button>
               ))}
@@ -257,58 +297,77 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         </div>
 
         <div className="topbar-group">
-          <button type="button" className={`pill-btn ${snapBeat ? 'cyan' : ''}`} onClick={() => setSnapBeat((v) => !v)}>
-            Snap Beat 吸附
+          <button type="button" className={`resolve-tl-tool ${snapBeat ? 'active-soft' : ''}`} onClick={() => setSnapBeat((v) => !v)} title="Snapping Magnet 吸附 (N)">
+            Snap (N)
           </button>
           <span className="mono card-sub">{transport.bpm} BPM</span>
+          <div className="topbar-sep" />
+          <button type="button" className="resolve-tl-tool" onClick={zoomToFit} title="Full Extent Zoom 适配全长">
+            Fit
+          </button>
+          <button type="button" className="icon-btn" onClick={() => setPxPerSec((z) => Math.max(16, z - 12))} title="Zoom Out">
+            −
+          </button>
           <input
             type="range"
             className="range-slider"
-            style={{ width: 96 }}
+            style={{ width: 88 }}
             min={16}
-            max={140}
+            max={180}
             value={pxPerSec}
             onChange={(e) => setPxPerSec(Number(e.target.value))}
-            title="Timeline Zoom (or Ctrl+Wheel)"
+            title="Timeline Zoom (Alt/Ctrl+Wheel)"
             aria-label="Timeline zoom"
           />
-          <span className="mono card-sub" style={{ minWidth: 34, textAlign: 'right' }}>{pxPerSec}px</span>
+          <button type="button" className="icon-btn" onClick={() => setPxPerSec((z) => Math.min(180, z + 12))} title="Zoom In">
+            +
+          </button>
         </div>
       </div>
 
       <div className="timeline-body" ref={bodyRef}>
         <div className="track-headers">
           <div className="track-header-spacer mono">
-            <span>TRACKS</span>
-            <span>{timeline.tracks.length}</span>
+            <span>TIMELINE</span>
+            <span>{timeline.tracks.length} TRK</span>
           </div>
-          {timeline.tracks.map((tr) => (
-            <div key={tr.id} className="track-header-row">
-              <span style={{ fontSize: 11, fontWeight: 500, color: tr.muted ? 'var(--text-muted)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {tr.name}
-              </span>
-              <div style={{ display: 'flex', gap: 3 }}>
-                <button type="button" className={`track-mini-btn ${tr.muted ? 'on-mute' : ''}`} onClick={() => onTrackToggle(tr.id, 'muted')} title="Mute">M</button>
-                <button type="button" className={`track-mini-btn ${tr.solo ? 'on-solo' : ''}`} onClick={() => onTrackToggle(tr.id, 'solo')} title="Solo">S</button>
-                <button type="button" className={`track-mini-btn ${tr.locked ? 'on-lock' : ''}`} onClick={() => onTrackToggle(tr.id, 'locked')} title="Lock">L</button>
+          {timeline.tracks.map((tr, idx) => {
+            const isAudio = tr.kind === 'audio';
+            const isFx = tr.kind === 'motion' || tr.kind === 'subtitle' || tr.kind === 'adjustment';
+            const badge = tr.id.length <= 4 ? tr.id : isAudio ? `A${idx + 1}` : `V${idx + 1}`;
+            return (
+              <div key={tr.id} className="track-header-row">
+                <span className={`resolve-track-badge ${isAudio ? 'audio' : isFx ? 'fx' : ''}`}>
+                  {badge}
+                </span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 10.5, fontWeight: 500, color: tr.muted ? 'var(--text-muted)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {tr.name}
+                </span>
+                <div style={{ display: 'flex', gap: 1 }}>
+                  <button type="button" className={`track-mini-btn ${tr.muted ? 'on-mute' : ''}`} onClick={() => onTrackToggle(tr.id, 'muted')} title="Mute">M</button>
+                  <button type="button" className={`track-mini-btn ${tr.solo ? 'on-solo' : ''}`} onClick={() => onTrackToggle(tr.id, 'solo')} title="Solo">S</button>
+                  <button type="button" className={`track-mini-btn ${tr.locked ? 'on-lock' : ''}`} onClick={() => onTrackToggle(tr.id, 'locked')} title="Lock">L</button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        <div className="timeline-canvas-wrap" ref={wrapRef} onWheel={handleWheel} style={{ minHeight: effectiveCanvasH }}>
-          <canvas
-            ref={canvasRef}
-            className="timeline-canvas"
-            style={{ height: effectiveCanvasH, cursor: drag?.kind === 'move' ? 'grabbing' : hoverCursor }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={() => {
-              setHoverSec(null);
-              setHoverClipId(null);
-            }}
-          />
+        <div className="timeline-scroll-wrap" ref={wrapRef} onWheel={handleWheel}>
+          <div className="timeline-canvas-wrap" style={{ width: effectiveCanvasW, minHeight: effectiveCanvasH }}>
+            <canvas
+              ref={canvasRef}
+              className="timeline-canvas"
+              style={{ width: effectiveCanvasW, height: effectiveCanvasH, cursor: drag?.kind === 'move' ? 'grabbing' : hoverCursor }}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerLeave={() => {
+                setHoverSec(null);
+                setHoverClipId(null);
+              }}
+            />
+          </div>
         </div>
       </div>
     </section>

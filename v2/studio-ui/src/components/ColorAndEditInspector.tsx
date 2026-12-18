@@ -9,14 +9,15 @@ interface ColorAndEditInspectorProps {
   onPatch: (patch: Partial<EditInspectorState>) => void;
 }
 
-interface ColorWheelProps {
+export interface ColorWheelProps {
   label: string;
   rgb: [number, number, number];
   neutral: number;
+  size?: number;
   onChange: (next: [number, number, number]) => void;
 }
 
-const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }) => {
+export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, size = 86, onChange }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -26,7 +27,6 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const size = 86;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size * dpr;
     canvas.height = size * dpr;
@@ -46,20 +46,20 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, a0, a1);
       ctx.closePath();
-      ctx.fillStyle = `hsl(${deg}, 78%, 48%)`;
+      ctx.fillStyle = `hsl(${deg}, 72%, 46%)`;
       ctx.fill();
     }
 
     const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
-    grad.addColorStop(0, '#121622');
-    grad.addColorStop(0.66, 'rgba(18, 22, 34, 0.72)');
-    grad.addColorStop(1, 'rgba(18, 22, 34, 0.14)');
+    grad.addColorStop(0, '#1B1B1E');
+    grad.addColorStop(0.72, 'rgba(27, 27, 30, 0.8)');
+    grad.addColorStop(1, 'rgba(27, 27, 30, 0.12)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Precision crosshair + inner ring
+    // DaVinci Resolve precision crosshair + neutral inner ring
     ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -74,28 +74,24 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.stroke();
 
-    // Glowing reticle + vector line from center
     const px = cx + dx * (r - 7);
     const py = cy + dy * (r - 7);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(px, py);
     ctx.stroke();
 
-    ctx.fillStyle = '#0B0D14';
-    ctx.strokeStyle = '#38BDF8';
+    ctx.fillStyle = '#1B1B1E';
+    ctx.strokeStyle = '#E04B44';
     ctx.lineWidth = 1.8;
-    ctx.shadowColor = '#38BDF8';
-    ctx.shadowBlur = 6;
     ctx.beginPath();
-    ctx.arc(px, py, 4.6, 0, Math.PI * 2);
+    ctx.arc(px, py, 4.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     ctx.restore();
-  }, [dx, dy]);
+  }, [dx, dy, size]);
 
   const applyPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -112,6 +108,7 @@ const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, onChange }
       <canvas
         ref={canvasRef}
         className="wheel-canvas"
+        style={{ width: size, height: size }}
         onPointerDown={(e) => {
           draggingRef.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);

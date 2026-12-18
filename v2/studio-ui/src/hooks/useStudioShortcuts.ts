@@ -45,7 +45,16 @@ export function useStudioShortcuts({
 
       if (e.code === 'Space') {
         e.preventDefault();
+        if (document.activeElement instanceof HTMLButtonElement) {
+          document.activeElement.blur();
+        }
         if (state) void ipcBridge.call('transport_play', { playing: !state.transport.playing });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        void ipcBridge.call('transport_seek', { frame: 0 });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        if (state) void ipcBridge.call('transport_seek', { frame: Math.max(0, state.transport.totalFrames - 1) });
       } else if (e.key === 'Tab') {
         e.preventDefault();
         onToggleZen();

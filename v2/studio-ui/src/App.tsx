@@ -14,7 +14,8 @@ import type {
 } from './ipc/types';
 import { TopBar, type StudioTheme } from './components/TopBar';
 import { ResolveSidebar } from './components/ResolveSidebar';
-import { ResolvePageBar } from './components/ResolvePageBar';
+import { ResolvePageBar, type ResolvePageId } from './components/ResolvePageBar';
+import { ColorDeck } from './components/ColorDeck';
 import { ViewportOverlay } from './components/ViewportOverlay';
 import { TimelinePanel } from './components/TimelinePanel';
 import { MusicWorkspace } from './components/MusicWorkspace';
@@ -83,6 +84,9 @@ export const App: React.FC = () => {
 
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [nativeFrameSeq, setNativeFrameSeq] = useState(0);
+  const [colorPageActive, setColorPageActive] = useState(false);
+  const [volume, setVolume] = useState(0.85);
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -157,8 +161,27 @@ export const App: React.FC = () => {
   }, []);
 
   const handleWorkspaceChange = useCallback((mode: WorkspaceMode) => {
+    setColorPageActive(false);
     setVpTool((prev) => (mode === 'forge3d' ? 'orbit' : prev === 'orbit' ? 'select' : prev));
     void ipcBridge.call('set_workspace', { workspace: mode });
+  }, []);
+
+  const handleSelectResolvePage = useCallback(
+    (page: ResolvePageId) => {
+      if (page === 'color') {
+        setColorPageActive(true);
+        setBottomCollapsed(false);
+        return;
+      }
+      handleWorkspaceChange(page);
+    },
+    [handleWorkspaceChange],
+  );
+
+  const handleVolumeChange = useCallback((nextVol: number, nextMuted: boolean) => {
+    setVolume(nextVol);
+    setMuted(nextMuted);
+    void ipcBridge.call('transport_set_volume', { volume: nextVol, muted: nextMuted });
   }, []);
 
   const openWriteback = useCallback(() => {
@@ -264,6 +287,37 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleDragMoveSelected = (dxPx: number, dyPx: number) => {
+    if (state.workspace === 'motion') {
+      const node =
+        state.motionNodes.find((n) => n.id === state.selectedMotionNodeId) ??
+        state.motionNodes.find((n) => typeof n.props.x === 'number' || typeof n.props.y === 'number');
+      if (!node) return;
+      if (typeof node.props.x === 'number') {
+        void ipcBridge.call('set_override', {
+          nodeId: node.id,
+          prop: 'x',
+          value: Math.round(node.props.x + dxPx),
+        });
+      }
+      if (typeof node.props.y === 'number') {
+        void ipcBridge.call('set_override', {
+          nodeId: node.id,
+          prop: 'y',
+          value: Math.round(node.props.y + dyPx),
+        });
+      }
+    } else if (state.workspace === 'edit' || colorPageActive) {
+      handleEditPatch({
+        transform: {
+          ...state.editInspector.transform,
+          x: Math.round(state.editInspector.transform.x + dxPx),
+          y: Math.round(state.editInspector.transform.y + dyPx),
+        },
+      });
+    }
+  };
+
   const handleStartExport = (cfg: ExportJobConfig) => {
     setExportProgress({ jobId: 'starting', status: 'running', progress: 0.05, message: 'Initializing export…' });
     void ipcBridge.call('export_start', cfg).catch((err: Error) => {
@@ -338,7 +392,11 @@ export const App: React.FC = () => {
           <>
             <ResolveSidebar
               state={state}
-              onSelectClip={(clipId) => void ipcBridge.call('select_clip', { clipId })}
+              onSelectClip={(clipId) => {
+                void ipcBridge.call('select_clip', { clipId });
+                const c = state.timeline.clips.find((x) => x.id === clipId);
+                if (c) void ipcBridge.call('transport_seek', { frame: Math.round(c.startSec * state.transport.fps) });
+              }}
               onSelectMotionNode={(nodeId) => void ipcBridge.call('select_motion_node', { nodeId })}
               onSelectForgeNode={(nodeId) => void ipcBridge.call('forge3d_select_node', { nodeId })}
               onSelectPattern={(patternId) => void ipcBridge.call('music_select_pattern', { patternId })}
@@ -376,6 +434,10 @@ export const App: React.FC = () => {
           onPreviewScale={(scale) => void ipcBridge.call('set_preview_scale', { scale })}
           onBoundsChange={handleBoundsChange}
           onViewportPointer={(payload) => void ipcBridge.call('viewport_pointer', payload)}
+          onDragMoveSelected={handleDragMoveSelected}
+          volume={volume}
+          muted={muted}
+          onVolumeChange={handleVolumeChange}
           onSubmitInbox={(payload) => {
             void ipcBridge.call('inbox_create', payload).then(() => {
               setInspectorTab('inbox');
@@ -474,7 +536,9 @@ export const App: React.FC = () => {
             collapseTitle="Collapse Bottom Dock 折叠底栏 ([)"
           />
 
-          {state.workspace === 'music' ? (
+          {colorPageActive ? (
+            <ColorDeck state={state.editInspector} onPatch={handleEditPatch} />
+          ) : state.workspace === 'music' ? (
             <MusicWorkspace
               music={state.music}
               transport={state.transport}
@@ -506,13 +570,13 @@ export const App: React.FC = () => {
       )}
 
       <ResolvePageBar
-        workspace={state.workspace}
+        activePage={colorPageActive ? 'color' : state.workspace}
         zenMode={zenMode}
         isNativeHost={ipcBridge.isNativeHost}
         fps={state.project.fps}
         width={state.project.width}
         height={state.project.height}
-        onWorkspaceChange={handleWorkspaceChange}
+        onSelectPage={handleSelectResolvePage}
         onOpenDeliver={() => openExport()}
         onOpenProjectManager={() => void ipcBridge.call('open_project', {})}
         onOpenShortcuts={() => setShortcutsOpen(true)}

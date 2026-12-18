@@ -383,9 +383,9 @@ impl ApplicationHandler<StudioUserEvent> for StudioDesktopApp {
         }
 
         let wait_ms = if self.bridge.audio_player().is_playing() {
-            8
+            4
         } else {
-            24
+            16
         };
         event_loop.set_control_flow(ControlFlow::WaitUntil(
             Instant::now() + Duration::from_millis(wait_ms),

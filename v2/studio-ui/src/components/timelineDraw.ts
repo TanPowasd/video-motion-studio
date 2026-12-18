@@ -2,7 +2,7 @@ import type { TimelineClip, TimelineState } from '../ipc/types';
 import type { StudioTheme } from './TopBar';
 
 export const RULER_H = 26;
-export const TRACK_H = 34;
+export const TRACK_H = 36;
 
 export type TimelineDrag =
   | { kind: 'scrub' }
@@ -25,15 +25,16 @@ interface DrawTimelineArgs {
   theme: StudioTheme;
 }
 
-function fmtHoverTc(sec: number, fps: number): string {
+function fmtResolveRulerTc(sec: number, fps: number): string {
   const safeFps = Math.max(1, Math.round(fps));
   const totalFrames = Math.max(0, Math.round(sec * safeFps));
   const ff = totalFrames % safeFps;
   const totalSec = Math.floor(totalFrames / safeFps);
   const ss = totalSec % 60;
-  const mm = Math.floor(totalSec / 60);
+  const mm = Math.floor(totalSec / 60) % 60;
+  const hh = 1 + Math.floor(totalSec / 3600);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+  return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
 }
 
 export function drawTimelineCanvas({
@@ -132,10 +133,10 @@ export function drawTimelineCanvas({
     ctx.lineTo(x, RULER_H);
     ctx.stroke();
 
-    if (isBar && pxPerSec >= 22) {
+    if (isBar && pxPerSec >= 24) {
       ctx.fillStyle = pal.tickText;
       ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(`${(b * beatSec).toFixed(1)}s`, x + 4, 13);
+      ctx.fillText(fmtResolveRulerTc(b * beatSec, fps), x + 4, 12);
     }
   }
 
@@ -270,7 +271,7 @@ export function drawTimelineCanvas({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const label = fmtHoverTc(hoverSec, fps);
+    const label = fmtResolveRulerTc(hoverSec, fps);
     ctx.font = '600 9.5px "JetBrains Mono", monospace';
     const tw = ctx.measureText(label).width + 10;
     const px = Math.max(4, Math.min(width - tw - 4, hx - tw * 0.5));

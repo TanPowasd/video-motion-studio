@@ -84,34 +84,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
         {activeTab === 'properties' && state.workspace === 'motion' && (
           <>
-            <CollapsibleCard
-              title="Layer / Node Tree 节点树"
-              right={<span className="tag cyan mono">{state.motionNodes.length}</span>}
-            >
-              <div className="tree-list">
-                {state.motionNodes.map((node) => (
-                  <button
-                    key={node.id}
-                    type="button"
-                    className={`tree-item ${selectedMotion?.id === node.id ? 'selected' : ''}`}
-                    style={{ paddingLeft: 8 + node.depth * 14 }}
-                    onClick={() => props.onSelectMotionNode(node.id)}
-                  >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <strong style={{ fontWeight: 500 }}>{node.label}</strong>{' '}
-                      <span className="mono card-sub">{node.sourceFile}:{node.sourceLine}</span>
-                    </span>
-                    <span className={`tag ${node.hasOverride ? 'crimson' : ''}`}>
-                      {node.hasOverride ? 'OVR' : node.kind}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </CollapsibleCard>
-
             {selectedMotion && (
               <CollapsibleCard
-                title={`Overrides · ${selectedMotion.label}`}
+                title={`Inspector · ${selectedMotion.label}`}
                 right={
                   selectedMotion.hasOverride ? (
                     <button
@@ -123,7 +98,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       Reset All
                     </button>
                   ) : (
-                    <span className="tag mono">{selectedMotion.kind}</span>
+                    <span className="tag mono">
+                      {selectedMotion.sourceFile}:{selectedMotion.sourceLine}
+                    </span>
                   )
                 }
               >

@@ -289,6 +289,9 @@ fn handle_open_project(bridge: &mut StudioBridge, params: &JsonValue) -> Result<
             ))
         };
         let entry = create_starter_project(tpl, &dir)?;
+        let _ = bridge
+            .service
+            .set_workspace_trust(&dir, true, true, true, Some("Built-in Studio template".to_owned()));
         let state = bridge.open_project_path(&entry)?;
         bridge.push_event(HostEvent::toast(
             "info",
@@ -423,7 +426,6 @@ fn handle_transport_seek(
     };
 
     bridge.audio_player.seek(target_sec);
-    bridge.refresh_frame_eval_cache();
     bridge.mark_dirty();
     push_transport(bridge)?;
     Ok(json!({ "ok": true }))

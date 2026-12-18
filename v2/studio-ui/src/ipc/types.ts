@@ -427,6 +427,7 @@ export interface StudioCommandMap {
   transport_loop: { params: { loop: boolean }; result: { ok: boolean } };
   transport_seek: { params: { frame: number }; result: { ok: boolean } };
   transport_step: { params: { delta: number }; result: { ok: boolean } };
+  transport_set_volume: { params: { volume: number; muted: boolean }; result: { ok: boolean } };
   set_preview_scale: { params: { scale: PreviewScale }; result: { ok: boolean } };
   set_agent_hold: { params: { hold: boolean }; result: { ok: boolean } };
   undo: { params: Record<string, never>; result: { ok: boolean } };

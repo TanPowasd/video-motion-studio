@@ -119,6 +119,7 @@ export function createMockHost(emit: (event: HostEvent) => void): (req: IpcReque
       case 'transport_loop': state.transport.loop = Boolean(p.loop); pushTransport(); return reply(req.id, { ok: true });
       case 'transport_seek': setFrame(Number(p.frame)); return reply(req.id, { ok: true });
       case 'transport_step': setFrame(state.transport.frame + Number(p.delta)); return reply(req.id, { ok: true });
+      case 'transport_set_volume': return reply(req.id, { ok: true });
       case 'set_preview_scale': state.transport.previewScale = p.scale as StudioState['transport']['previewScale']; pushTransport(); return reply(req.id, { ok: true });
       case 'set_agent_hold':
         state.transport.agentOnHold = Boolean(p.hold);

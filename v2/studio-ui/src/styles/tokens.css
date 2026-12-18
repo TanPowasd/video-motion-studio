@@ -1,52 +1,50 @@
-/* Vmotion Studio v2 — DaVinci Resolve-Inspired Neutral Workstation Tokens
- * Default: "Resolve Charcoal" (color-neutral matte dark grays that never bias viewer grading)
- * Light:   "Daylight Studio" ([data-theme="light"] clean neutral drafting palette)
- */
+/* Vmotion Studio v2 — Authentic DaVinci Resolve 19 Matte Workstation Tokens */
 
 :root {
   color-scheme: dark;
 
-  /* Neutral matte surface hierarchy (DaVinci Resolve 19 aesthetic) */
-  --bg-frame: #141416;
-  --bg-base: #19191c;
-  --bg-chrome: #212125;
-  --bg-panel: #242428;
-  --bg-elevated: #2b2b30;
-  --bg-elevated-2: #34343a;
-  --bg-input: #17171a;
-  --bg-track: #2e2e34;
-  --bg-hover: rgba(255, 255, 255, 0.06);
+  /* Authentic Blackmagic DaVinci Resolve 19 neutral charcoal surfaces */
+  --bg-frame: #19191b;
+  --bg-base: #1d1d20;
+  --bg-chrome: #212124;
+  --bg-panel: #28282c;
+  --bg-elevated: #303036;
+  --bg-elevated-2: #3a3a41;
+  --bg-input: #1b1b1e;
+  --bg-track: #35353c;
+  --bg-hover: rgba(255, 255, 255, 0.065);
   --bg-active: rgba(255, 255, 255, 0.11);
 
-  /* Popovers & modals (crisp matte dark, subtle elevation) */
-  --glass-bg: rgba(30, 30, 35, 0.94);
-  --glass-bg-strong: rgba(33, 33, 38, 0.98);
-  --glass-border: #3d3d46;
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  /* Popovers & modals */
+  --glass-bg: #26262a;
+  --glass-bg-strong: #28282c;
+  --glass-border: #3d3d45;
+  --glass-highlight: none;
 
-  /* Crisp 1px hardware seams */
-  --border: #313138;
-  --border-strong: #45454f;
-  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.35);
-  --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.55);
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
+  /* Dark recessed Blackmagic groove seams (eliminates webby gray borders) */
+  --border: #161618;
+  --border-subtle: #323238;
+  --border-strong: #464650;
+  --specular-top: none;
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.62);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.78);
 
   /* Typography ink */
-  --text-primary: #e6e6ea;
-  --text-secondary: #a2a2ac;
-  --text-muted: #74747e;
+  --text-primary: #dedee3;
+  --text-secondary: #9d9da6;
+  --text-muted: #6f6f78;
 
-  /* Resolve-calibrated semantic accents */
-  --accent-crimson: #dc3a3e;
-  --accent-crimson-hover: #ef4b4f;
-  --accent-crimson-soft: rgba(220, 58, 62, 0.18);
-  --accent-cyan: #5498d8;
-  --accent-cyan-soft: rgba(84, 152, 216, 0.18);
-  --accent-green: #38a87e;
-  --accent-green-soft: rgba(56, 168, 126, 0.17);
-  --accent-amber: #d99b38;
-  --accent-amber-soft: rgba(217, 155, 56, 0.17);
+  /* DaVinci Resolve signature accents */
+  --accent-crimson: #e04b44;
+  --accent-crimson-hover: #f05a52;
+  --accent-crimson-soft: rgba(224, 75, 68, 0.18);
+  --accent-cyan: #5492ce;
+  --accent-cyan-soft: rgba(84, 146, 206, 0.18);
+  --accent-green: #3ca37c;
+  --accent-green-soft: rgba(60, 163, 124, 0.18);
+  --accent-amber: #d99536;
+  --accent-amber-soft: rgba(217, 149, 54, 0.18);
   --accent-violet: #8c6dd8;
   --accent-violet-soft: rgba(140, 109, 216, 0.18);
 
@@ -54,82 +52,78 @@
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Consolas', ui-monospace, monospace;
 
-  /* Compact professional Resolve geometry */
-  --radius-xs: 3px;
-  --radius-sm: 4px;
-  --radius-md: 5px;
-  --radius-lg: 8px;
-  --radius-pill: 4px;
+  /* Crisp Resolve micro-radii */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-pill: 3px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --t-fast: 120ms;
-  --t-med: 180ms;
+  --t-fast: 100ms;
+  --t-med: 160ms;
 
   /* Shell geometry */
-  --topbar-h: 36px;
-  --pagebar-h: 40px;
-  --sidebar-w: 248px;
-  --inspector-w: 336px;
+  --topbar-h: 34px;
+  --pagebar-h: 38px;
+  --sidebar-w: 232px;
+  --inspector-w: 328px;
   --bottom-h: 256px;
 
   /* Scrollbars */
   --scroll-track: #1b1b1e;
-  --scroll-thumb: #3c3c44;
-  --scroll-thumb-hover: #52525d;
+  --scroll-thumb: #3e3e46;
+  --scroll-thumb-hover: #565662;
 
-  /* Viewer HUD / AI popover surfaces */
-  --hud-bg: rgba(28, 28, 33, 0.94);
-  --hud-bg-strong: rgba(33, 33, 38, 0.98);
-  --hud-border: #42424c;
-  --hud-text: #e8e8ec;
-  --hud-muted: #9c9ca6;
-  --hud-input: #17171a;
+  /* Inline AI popover */
+  --hud-bg: rgba(34, 34, 38, 0.96);
+  --hud-bg-strong: rgba(38, 38, 43, 0.98);
+  --hud-border: #44444e;
+  --hud-text: #e6e6eb;
+  --hud-muted: #9b9ba4;
+  --hud-input: #19191c;
 }
 
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg-frame: #dcdce0;
-  --bg-base: #e6e6ea;
-  --bg-chrome: #ededf0;
-  --bg-panel: #f2f2f5;
+  --bg-frame: #d2d2d8;
+  --bg-base: #e2e2e7;
+  --bg-chrome: #e9e9ee;
+  --bg-panel: #f0f0f4;
   --bg-elevated: #ffffff;
-  --bg-elevated-2: #f6f6f8;
-  --bg-input: #e8e8ec;
-  --bg-track: #d4d4da;
+  --bg-elevated-2: #f4f4f8;
+  --bg-input: #e5e5eb;
+  --bg-track: #ceced6;
   --bg-hover: rgba(20, 20, 24, 0.055);
   --bg-active: rgba(20, 20, 24, 0.1);
 
-  --glass-bg: rgba(248, 248, 250, 0.95);
-  --glass-bg-strong: rgba(255, 255, 255, 0.98);
-  --glass-border: #c9c9d2;
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-bg: #f5f5f8;
+  --glass-bg-strong: #ffffff;
+  --glass-border: #c4c4ce;
 
-  --border: #d0d0d8;
-  --border-strong: #b8b8c2;
-  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --shadow-card: 0 1px 2px rgba(20, 20, 24, 0.06);
-  --shadow-float: 0 10px 28px rgba(20, 20, 24, 0.16);
-  --shadow-modal: 0 24px 60px rgba(20, 20, 24, 0.22);
+  --border: #c8c8d2;
+  --border-subtle: #d8d8e0;
+  --border-strong: #aeaeba;
 
-  --text-primary: #18181c;
-  --text-secondary: #4e4e58;
-  --text-muted: #767682;
+  --text-primary: #1a1a1f;
+  --text-secondary: #50505a;
+  --text-muted: #7a7a86;
 
-  --accent-crimson: #d02f34;
-  --accent-crimson-hover: #b82328;
-  --accent-crimson-soft: rgba(208, 47, 52, 0.12);
-  --accent-cyan: #256fb5;
-  --accent-cyan-soft: rgba(37, 111, 181, 0.13);
-  --accent-green: #1f8a63;
-  --accent-green-soft: rgba(31, 138, 99, 0.13);
-  --accent-amber: #b87b1a;
-  --accent-amber-soft: rgba(184, 123, 26, 0.14);
+  --accent-crimson: #d23832;
+  --accent-crimson-hover: #bc2a24;
+  --accent-crimson-soft: rgba(210, 56, 50, 0.13);
+  --accent-cyan: #246bb0;
+  --accent-cyan-soft: rgba(36, 107, 176, 0.13);
+  --accent-green: #218560;
+  --accent-green-soft: rgba(33, 133, 96, 0.13);
+  --accent-amber: #b87a1a;
+  --accent-amber-soft: rgba(184, 122, 26, 0.14);
   --accent-violet: #6c4ec4;
   --accent-violet-soft: rgba(108, 78, 196, 0.13);
 
-  --scroll-track: #e6e6ea;
-  --scroll-thumb: #c0c0ca;
-  --scroll-thumb-hover: #a2a2ae;
+  --scroll-track: #e4e4e9;
+  --scroll-thumb: #bdbdc8;
+  --scroll-thumb-hover: #9f9fac;
 }
 
 *,
@@ -176,7 +170,7 @@ button {
 }
 
 button:disabled {
-  opacity: 0.36;
+  opacity: 0.34;
   cursor: not-allowed;
 }
 
@@ -196,20 +190,20 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 17px;
-  height: 16px;
+  min-width: 16px;
+  height: 15px;
   padding: 0 4px;
-  border-radius: 3px;
+  border-radius: 2px;
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 600;
   line-height: 1;
   color: var(--text-muted);
   background: var(--bg-input);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-subtle);
 }
 
-/* Resolve-style thin precision range sliders */
+/* DaVinci Resolve Hairline Sliders */
 .range-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -219,31 +213,24 @@ select:focus-visible {
   cursor: pointer;
   margin: 0;
 }
-
 .range-slider::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--bg-track);
-  border: 1px solid var(--border);
+  height: 2px;
+  border-radius: 1px;
+  background: #484852;
 }
-
 .range-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 10px;
-  height: 10px;
-  margin-top: -4.5px;
+  width: 9px;
+  height: 9px;
+  margin-top: -3.5px;
   border-radius: 50%;
-  background: #d2d2da;
-  border: 1px solid #161619;
-  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+  background: #c8c8d2;
+  border: 1px solid #161618;
 }
-
 .range-slider:hover::-webkit-slider-thumb {
   background: #ffffff;
-  transform: scale(1.15);
 }
-
 .range-slider:active::-webkit-slider-thumb {
   background: var(--accent-crimson);
 }
@@ -256,19 +243,16 @@ input[type='checkbox'] {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
-
 ::-webkit-scrollbar-track {
   background: var(--scroll-track);
 }
-
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
-  border-radius: 3px;
+  border-radius: 4px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
