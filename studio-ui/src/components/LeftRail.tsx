@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { EditInspectorState, MediaPoolItem, NleOp, StudioState } from '../ipc/types';
 import type { StudioPage } from '../config/keybindings';
 import {
@@ -8,8 +8,83 @@ import {
   MusicNoteIcon,
   SparkIcon,
 } from './Icons';
+import '../styles/timeline-pro.css';
 
 export const MEDIA_DRAG_MIME = 'application/x-vmotion-media';
+const MEDIA_VIEW_STORAGE_KEY = 'vmotion.mediaPool.viewMode';
+
+type MediaViewMode = 'list' | 'grid';
+
+function loadInitialMediaView(): MediaViewMode {
+  try {
+    const saved = window.localStorage.getItem(MEDIA_VIEW_STORAGE_KEY);
+    return saved === 'grid' || saved === 'list' ? saved : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+function buildMiniWaveformBars(
+  seedKey: string,
+  count: number,
+  sourceSamples?: number[],
+): number[] {
+  if (sourceSamples && sourceSamples.length > 0) {
+    return Array.from({ length: count }, (_, idx) => {
+      const si = Math.min(sourceSamples.length - 1, Math.floor((idx / count) * sourceSamples.length));
+      return Math.max(0.18, Math.min(1, sourceSamples[si] ?? 0.35));
+    });
+  }
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const phase = ((hash >>> 0) % 97) * 0.13 + i * 0.58;
+    const pulse = Math.pow(Math.abs(Math.sin(phase)), 0.75);
+    const env = 0.24 + 0.72 * pulse * (0.65 + 0.35 * Math.cos(i * 0.37));
+    return Number(Math.max(0.18, Math.min(0.98, env)).toFixed(2));
+  });
+}
+
+function kindShortLabel(kind: MediaPoolItem['kind']): string {
+  if (kind === 'audio') return 'AUD';
+  if (kind === 'image') return 'IMG';
+  if (kind === 'lut') return 'LUT';
+  return 'VID';
+}
+
+const GridViewIcon: React.FC = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true">
+    <rect x="1.5" y="1.5" width="3.5" height="3.5" rx="0.6" />
+    <rect x="7" y="1.5" width="3.5" height="3.5" rx="0.6" />
+    <rect x="1.5" y="7" width="3.5" height="3.5" rx="0.6" />
+    <rect x="7" y="7" width="3.5" height="3.5" rx="0.6" />
+  </svg>
+);
+
+const ListViewIcon: React.FC = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" aria-hidden="true">
+    <line x1="4" y1="2.8" x2="10.5" y2="2.8" />
+    <line x1="4" y1="6" x2="10.5" y2="6" />
+    <line x1="4" y1="9.2" x2="10.5" y2="9.2" />
+    <circle cx="2" cy="2.8" r="0.7" fill="currentColor" stroke="none" />
+    <circle cx="2" cy="6" r="0.7" fill="currentColor" stroke="none" />
+    <circle cx="2" cy="9.2" r="0.7" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+const DragGripDots: React.FC = () => (
+  <span className="mp-drag-grip" aria-hidden="true">
+    <span />
+    <span />
+    <span />
+    <span />
+    <span />
+    <span />
+  </span>
+);
 
 interface LeftRailProps {
   page: StudioPage;
@@ -64,6 +139,8 @@ export const LeftRail: React.FC<LeftRailProps> = ({
   onJumpPage,
 }) => {
   const [editSubTab, setEditSubTab] = useState<'media' | 'titles' | 'transitions'>('media');
+  const [mediaView, setMediaView] = useState<MediaViewMode>(loadInitialMediaView);
+  const [draggingMediaId, setDraggingMediaId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [titleText, setTitleText] = useState('主标题文字');
   const [dropActive, setDropActive] = useState(false);
@@ -72,6 +149,25 @@ export const LeftRail: React.FC<LeftRailProps> = ({
   const filteredMedia = query.trim()
     ? mediaPool.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
     : mediaPool;
+
+  const waveformByName = useMemo(() => {
+    const map = new Map<string, number[]>();
+    for (const c of state.timeline.clips) {
+      if (c.waveform && c.waveform.left.length > 0) {
+        map.set(c.label, c.waveform.left);
+      }
+    }
+    return map;
+  }, [state.timeline.clips]);
+
+  const setPersistedMediaView = (mode: MediaViewMode) => {
+    setMediaView(mode);
+    try {
+      window.localStorage.setItem(MEDIA_VIEW_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const selectedClip =
     state.timeline.clips.find((c) => c.id === state.timeline.selectedClipId) ??
@@ -95,7 +191,12 @@ export const LeftRail: React.FC<LeftRailProps> = ({
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData(MEDIA_DRAG_MIME, JSON.stringify(item));
     e.dataTransfer.setData('text/plain', item.name);
+    setDraggingMediaId(item.id);
   };
+
+  const draggingMediaItem = draggingMediaId
+    ? mediaPool.find((m) => m.id === draggingMediaId) ?? null
+    : null;
 
   const applyLookPreset = (preset: 'neutral' | 'teal_orange' | 'film_2383' | 'bleach') => {
     const g = state.editInspector.grade;
@@ -161,17 +262,52 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                 <FolderIcon size={11} />
                 <span>导入</span>
               </button>
-              <input
-                type="text"
-                className="dr-search-input"
-                placeholder="筛选素材…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              <div className="mp-search-wrap">
+                <input
+                  type="text"
+                  className="dr-search-input"
+                  placeholder="筛选素材…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="mp-search-clear"
+                    onClick={() => setQuery('')}
+                    title="清除筛选"
+                    aria-label="清除筛选"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <div className="mp-view-toggle" role="group" aria-label="媒体池视图切换">
+                <button
+                  type="button"
+                  className={`mp-view-btn ${mediaView === 'list' ? 'active' : ''}`}
+                  aria-pressed={mediaView === 'list'}
+                  aria-label="列表视图"
+                  title="列表视图（完整显示长文件名与音频波形）"
+                  onClick={() => setPersistedMediaView('list')}
+                >
+                  <ListViewIcon />
+                </button>
+                <button
+                  type="button"
+                  className={`mp-view-btn ${mediaView === 'grid' ? 'active' : ''}`}
+                  aria-pressed={mediaView === 'grid'}
+                  aria-label="网格视图"
+                  title="网格缩略图视图"
+                  onClick={() => setPersistedMediaView('grid')}
+                >
+                  <GridViewIcon />
+                </button>
+              </div>
             </div>
 
-            <div className="rail-body">
-              {filteredMedia.length === 0 ? (
+            <div className="rail-body" style={{ padding: '6px 8px', gap: 6 }}>
+              {mediaPool.length === 0 ? (
                 <div
                   className="dr-media-empty"
                   onClick={() => onNleOp({ op: 'import_media', autoAppend: false })}
@@ -185,53 +321,172 @@ export const LeftRail: React.FC<LeftRailProps> = ({
                   <div className="dr-media-empty-title">暂无媒体素材</div>
                   <div className="dr-media-empty-sub">点击导入，或直接从文件夹拖入视频 / 图片 / 音频</div>
                 </div>
-              ) : (
-                <div className="dr-media-grid">
-                  {filteredMedia.map((item) => (
-                    <div
-                      key={item.id}
-                      className="dr-media-card"
-                      draggable
-                      onDragStart={(e) => handleDragStartMedia(e, item)}
-                      onDoubleClick={() => onNleOp({ op: 'append_clip', mediaId: item.id })}
-                      title={`${item.name} · 拖到时间轴指定轨道，或双击直接上轨`}
-                    >
-                      <div className="dr-media-thumb">
-                        {item.kind === 'audio' ? (
-                          <MusicNoteIcon size={16} />
-                        ) : item.kind === 'image' ? (
-                          <SparkIcon size={16} />
-                        ) : (
-                          <FilmIcon size={16} />
-                        )}
-                        <span className="mono" style={{ fontSize: 9, color: 'var(--text-muted)' }}>
-                          {item.width && item.height ? `${item.width}×${item.height}` : item.kind.toUpperCase()}
-                        </span>
-                        <span className={`dr-media-kind-bar ${item.kind}`} />
+              ) : filteredMedia.length === 0 ? (
+                <div className="mp-filter-empty">
+                  <span>未找到匹配「{query}」的素材</span>
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    style={{ height: 22 }}
+                    onClick={() => setQuery('')}
+                  >
+                    清除筛选
+                  </button>
+                </div>
+              ) : mediaView === 'list' ? (
+                <div className="mp-media-list">
+                  {filteredMedia.map((item) => {
+                    const waveBars =
+                      item.kind === 'audio'
+                        ? buildMiniWaveformBars(item.id + item.name, 26, waveformByName.get(item.name))
+                        : null;
+                    const isDragging = draggingMediaId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`mp-list-row ${isDragging ? 'is-dragging' : ''}`}
+                        draggable
+                        onDragStart={(e) => handleDragStartMedia(e, item)}
+                        onDragEnd={() => setDraggingMediaId(null)}
+                        onDoubleClick={() => onNleOp({ op: 'append_clip', mediaId: item.id })}
+                        title={`${item.name} · 拖到下方时间轴指定轨道，或双击快速上轨`}
+                      >
+                        <DragGripDots />
+                        <div className={`mp-list-icon ${item.kind}`}>
+                          {item.kind === 'audio' ? (
+                            <MusicNoteIcon size={13} />
+                          ) : item.kind === 'image' ? (
+                            <SparkIcon size={13} />
+                          ) : (
+                            <FilmIcon size={13} />
+                          )}
+                        </div>
+                        <div className="mp-list-content">
+                          <span className="mp-list-name" title={item.name}>
+                            {item.name}
+                          </span>
+                          <div className="mp-list-sub mono">
+                            <span className={`mp-kind-pill ${item.kind}`}>{kindShortLabel(item.kind)}</span>
+                            <span>{fmtDur(item.durationSec)}</span>
+                            {item.width && item.height ? (
+                              <span>
+                                {item.width}×{item.height}
+                              </span>
+                            ) : (
+                              <span>{item.hasAudio ? '立体声' : item.kind.toUpperCase()}</span>
+                            )}
+                          </div>
+                          {waveBars && (
+                            <div className="mp-mini-wave" aria-hidden="true">
+                              {waveBars.map((amp, bi) => (
+                                <span
+                                  key={bi}
+                                  className="mp-mini-wave-bar"
+                                  style={{ height: `${Math.round(amp * 100)}%` }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="mp-list-add-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNleOp({ op: 'append_clip', mediaId: item.id });
+                          }}
+                          title={`将 ${item.name} 追加到时间轴`}
+                        >
+                          + 上轨
+                        </button>
                       </div>
-                      <div className="dr-media-meta">
-                        <span className="dr-media-name">{item.name}</span>
-                        <div className="dr-media-info">
-                          <span className="mono">{fmtDur(item.durationSec)}</span>
-                          <button
-                            type="button"
-                            className="resolve-tl-tool"
-                            style={{ height: 17, padding: '0 4px', fontSize: 9.5 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onNleOp({ op: 'append_clip', mediaId: item.id });
-                            }}
-                          >
-                            + 上轨
-                          </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="dr-media-grid mp-media-grid">
+                  {filteredMedia.map((item) => {
+                    const waveBars =
+                      item.kind === 'audio'
+                        ? buildMiniWaveformBars(item.id + item.name, 18, waveformByName.get(item.name))
+                        : null;
+                    const isDragging = draggingMediaId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`dr-media-card ${isDragging ? 'is-dragging' : ''}`}
+                        draggable
+                        onDragStart={(e) => handleDragStartMedia(e, item)}
+                        onDragEnd={() => setDraggingMediaId(null)}
+                        onDoubleClick={() => onNleOp({ op: 'append_clip', mediaId: item.id })}
+                        title={`${item.name} · 拖到时间轴指定轨道，或双击直接上轨`}
+                      >
+                        <div className="dr-media-thumb mp-grid-thumb">
+                          <span className="mp-grid-card-drag-corner">
+                            <DragGripDots />
+                          </span>
+                          <span className={`mp-kind-pill mp-grid-kind-tag ${item.kind}`}>
+                            {kindShortLabel(item.kind)}
+                          </span>
+                          {waveBars ? (
+                            <div className="mp-mini-wave grid" aria-hidden="true">
+                              {waveBars.map((amp, bi) => (
+                                <span
+                                  key={bi}
+                                  className="mp-mini-wave-bar"
+                                  style={{ height: `${Math.round(amp * 100)}%` }}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <>
+                              {item.kind === 'image' ? (
+                                <SparkIcon size={14} />
+                              ) : (
+                                <FilmIcon size={14} />
+                              )}
+                              <span className="mono" style={{ fontSize: 8.5, color: 'var(--text-muted)' }}>
+                                {item.width && item.height
+                                  ? `${item.width}×${item.height}`
+                                  : item.kind.toUpperCase()}
+                              </span>
+                            </>
+                          )}
+                          <div className="mp-grid-drag-cue">拖入时间轴</div>
+                          <span className={`dr-media-kind-bar ${item.kind}`} />
+                        </div>
+                        <div className="dr-media-meta mp-grid-meta">
+                          <span className="dr-media-name" title={item.name}>
+                            {item.name}
+                          </span>
+                          <div className="dr-media-info">
+                            <span className="mono">{fmtDur(item.durationSec)}</span>
+                            <button
+                              type="button"
+                              className="mp-grid-add-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onNleOp({ op: 'append_clip', mediaId: item.id });
+                              }}
+                              title={`将 ${item.name} 追加到时间轴`}
+                            >
+                              + 上轨
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
-              <div className="card-sub" style={{ paddingTop: 2 }}>
-                提示：直接拖拽卡片到下方时间轴指定轨道即可落轨
+
+              <div className={`mp-drag-hint ${draggingMediaItem ? 'active' : ''}`}>
+                <span className="mp-drag-hint-dot" />
+                <span>
+                  {draggingMediaItem
+                    ? `正在拖拽「${draggingMediaItem.name}」→ 松手落轨`
+                    : '拖拽任意素材至下方时间轴指定轨道，或双击快速上轨'}
+                </span>
               </div>
             </div>
           </>

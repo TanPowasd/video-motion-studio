@@ -1,9 +1,11 @@
-import type { InboxRequest, TimelineClip, TimelineState } from '../ipc/types';
+import type { InboxRequest, TimelineClip, TimelineMarker, TimelineState } from '../ipc/types';
 import type { StudioTheme } from './TopBar';
 import { formatTimecode } from './ViewportHud';
 
 export const RULER_H = 24;
-export const TRACK_H = 38;
+export const TRACK_H = 30;
+
+export type SnapSource = 'playhead' | 'clip' | 'beat' | 'marker' | 'inout';
 
 export type TimelineDrag =
   | { kind: 'scrub' }
@@ -15,6 +17,10 @@ export type TimelineDrag =
       startMouseSec: number;
       previewSec: number;
       previewTrackId: string;
+      movingClipIds?: string[];
+      snapGuideSec?: number | null;
+      snapSource?: SnapSource | null;
+      moved?: boolean;
     }
   | {
       kind: 'trim';
@@ -22,6 +28,24 @@ export type TimelineDrag =
       edge: 'in' | 'out';
       startMouseSec: number;
       previewDeltaSec: number;
+      snapGuideSec?: number | null;
+      snapSource?: SnapSource | null;
+    }
+  | {
+      kind: 'marquee';
+      startX: number;
+      startY: number;
+      currX: number;
+      currY: number;
+      additive: boolean;
+      initialSelection: string[];
+      moved: boolean;
+    }
+  | {
+      kind: 'inout';
+      edge: 'in' | 'out';
+      snapGuideSec?: number | null;
+      snapSource?: SnapSource | null;
     };
 
 export interface TimelineDropPreview {
@@ -29,6 +53,8 @@ export interface TimelineDropPreview {
   startSec: number;
   durationSec: number;
   label: string;
+  snapGuideSec?: number | null;
+  snapSource?: SnapSource | null;
 }
 
 interface DrawTimelineArgs {
@@ -47,10 +73,44 @@ interface DrawTimelineArgs {
   hoverSec: number | null;
   hoverClipId: string | null;
   theme: StudioTheme;
+  selectedClipIds?: string[];
+  markers?: TimelineMarker[];
+  workInSec?: number | null;
+  workOutSec?: number | null;
+  hoverInboxId?: string | null;
+  hoverMarkerId?: string | null;
+  viewportLeftPx?: number;
+  viewportWidthPx?: number;
 }
+
+const SNAP_SOURCE_LABEL: Record<SnapSource, string> = {
+  playhead: '播放头',
+  clip: '片段边缘',
+  beat: '节拍',
+  marker: '标记',
+  inout: '入出点',
+};
 
 function fmtRulerTc(sec: number, fps: number): string {
   return formatTimecode(Math.max(0, Math.round(sec * Math.max(1, fps))), fps);
+}
+
+function fmtHudSec(sec: number): string {
+  const clamped = Math.max(0, sec);
+  if (clamped >= 60) {
+    const mm = Math.floor(clamped / 60);
+    const ss = (clamped % 60).toFixed(2).padStart(5, '0');
+    return `${mm}:${ss}`;
+  }
+  return `${clamped.toFixed(2)}s`;
+}
+
+export function estimateMarkerPillWidth(label: string): number {
+  let w = 0;
+  for (const ch of label) {
+    w += ch.charCodeAt(0) > 255 ? 9.5 : 5.8;
+  }
+  return Math.max(24, Math.ceil(w) + 12);
 }
 
 export function drawTimelineCanvas({
@@ -69,6 +129,14 @@ export function drawTimelineCanvas({
   hoverSec,
   hoverClipId,
   theme,
+  selectedClipIds,
+  markers,
+  workInSec,
+  workOutSec,
+  hoverInboxId,
+  hoverMarkerId,
+  viewportLeftPx,
+  viewportWidthPx,
 }: DrawTimelineArgs): void {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.floor(width * dpr);
@@ -97,6 +165,13 @@ export function drawTimelineCanvas({
         hoverLine: 'rgba(17,21,32,0.28)',
         hoverPillBg: '#111520',
         hoverPillText: '#FFFFFF',
+        snapColor: '#0284C7',
+        snapGlow: 'rgba(2, 132, 199, 0.22)',
+        outOfRangeDim: 'rgba(17, 21, 32, 0.08)',
+        rangeFill: 'rgba(2, 132, 199, 0.14)',
+        rangeAccent: '#0284C7',
+        marqueeFill: 'rgba(2, 132, 199, 0.12)',
+        marqueeStroke: '#0284C7',
       }
     : {
         bg: '#1a1a1d',
@@ -117,7 +192,36 @@ export function drawTimelineCanvas({
         hoverLine: 'rgba(255,255,255,0.16)',
         hoverPillBg: '#26262a',
         hoverPillText: '#e4e4ec',
+        snapColor: '#38bdf8',
+        snapGlow: 'rgba(56, 189, 248, 0.28)',
+        outOfRangeDim: 'rgba(8, 8, 12, 0.34)',
+        rangeFill: 'rgba(56, 189, 248, 0.15)',
+        rangeAccent: '#38bdf8',
+        marqueeFill: 'rgba(56, 189, 248, 0.13)',
+        marqueeStroke: '#38bdf8',
       };
+
+  const hasWorkRange = workInSec != null || workOutSec != null;
+  const rangeIn = Math.max(0, workInSec ?? 0);
+  const rangeOut = Math.max(rangeIn, Math.min(durationSec, workOutSec ?? durationSec));
+  const rangeInX = rangeIn * pxPerSec;
+  const rangeOutX = rangeOut * pxPerSec;
+
+  const selSet = new Set<string>(
+    selectedClipIds !== undefined
+      ? selectedClipIds
+      : timeline.selectedClipId
+        ? [timeline.selectedClipId]
+        : [],
+  );
+  const allMarkers = markers ?? timeline.markers;
+
+  const movingSet =
+    drag?.kind === 'move'
+      ? new Set(drag.movingClipIds && drag.movingClipIds.length > 0 ? drag.movingClipIds : [drag.clip.id])
+      : null;
+  const moveDeltaSec = drag?.kind === 'move' ? drag.previewSec - drag.originSec : 0;
+  const isMultiMove = Boolean(movingSet && movingSet.size > 1);
 
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -128,13 +232,22 @@ export function drawTimelineCanvas({
   // Ruler
   ctx.fillStyle = pal.ruler;
   ctx.fillRect(0, 0, width, RULER_H);
+
+  // Work-Area In/Out span highlight on ruler
+  if (hasWorkRange) {
+    ctx.fillStyle = pal.rangeFill;
+    ctx.fillRect(rangeInX, 0, Math.max(2, rangeOutX - rangeInX), RULER_H);
+    ctx.fillStyle = pal.rangeAccent;
+    ctx.fillRect(rangeInX, 0, Math.max(2, rangeOutX - rangeInX), 2);
+  }
+
   ctx.strokeStyle = pal.rulerBorder;
   ctx.beginPath();
   ctx.moveTo(0, RULER_H + 0.5);
   ctx.lineTo(width, RULER_H + 0.5);
   ctx.stroke();
 
-  // BPM beat grid ticks (consistent 00:00:00:00 timecode base!)
+  // BPM beat grid ticks (consistent 00:00:00:00 timecode base)
   const maxVisSec = Math.min(durationSec + 4, width / pxPerSec + 1);
   for (let b = 0; b * beatSec <= maxVisSec; b++) {
     const x = Math.round(b * beatSec * pxPerSec) + 0.5;
@@ -147,49 +260,22 @@ export function drawTimelineCanvas({
 
     ctx.strokeStyle = isBar ? pal.tickBar : pal.tickSub;
     ctx.beginPath();
-    ctx.moveTo(x, isBar ? 9 : 18);
+    ctx.moveTo(x, isBar ? 14 : 19);
     ctx.lineTo(x, RULER_H);
     ctx.stroke();
 
     if (isBar && pxPerSec >= 24) {
       ctx.fillStyle = pal.tickText;
-      ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(fmtRulerTc(b * beatSec, fps), x + 4, 12);
+      ctx.font = '9px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(fmtRulerTc(b * beatSec, fps), x + 3, 12.5);
     }
-  }
-
-  // Section markers
-  for (const m of timeline.markers) {
-    const mx = m.timeSec * pxPerSec;
-    ctx.fillStyle = m.color;
-    ctx.fillRect(mx, 14, 2, RULER_H - 14);
-    ctx.font = '600 9.5px "Segoe UI", sans-serif';
-    const lw = ctx.measureText(m.label).width + 10;
-    ctx.fillStyle = pal.markerBg;
-    ctx.beginPath();
-    ctx.roundRect(mx + 3, 12, lw, 12, 3);
-    ctx.fill();
-    ctx.fillStyle = m.color;
-    ctx.fillText(m.label, mx + 7, 21);
-  }
-
-  // Pending AI Inbox markers on ruler
-  for (const req of inbox) {
-    if (req.status === 'done') continue;
-    const rx = req.seconds * pxPerSec;
-    ctx.save();
-    ctx.translate(rx, 6);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = req.status === 'question' ? '#c78b36' : '#348a74';
-    ctx.fillRect(-3.5, -3.5, 7, 7);
-    ctx.restore();
   }
 
   // Track rows
   timeline.tracks.forEach((tr, idx) => {
     const y = RULER_H + idx * TRACK_H;
     const isDropTarget =
-      (drag?.kind === 'move' && drag.previewTrackId === tr.id && drag.originTrackId !== tr.id) ||
+      (drag?.kind === 'move' && !isMultiMove && drag.previewTrackId === tr.id && drag.originTrackId !== tr.id) ||
       dropPreview?.trackId === tr.id;
     ctx.fillStyle = isDropTarget ? 'rgba(76, 134, 196, 0.14)' : idx % 2 === 0 ? pal.rowEven : pal.rowOdd;
     ctx.fillRect(0, y, width, TRACK_H);
@@ -204,19 +290,70 @@ export function drawTimelineCanvas({
     ctx.stroke();
   });
 
-  // Clips + Stereo waveforms + Crisp Trim Handles
+  // Work-Area out-of-range subtle curtains on track lanes
+  if (hasWorkRange) {
+    ctx.save();
+    ctx.fillStyle = pal.outOfRangeDim;
+    if (rangeInX > 0) {
+      ctx.fillRect(0, RULER_H, rangeInX, height - RULER_H);
+    }
+    if (rangeOutX < width) {
+      ctx.fillRect(rangeOutX, RULER_H, width - rangeOutX, height - RULER_H);
+    }
+    ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.4)' : 'rgba(56, 189, 248, 0.36)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(rangeInX) + 0.5, RULER_H);
+    ctx.lineTo(Math.round(rangeInX) + 0.5, height);
+    ctx.moveTo(Math.round(rangeOutX) + 0.5, RULER_H);
+    ctx.lineTo(Math.round(rangeOutX) + 0.5, height);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Original position dashed ghost outline while moving/trimming
+  if (drag && (drag.kind === 'move' || drag.kind === 'trim')) {
+    const ghostClips =
+      drag.kind === 'move' && movingSet
+        ? timeline.clips.filter((c) => movingSet.has(c.id))
+        : [drag.clip];
+    for (const gc of ghostClips) {
+      const originTrackIdx = timeline.tracks.findIndex((t) => t.id === gc.trackId);
+      if (originTrackIdx < 0) continue;
+      const gx = gc.startSec * pxPerSec;
+      const gw = Math.max(10, gc.durationSec * pxPerSec);
+      const gy = RULER_H + originTrackIdx * TRACK_H + 3;
+      const gh = TRACK_H - 6;
+      ctx.save();
+      ctx.strokeStyle = isLight ? 'rgba(17, 21, 32, 0.25)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.roundRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1, 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Clips + Stereo waveforms + Multi-Selection highlight + Crisp Trim Handles
   for (const clip of timeline.clips) {
+    const isThisPrimaryDrag = drag?.kind === 'move' && drag.clip.id === clip.id;
+    const isThisMoving = Boolean(movingSet?.has(clip.id));
+    const isThisTrimming = drag?.kind === 'trim' && drag.clip.id === clip.id;
+
     const effectiveTrackId =
-      drag?.kind === 'move' && drag.clip.id === clip.id ? drag.previewTrackId : clip.trackId;
+      isThisPrimaryDrag && !isMultiMove ? drag.previewTrackId : clip.trackId;
     const trackIdx = timeline.tracks.findIndex((t) => t.id === effectiveTrackId);
     if (trackIdx < 0) continue;
 
     let startSec = clip.startSec;
     let durSec = clip.durationSec;
-    if (drag?.kind === 'move' && drag.clip.id === clip.id) startSec = drag.previewSec;
-    else if (drag?.kind === 'trim' && drag.clip.id === clip.id) {
-      if (drag.edge === 'out') durSec = Math.max(0.25, clip.durationSec + drag.previewDeltaSec);
-      else {
+    if (drag?.kind === 'move' && isThisMoving) {
+      startSec = Math.max(0, clip.startSec + moveDeltaSec);
+    } else if (isThisTrimming && drag?.kind === 'trim') {
+      if (drag.edge === 'out') {
+        durSec = Math.max(0.25, clip.durationSec + drag.previewDeltaSec);
+      } else {
         const clamped = Math.min(clip.durationSec - 0.25, drag.previewDeltaSec);
         startSec = Math.max(0, clip.startSec + clamped);
         durSec = clip.durationSec - clamped;
@@ -225,22 +362,41 @@ export function drawTimelineCanvas({
 
     const x = startSec * pxPerSec;
     const cw = Math.max(10, durSec * pxPerSec);
-    const y = RULER_H + trackIdx * TRACK_H + 4;
-    const ch = TRACK_H - 8;
-    const isSel = timeline.selectedClipId === clip.id;
+    const y = RULER_H + trackIdx * TRACK_H + 3;
+    const ch = TRACK_H - 6;
+    const isPrimarySel = timeline.selectedClipId === clip.id;
+    const isMultiSel = selSet.has(clip.id);
     const isHover = hoverClipId === clip.id;
+    const isActivelyDragged = isThisMoving || isThisTrimming;
 
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(x, y, cw, ch, 2);
     ctx.fillStyle = isLight ? `${clip.color}2a` : `${clip.color}44`;
     ctx.fill();
-    ctx.lineWidth = isSel ? 1.5 : 1;
-    ctx.strokeStyle = isSel ? '#ffffff' : isHover ? '#9c9ca5' : `${clip.color}88`;
+
+    // Multi-selection subtle tint overlay
+    if (isMultiSel && selSet.size > 1) {
+      ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.14)' : 'rgba(56, 189, 248, 0.16)';
+      ctx.fill();
+    }
+
+    ctx.lineWidth = isActivelyDragged || isPrimarySel || isMultiSel ? 1.5 : 1;
+    ctx.strokeStyle = isActivelyDragged
+      ? (drag?.kind === 'move' || drag?.kind === 'trim') && drag.snapGuideSec != null
+        ? pal.snapColor
+        : '#ffffff'
+      : isPrimarySel
+        ? '#ffffff'
+        : isMultiSel
+          ? '#7dd3fc'
+          : isHover
+            ? '#9c9ca5'
+            : `${clip.color}88`;
     ctx.stroke();
     ctx.clip();
 
-    ctx.fillStyle = clip.color;
+    ctx.fillStyle = isMultiSel && selSet.size > 1 ? '#38bdf8' : clip.color;
     ctx.fillRect(x, y, cw, 3);
 
     if (clip.waveform && clip.waveform.left.length > 0) {
@@ -270,21 +426,21 @@ export function drawTimelineCanvas({
       ctx.fill();
     }
 
-    if ((isSel || isHover) && cw >= 26) {
-      ctx.fillStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.45)';
+    if ((isMultiSel || isHover) && cw >= 26) {
+      ctx.fillStyle = isPrimarySel ? '#ffffff' : isMultiSel ? '#7dd3fc' : 'rgba(255,255,255,0.45)';
       ctx.beginPath();
-      ctx.roundRect(x + 2, y + 6, 3, ch - 10, 2);
-      ctx.roundRect(x + cw - 5, y + 6, 3, ch - 10, 2);
+      ctx.roundRect(x + 2, y + 5, 3, ch - 9, 2);
+      ctx.roundRect(x + cw - 5, y + 5, 3, ch - 9, 2);
       ctx.fill();
     }
 
     ctx.fillStyle = pal.clipText;
-    ctx.font = '500 10.5px "Segoe UI", sans-serif';
-    ctx.fillText(clip.label, x + (isSel || isHover ? 9 : 7), y + 15);
+    ctx.font = '500 10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillText(clip.label, x + (isMultiSel || isHover ? 9 : 7), y + 14);
     if (clip.hasOverride) {
       ctx.fillStyle = '#4c86c4';
       ctx.beginPath();
-      ctx.arc(x + cw - 10, y + 10, 3.2, 0, Math.PI * 2);
+      ctx.arc(x + cw - 9, y + 9, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -296,8 +452,8 @@ export function drawTimelineCanvas({
     if (trackIdx >= 0) {
       const gx = dropPreview.startSec * pxPerSec;
       const gw = Math.max(24, dropPreview.durationSec * pxPerSec);
-      const gy = RULER_H + trackIdx * TRACK_H + 4;
-      const gh = TRACK_H - 8;
+      const gy = RULER_H + trackIdx * TRACK_H + 3;
+      const gh = TRACK_H - 6;
       ctx.save();
       ctx.fillStyle = 'rgba(76, 134, 196, 0.28)';
       ctx.strokeStyle = '#7db0e3';
@@ -309,14 +465,101 @@ export function drawTimelineCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '500 10px "Segoe UI", sans-serif';
+      ctx.font = '500 10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
       ctx.fillText(`+ ${dropPreview.label}`, gx + 7, gy + 16);
       ctx.restore();
     }
   }
 
-  // Hover timecode crosshair + floating pill on ruler
-  if (hoverSec !== null && !drag) {
+  // Section & Local markers on ruler
+  for (const m of allMarkers) {
+    const mx = m.timeSec * pxPerSec;
+    const isMarkerHover = hoverMarkerId === m.id;
+    const isLocal = m.id.startsWith('local-');
+
+    if (isMarkerHover) {
+      ctx.save();
+      ctx.strokeStyle = `${m.color}66`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(mx) + 0.5, RULER_H);
+      ctx.lineTo(Math.round(mx) + 0.5, height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = m.color;
+    ctx.fillRect(mx, 13, 2, RULER_H - 13);
+    ctx.font = '600 9px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const lw = ctx.measureText(m.label).width + 9;
+    ctx.fillStyle = pal.markerBg;
+    ctx.beginPath();
+    ctx.roundRect(mx + 3, 13, lw, 10.5, 2.5);
+    ctx.fill();
+    if (isMarkerHover || isLocal) {
+      ctx.strokeStyle = isMarkerHover ? m.color : `${m.color}70`;
+      ctx.lineWidth = isMarkerHover ? 1.2 : 0.8;
+      ctx.stroke();
+    }
+    ctx.fillStyle = m.color;
+    ctx.fillText(m.label, mx + 7, 21);
+  }
+
+  // Work-Area In/Out bracket handles on ruler
+  if (hasWorkRange) {
+    ctx.save();
+    ctx.fillStyle = pal.rangeAccent;
+    // Left '[' bracket handle
+    ctx.fillRect(rangeInX - 1, 2, 2.2, RULER_H - 3);
+    ctx.fillRect(rangeInX - 1, 2, 7, 2.2);
+    ctx.fillRect(rangeInX - 1, RULER_H - 3.2, 7, 2.2);
+    // Right ']' bracket handle
+    ctx.fillRect(rangeOutX - 1.2, 2, 2.2, RULER_H - 3);
+    ctx.fillRect(rangeOutX - 6, 2, 7, 2.2);
+    ctx.fillRect(rangeOutX - 6, RULER_H - 3.2, 7, 2.2);
+    ctx.restore();
+  }
+
+  // Marquee Selection Box
+  if (drag?.kind === 'marquee' && drag.moved) {
+    const mx1 = Math.min(drag.startX, drag.currX);
+    const my1 = Math.max(RULER_H, Math.min(drag.startY, drag.currY));
+    const mx2 = Math.max(drag.startX, drag.currX);
+    const my2 = Math.min(height, Math.max(drag.startY, drag.currY));
+    const mw = Math.max(1, mx2 - mx1);
+    const mh = Math.max(1, my2 - my1);
+
+    ctx.save();
+    ctx.fillStyle = pal.marqueeFill;
+    ctx.fillRect(mx1, my1, mw, mh);
+    ctx.strokeStyle = pal.marqueeStroke;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 2]);
+    ctx.strokeRect(mx1 + 0.5, my1 + 0.5, mw, mh);
+    ctx.setLineDash([]);
+
+    if (selSet.size > 0) {
+      const badge = `已选 ${selSet.size} 片段`;
+      ctx.font = '600 9.5px "JetBrains Mono", "Microsoft YaHei UI", monospace';
+      const bw = ctx.measureText(badge).width + 10;
+      const bx = Math.max(4, Math.min(width - bw - 4, mx2 - bw));
+      const by = Math.min(height - 20, my2 + 4);
+      ctx.fillStyle = 'rgba(14, 18, 26, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 16, 3);
+      ctx.fill();
+      ctx.strokeStyle = pal.marqueeStroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText(badge, bx + 5, by + 11.5);
+    }
+    ctx.restore();
+  }
+
+  // Hover timecode crosshair + floating pill on ruler (suppressed when hovering diamond/marker)
+  if (hoverSec !== null && !drag && !hoverInboxId && !hoverMarkerId) {
     const hx = hoverSec * pxPerSec;
     ctx.save();
     ctx.strokeStyle = pal.hoverLine;
@@ -344,26 +587,253 @@ export function drawTimelineCanvas({
     ctx.restore();
   }
 
-  // Playhead
+  // Playhead (compact top notch y=0..4.5 so ruler timestamps y=6.2..12.5 stay 100% legible)
   const phX = playheadSec * pxPerSec;
   ctx.save();
+  // Softened hairline inside the ruler timestamp band so digits never obscure
+  ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.32)' : 'rgba(228, 228, 236, 0.34)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(phX + 0.5, 4.5);
+  ctx.lineTo(phX + 0.5, RULER_H);
+  ctx.stroke();
+
+  // Crisp full-contrast playhead line through track lanes
   ctx.strokeStyle = pal.playhead;
   ctx.lineWidth = 1.25;
   ctx.beginPath();
-  ctx.moveTo(phX + 0.5, 0);
+  ctx.moveTo(phX + 0.5, RULER_H);
   ctx.lineTo(phX + 0.5, height);
   ctx.stroke();
 
+  // Compact top notch cap (stays strictly above y=4.5, clear air gap above timecodes)
   ctx.fillStyle = pal.playhead;
   ctx.beginPath();
-  ctx.moveTo(phX - 4.5, 0);
-  ctx.lineTo(phX + 4.5, 0);
-  ctx.lineTo(phX + 4.5, 5);
-  ctx.lineTo(phX, 10);
-  ctx.lineTo(phX - 4.5, 5);
+  ctx.moveTo(phX - 4, 0);
+  ctx.lineTo(phX + 4, 0);
+  ctx.lineTo(phX + 4, 1.8);
+  ctx.lineTo(phX, 4.5);
+  ctx.lineTo(phX - 4, 1.8);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+
+  // Pending AI Inbox diamond markers drawn ABOVE playhead & above tick baseline (cy=18.5)
+  // so even an AI marker sitting at the exact initial playhead frame (e.g. req-101 @ F142) shines clearly!
+  for (const req of inbox) {
+    if (req.status === 'done') continue;
+    const rx = req.seconds * pxPerSec;
+    const isInboxHover = hoverInboxId === req.id;
+    const baseColor = req.status === 'question' ? '#f59e0b' : req.status === 'claimed' ? '#60a5fa' : '#34d399';
+
+    if (isInboxHover) {
+      ctx.save();
+      ctx.strokeStyle = `${baseColor}88`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(rx) + 0.5, RULER_H);
+      ctx.lineTo(Math.round(rx) + 0.5, height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(rx, 18.5);
+    ctx.rotate(Math.PI / 4);
+    // Dark halo ring so diamond stays unmistakable over playhead or ticks
+    const halo = isInboxHover ? 6.0 : 5.0;
+    ctx.fillStyle = isInboxHover ? `${baseColor}55` : 'rgba(13, 14, 18, 0.94)';
+    ctx.fillRect(-halo, -halo, halo * 2, halo * 2);
+
+    const sz = isInboxHover ? 4.4 : 3.8;
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+    ctx.strokeStyle = isInboxHover ? '#ffffff' : '#fef3c7';
+    ctx.lineWidth = isInboxHover ? 1.3 : 0.9;
+    ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+    ctx.restore();
+  }
+
+  // Crisp Cyan Vertical Magnetic Snap Guide Line
+  const activeSnapSec =
+    drag && (drag.kind === 'move' || drag.kind === 'trim' || drag.kind === 'inout')
+      ? drag.snapGuideSec ?? null
+      : dropPreview?.snapGuideSec ?? null;
+  const activeSnapSource =
+    drag && (drag.kind === 'move' || drag.kind === 'trim' || drag.kind === 'inout')
+      ? drag.snapSource ?? null
+      : dropPreview?.snapSource ?? null;
+
+  if (activeSnapSec !== null) {
+    const sx = Math.round(activeSnapSec * pxPerSec) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = pal.snapGlow;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, height);
+    ctx.stroke();
+
+    ctx.strokeStyle = pal.snapColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, height);
+    ctx.stroke();
+
+    // Snap diamond on ruler baseline
+    ctx.fillStyle = pal.snapColor;
+    ctx.beginPath();
+    ctx.moveTo(sx, RULER_H - 5);
+    ctx.lineTo(sx + 4.5, RULER_H);
+    ctx.lineTo(sx, RULER_H + 5);
+    ctx.lineTo(sx - 4.5, RULER_H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Compact snap-source tag on ruler (skip when HUD pill occupies track 0 ruler band)
+    const hudOnTrack0 =
+      drag &&
+      (drag.kind === 'move' || drag.kind === 'trim') &&
+      timeline.tracks.findIndex((t) =>
+        t.id === (drag.kind === 'move' && !isMultiMove ? drag.previewTrackId : drag.clip.trackId),
+      ) === 0;
+
+    if (activeSnapSource && !hudOnTrack0) {
+      const snapLabel = `磁吸·${SNAP_SOURCE_LABEL[activeSnapSource]}`;
+      ctx.font = '600 9px "JetBrains Mono", "Microsoft YaHei UI", sans-serif';
+      const sw = ctx.measureText(snapLabel).width + 10;
+      const visLeft = viewportLeftPx ?? 0;
+      const visRight = viewportWidthPx ? visLeft + viewportWidthPx : width;
+      const bx = Math.max(visLeft + 4, Math.min(visRight - sw - 4, sx + 6));
+      ctx.fillStyle = 'rgba(11, 23, 36, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(bx, 3, sw, 15, 3);
+      ctx.fill();
+      ctx.strokeStyle = pal.snapColor;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText(snapLabel, bx + 5, 13.5);
+    }
+    ctx.restore();
+  }
+
+  // Live Floating Drag / Trim Precision HUD Pill right above the clip
+  if (drag && (drag.kind === 'move' || drag.kind === 'trim')) {
+    let hudStartSec = drag.clip.startSec;
+    let hudDurSec = drag.clip.durationSec;
+    let hudDeltaSec = 0;
+    let hudTrackId = drag.clip.trackId;
+    let prefix = '';
+
+    if (drag.kind === 'move') {
+      hudStartSec = drag.previewSec;
+      hudDurSec = drag.clip.durationSec;
+      hudDeltaSec = drag.previewSec - drag.originSec;
+      hudTrackId = isMultiMove ? drag.clip.trackId : drag.previewTrackId;
+      if (isMultiMove && movingSet) prefix = `${movingSet.size}片段 · `;
+    } else {
+      if (drag.edge === 'out') {
+        hudStartSec = drag.clip.startSec;
+        hudDurSec = Math.max(0.25, drag.clip.durationSec + drag.previewDeltaSec);
+        hudDeltaSec = hudDurSec - drag.clip.durationSec;
+        prefix = '出点 · ';
+      } else {
+        const clamped = Math.min(drag.clip.durationSec - 0.25, drag.previewDeltaSec);
+        hudStartSec = Math.max(0, drag.clip.startSec + clamped);
+        hudDurSec = drag.clip.durationSec - clamped;
+        hudDeltaSec = hudStartSec - drag.clip.startSec;
+        prefix = '入点 · ';
+      }
+    }
+
+    const trackIdx = timeline.tracks.findIndex((t) => t.id === hudTrackId);
+    if (trackIdx >= 0) {
+      const clipX = hudStartSec * pxPerSec;
+      const clipW = Math.max(10, hudDurSec * pxPerSec);
+      const clipY = RULER_H + trackIdx * TRACK_H + 3;
+      const snapped = drag.snapGuideSec != null;
+
+      const deltaSign = hudDeltaSec >= 0.005 ? '+' : hudDeltaSec <= -0.005 ? '-' : '±';
+      const deltaText = `Δ${deltaSign}${Math.abs(hudDeltaSec).toFixed(2)}s`;
+      const deltaColor =
+        hudDeltaSec >= 0.005 ? '#38bdf8' : hudDeltaSec <= -0.005 ? '#fbbf24' : '#94a3b8';
+
+      const parts: Array<{ text: string; color: string; bold?: boolean }> = [];
+      if (snapped && drag.snapSource && trackIdx === 0) {
+        parts.push({ text: `磁吸·${SNAP_SOURCE_LABEL[drag.snapSource]} · `, color: '#38bdf8', bold: true });
+      }
+      if (prefix) parts.push({ text: prefix, color: '#93c5fd', bold: true });
+      parts.push({ text: '开始 ', color: '#94a3b8' });
+      parts.push({ text: fmtHudSec(hudStartSec), color: '#f8fafc', bold: true });
+      parts.push({ text: '  时长 ', color: '#94a3b8' });
+      parts.push({ text: `${hudDurSec.toFixed(2)}s`, color: '#f8fafc', bold: true });
+      parts.push({ text: '  偏移 ', color: '#94a3b8' });
+      parts.push({ text: `(${deltaText})`, color: deltaColor, bold: true });
+
+      ctx.save();
+      const padX = snapped ? 16 : 9;
+      let contentW = 0;
+      for (const p of parts) {
+        ctx.font = `${p.bold ? '600' : '500'} 10px "JetBrains Mono", "Microsoft YaHei UI", Consolas, monospace`;
+        contentW += ctx.measureText(p.text).width;
+      }
+      const pillW = Math.ceil(contentW) + padX + 9;
+      const pillH = 21;
+
+      const visLeft = viewportLeftPx ?? 0;
+      const visRight = viewportWidthPx ? visLeft + viewportWidthPx : width;
+      const anchorX = Math.max(visLeft + 16, Math.min(visRight - 16, clipX + clipW * 0.5));
+      const pillX = Math.max(visLeft + 6, Math.min(visRight - pillW - 6, anchorX - pillW * 0.5));
+      const pillY = Math.max(2, clipY - pillH - 4);
+
+      // Drop shadow + dark frosted pill
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = 'rgba(15, 17, 23, 0.96)';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      ctx.strokeStyle = snapped ? pal.snapColor : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = snapped ? 1.25 : 1;
+      ctx.stroke();
+
+      // Tiny downward caret pointing to the clip (when pill is above clip)
+      if (pillY + pillH <= clipY) {
+        const caretX = Math.max(pillX + 8, Math.min(pillX + pillW - 8, anchorX));
+        ctx.fillStyle = snapped ? pal.snapColor : 'rgba(148, 163, 184, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(caretX - 4, pillY + pillH);
+        ctx.lineTo(caretX + 4, pillY + pillH);
+        ctx.lineTo(caretX, pillY + pillH + 3.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (snapped) {
+        ctx.fillStyle = pal.snapColor;
+        ctx.beginPath();
+        ctx.arc(pillX + 9, pillY + pillH * 0.5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      let cursorX = pillX + padX;
+      for (const p of parts) {
+        ctx.font = `${p.bold ? '600' : '500'} 10px "JetBrains Mono", "Microsoft YaHei UI", Consolas, monospace`;
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, cursorX, pillY + 14);
+        cursorX += ctx.measureText(p.text).width;
+      }
+      ctx.restore();
+    }
+  }
 
   ctx.restore();
 }

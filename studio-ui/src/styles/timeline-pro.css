@@ -1,0 +1,853 @@
+/* Vmotion Studio v2 — Pro Timeline & Media Pool Styles (timeline-pro owned)
+ * Restraint-first DaVinci Resolve 20 monochrome surface + crisp cyan/teal functional accents.
+ */
+
+/* ── 1. Timeline Toolbar Capsules & Multi-Select / In-Out / Marker Controls ── */
+.tlp-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tlp-toolbar-left::-webkit-scrollbar {
+  display: none;
+}
+
+.tlp-toolbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tlp-tool-capsule {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  padding: 1px;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.tlp-tool-capsule .resolve-tl-tool {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+}
+
+.tlp-btn-inout.has-range {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+}
+.tlp-btn-inout.has-range:hover:not(:disabled) {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.tlp-btn-icon-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 20px;
+  border-radius: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.tlp-btn-icon-mini:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.tlp-marker-count-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+}
+.tlp-marker-count-btn:hover,
+.tlp-marker-count-btn.open {
+  color: #ffffff;
+  background: var(--bg-elevated-2);
+}
+
+.tlp-batch-delete-btn {
+  color: #f4a4a1 !important;
+  background: rgba(201, 72, 68, 0.16) !important;
+  border: 1px solid rgba(201, 72, 68, 0.35) !important;
+}
+.tlp-batch-delete-btn:hover:not(:disabled) {
+  color: #ffd4d2 !important;
+  background: rgba(201, 72, 68, 0.28) !important;
+}
+
+.tlp-sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #93c5fd;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tlp-sel-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  color: #93c5fd;
+  font-size: 11px;
+  line-height: 1;
+}
+.tlp-sel-clear:hover {
+  background: rgba(56, 189, 248, 0.25);
+  color: #ffffff;
+}
+
+.tlp-range-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.tlp-range-pill:hover {
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+}
+
+.tlp-fit-btn {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.tlp-fit-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+/* ── 2. Full-Extent Overview Bar: Zoom Viewport Window, In/Out Range & Markers ── */
+.tlp-overview-inout-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(6, 6, 9, 0.48);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tlp-overview-inout-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 2px solid #38bdf8;
+  border-left: 1.5px solid #38bdf8;
+  border-right: 1.5px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.tlp-overview-marker-tick {
+  position: absolute;
+  top: 1px;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.9;
+}
+
+.tlp-overview-inbox-dot {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  transform: rotate(45deg);
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 0 0 1px rgba(10, 10, 14, 0.85);
+}
+
+.tlp-overview-viewport {
+  position: absolute;
+  top: 11px;
+  bottom: 2px;
+  border-radius: 2px;
+  background: rgba(125, 176, 227, 0.14);
+  border: 1px solid rgba(125, 176, 227, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(8, 12, 18, 0.35);
+  cursor: grab;
+  z-index: 6;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+.tlp-overview-viewport:hover {
+  background: rgba(125, 176, 227, 0.22);
+  border-color: rgba(147, 197, 253, 0.82);
+}
+.tlp-overview-viewport.dragging {
+  cursor: grabbing;
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 8px rgba(56, 189, 248, 0.22);
+}
+.tlp-overview-viewport.full-fit {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(160, 168, 184, 0.3);
+  cursor: ew-resize;
+}
+
+.tlp-overview-vp-handle {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 6px;
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tlp-overview-vp-handle.left {
+  left: -1px;
+}
+.tlp-overview-vp-handle.right {
+  right: -1px;
+}
+.tlp-overview-vp-handle::after {
+  content: '';
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: rgba(186, 230, 253, 0.55);
+  transition: background-color 90ms ease, height 90ms ease;
+}
+.tlp-overview-vp-handle:hover::after {
+  background: #ffffff;
+  height: 14px;
+}
+
+.tlp-overview-vp-grip {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(186, 230, 253, 0.45);
+  pointer-events: none;
+}
+.tlp-overview-viewport:hover .tlp-overview-vp-grip,
+.tlp-overview-viewport.dragging .tlp-overview-vp-grip {
+  background: rgba(224, 242, 254, 0.85);
+}
+
+.tlp-overview-clip-selected {
+  background: #60a5fa !important;
+  opacity: 1 !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+/* Ensure playhead sits above the overview viewport window */
+.dr-overview-track .dr-overview-playhead {
+  z-index: 8;
+}
+
+/* ── 3. Floating Fixed Ruler Tooltips (AI Inbox Diamonds & Section Markers) ── */
+.tlp-ruler-tooltip {
+  position: fixed;
+  z-index: 920;
+  pointer-events: none;
+  max-width: 272px;
+  min-width: 164px;
+  padding: 7px 9px;
+  border-radius: 4px;
+  background: rgba(22, 23, 28, 0.97);
+  border: 1px solid #3f424e;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-primary);
+}
+.tlp-ruler-tooltip.question {
+  border-color: rgba(217, 152, 58, 0.65);
+}
+.tlp-ruler-tooltip.pending {
+  border-color: rgba(52, 138, 116, 0.65);
+}
+.tlp-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+}
+.tlp-tooltip-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.tlp-tooltip-status.question {
+  background: rgba(199, 139, 54, 0.24);
+  color: #f3c878;
+}
+.tlp-tooltip-status.pending {
+  background: rgba(52, 138, 116, 0.24);
+  color: #7ee2c6;
+}
+.tlp-tooltip-status.claimed {
+  background: rgba(76, 134, 196, 0.24);
+  color: #93c5fd;
+}
+.tlp-tooltip-body {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #e4e4ec;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tlp-tooltip-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9.5px;
+  color: var(--text-muted);
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* ── 4. Fixed Marker Directory Popover ── */
+.tlp-marker-popover {
+  position: fixed;
+  z-index: 910;
+  width: 268px;
+  max-height: 240px;
+  background: #232328;
+  border: 1px solid #3f3f49;
+  border-radius: 4px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tlp-marker-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  background: #1c1c20;
+  border-bottom: 1px solid var(--border);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.tlp-marker-pop-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tlp-marker-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.tlp-marker-pop-item:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.tlp-marker-swatch {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.tlp-marker-label-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 1px 4px;
+  font-size: 10.5px;
+  color: var(--text-primary);
+  outline: none;
+}
+.tlp-marker-label-input:hover {
+  border-color: var(--border-subtle);
+}
+.tlp-marker-label-input:focus {
+  background: var(--bg-input);
+  border-color: var(--accent-blue);
+}
+.tlp-marker-del-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tlp-marker-del-btn:hover {
+  background: rgba(201, 72, 68, 0.25);
+  color: #f4a4a1;
+}
+
+/* ── 5. Media Pool Grid / List View Switcher & Richer Cards (LeftRail.tsx) ── */
+.mp-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  padding: 1px;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.mp-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  border-radius: 2px;
+  color: var(--text-muted);
+}
+.mp-view-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.mp-view-btn.active {
+  color: #ffffff;
+  background: var(--bg-elevated-2);
+}
+
+.mp-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 56px;
+  display: flex;
+  align-items: center;
+}
+.mp-search-wrap .dr-search-input {
+  width: 100%;
+  padding-right: 18px;
+}
+.mp-search-clear {
+  position: absolute;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mp-search-clear:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* List View Rows — Full Readable Filenames + Audio Mini-Waveform + Drag Cue */
+.mp-media-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 5px;
+  background: #1d1d21;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  cursor: grab;
+  transition: border-color 90ms ease, background-color 90ms ease, box-shadow 90ms ease;
+}
+.mp-list-row:hover {
+  background: #232329;
+  border-color: var(--border-strong);
+}
+.mp-list-row:active {
+  cursor: grabbing;
+}
+.mp-list-row.is-dragging {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.mp-drag-grip {
+  display: grid;
+  grid-template-columns: repeat(2, 2px);
+  gap: 2px;
+  padding: 2px 1px;
+  opacity: 0.32;
+  flex-shrink: 0;
+  transition: opacity 90ms ease;
+}
+.mp-drag-grip span {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.mp-list-row:hover .mp-drag-grip,
+.dr-media-card:hover .mp-drag-grip {
+  opacity: 0.85;
+}
+
+.mp-list-icon {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  background: #141418;
+  border: 1px solid #2b2b33;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #8abae6;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.mp-list-icon.audio {
+  color: #5eead4;
+}
+.mp-list-icon.image {
+  color: #c4b5fd;
+}
+.mp-list-icon.lut {
+  color: #fcd34d;
+}
+.mp-list-icon::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent-blue);
+}
+.mp-list-icon.audio::after {
+  background: var(--accent-teal);
+}
+.mp-list-icon.image::after {
+  background: var(--accent-purple);
+}
+.mp-list-icon.lut::after {
+  background: var(--accent-amber);
+}
+
+.mp-list-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-list-name {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mp-list-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.mp-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  height: 13px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(76, 134, 196, 0.16);
+  color: #8abae6;
+  flex-shrink: 0;
+}
+.mp-kind-pill.audio {
+  background: rgba(52, 138, 116, 0.2);
+  color: #6ee7b7;
+}
+.mp-kind-pill.image {
+  background: rgba(122, 98, 184, 0.2);
+  color: #c4b5fd;
+}
+.mp-kind-pill.lut {
+  background: rgba(199, 139, 54, 0.2);
+  color: #fcd34d;
+}
+
+.mp-list-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 2px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mp-list-add-btn:hover {
+  color: #ffffff;
+  background: #35475e;
+  border-color: #557094;
+}
+
+/* Audio Mini-Waveform Preview Bar (both List & Grid cards) */
+.mp-mini-wave {
+  display: flex;
+  align-items: center;
+  gap: 1.5px;
+  height: 12px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: rgba(20, 184, 166, 0.08);
+  border: 1px solid rgba(20, 184, 166, 0.18);
+  margin-top: 2px;
+  overflow: hidden;
+}
+.mp-mini-wave.grid {
+  width: calc(100% - 14px);
+  height: 16px;
+  margin-top: 0;
+  padding: 2px 4px;
+  background: rgba(20, 184, 166, 0.1);
+}
+.mp-mini-wave-bar {
+  flex: 1;
+  min-width: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #5eead4 0%, #14b8a6 60%, #0d9488 100%);
+  opacity: 0.85;
+}
+
+/* Compact 30px track header alignment + hidden-track vertical overflow cue */
+.tlp-timeline-body {
+  position: relative;
+}
+
+.track-header-row.tlp-track-row {
+  height: 30px;
+}
+
+.tlp-more-tracks-cue {
+  position: absolute;
+  left: 4px;
+  width: 98px;
+  bottom: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: rgba(24, 30, 42, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+  font-size: 9.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  z-index: 5;
+}
+.tlp-more-tracks-cue:hover {
+  background: rgba(36, 52, 74, 0.98);
+  color: #ffffff;
+}
+
+/* Richer & Tighter Grid Card Enhancements (5 assets fit cleanly at 1280x720) */
+.mp-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 5px;
+  align-content: start;
+}
+.mp-grid-thumb {
+  height: 38px !important;
+  gap: 2px !important;
+}
+.mp-grid-meta {
+  padding: 4px 5px !important;
+  gap: 3px !important;
+}
+.mp-grid-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.mp-grid-add-btn:hover {
+  color: #ffffff;
+  background: #35475e;
+  border-color: #557094;
+}
+.mp-grid-card-drag-corner {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  opacity: 0.4;
+  pointer-events: none;
+}
+.dr-media-card:hover .mp-grid-card-drag-corner {
+  opacity: 0.9;
+}
+.dr-media-card.is-dragging {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
+}
+.mp-grid-kind-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.mp-grid-drag-cue {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 16, 22, 0.72);
+  color: #bae6fd;
+  font-size: 9.5px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 100ms ease;
+  pointer-events: none;
+}
+.dr-media-card:hover .mp-grid-drag-cue {
+  opacity: 1;
+}
+
+/* Drag-to-Timeline Footer Visual Cue Banner */
+.mp-drag-hint {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  line-height: 1.35;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.mp-drag-hint.active {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+.mp-drag-hint-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  flex-shrink: 0;
+}
+.mp-drag-hint.active .mp-drag-hint-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+}
+
+.mp-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 10px;
+  text-align: center;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
