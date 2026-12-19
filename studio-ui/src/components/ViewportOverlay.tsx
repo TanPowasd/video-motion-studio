@@ -11,6 +11,7 @@ import type { StudioPage } from '../config/keybindings';
 import { AlertIcon, GizmoIcon, SafeFrameIcon } from './Icons';
 import { computeContainFrameRect, MockViewportCanvas } from './MockViewportCanvas';
 import { ViewportAiPopover, ViewportHud } from './ViewportHud';
+import '../styles/overview-stage.css';
 
 const SCALES: PreviewScale[] = ['1/1', '1/2', '1/4'];
 
@@ -65,6 +66,51 @@ interface NormPoint {
 
 type GizmoDragMode = 'move' | 'scale' | 'rotate';
 
+interface GizmoTelemetry {
+  mode: GizmoDragMode;
+  target: 'ae' | 'clip';
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  scale: number;
+  dScale: number;
+  width: number;
+  origWidth: number;
+  dWidth: number;
+  rot: number;
+  dRot: number;
+  snappedCenter: boolean;
+  snappedAngle: boolean;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function fmtSigned(val: number, decimals = 0): string {
+  const fixed = decimals > 0 ? val.toFixed(decimals) : String(Math.round(val));
+  return val >= 0 ? `+${fixed}` : fixed;
+}
+
+const SplitCompareIcon: React.FC<{ size?: number }> = ({ size = 12 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="2" y="3" width="12" height="10" rx="1.4" />
+    <line x1="8" y1="1.8" x2="8" y2="14.2" />
+    <rect x="8.8" y="4.2" width="4" height="7.6" rx="0.6" fill="currentColor" stroke="none" opacity="0.35" />
+  </svg>
+);
+
 export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   isNativeHost,
   nativeFrameSeq,
@@ -99,6 +145,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
 
   const slotRef = useRef<HTMLDivElement | null>(null);
   const nativeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const abStageRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const hasPaintedNativeRef = useRef(false);
   const frameInFlightRef = useRef(false);
@@ -114,6 +161,14 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
   const [viewZoom, setViewZoom] = useState(1);
   const [viewPan, setViewPan] = useState({ x: 0, y: 0 });
   const [snapGuides, setSnapGuides] = useState<{ cx: boolean; cy: boolean }>({ cx: false, cy: false });
+
+  // A/B Split-Screen "原片 vs 成片" Wipe Comparison state (Overview & Color pages)
+  const [abCompare, setAbCompare] = useState(false);
+  const [abSplit, setAbSplit] = useState(0.5);
+  const [abDragging, setAbDragging] = useState(false);
+
+  // Live Gizmo Drag Numeric Telemetry HUD
+  const [gizmoTelemetry, setGizmoTelemetry] = useState<GizmoTelemetry | null>(null);
 
   const [boxNorm, setBoxNorm] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [strokes, setStrokes] = useState<NormPoint[][]>([]);
@@ -288,10 +343,16 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       : activeAeLayer;
 
   const isOverview = page === 'overview';
+  const canAbCompare = page === 'overview' || page === 'color';
+  const abActive = canAbCompare && abCompare;
+  const isCompactBar = slotSize.w < 790;
+  const isWideBar = slotSize.w >= 920;
+
   const is2DManipulable =
     (page === 'edit' || page === 'motion' || page === 'color') &&
     tool === 'select' &&
-    showGizmo;
+    showGizmo &&
+    !abActive;
 
   const isTransformed = activeAeState
     ? Math.abs(activeAeState.x - project.width * 0.5) > 2 ||
@@ -302,13 +363,14 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
       Math.abs(activeClipTf.scale - 1) > 0.01 ||
       Math.abs(activeClipTf.rotationDeg) > 0.5;
 
-  // Compute Gizmo Box in viewport local coordinates (before outer CSS viewZoom/viewPan)
+  // Compute Gizmo Box in viewport local coordinates (before outer CSS viewZoom/viewPan).
+  // Clip default box uses 0.56w × 0.52h so its compact rotation handle sits cleanly below top AE title bands.
   const gizmoBox = useMemo(() => {
     if (!is2DManipulable) return null;
     if (activeAeState) {
       const cx = frameRect.fx + activeAeState.x * scaleX;
       const cy = frameRect.fy + activeAeState.y * scaleY;
-      const bw = Math.max(44, activeAeState.width * scaleX);
+      const bw = Math.max(48, activeAeState.width * scaleX);
       const bh = Math.max(30, activeAeState.height * scaleY);
       return {
         target: 'ae' as const,
@@ -322,8 +384,8 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     }
     const cx = frameRect.fx + frameRect.fw * 0.5 + activeClipTf.x * scaleX;
     const cy = frameRect.fy + frameRect.fh * 0.5 + activeClipTf.y * scaleY;
-    const bw = Math.max(48, frameRect.fw * 0.62 * activeClipTf.scale);
-    const bh = Math.max(32, frameRect.fh * 0.62 * activeClipTf.scale);
+    const bw = Math.max(52, frameRect.fw * 0.56 * activeClipTf.scale);
+    const bh = Math.max(34, frameRect.fh * 0.52 * activeClipTf.scale);
     const clip = state.timeline.clips.find((c) => c.id === state.timeline.selectedClipId);
     return {
       target: 'clip' as const,
@@ -423,6 +485,23 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         latestWidth: activeAeLayer.width,
         latestRot: activeAeLayer.rotationDeg,
       };
+      setGizmoTelemetry({
+        mode,
+        target: 'ae',
+        x: Math.round(activeAeLayer.x),
+        y: Math.round(activeAeLayer.y),
+        dx: 0,
+        dy: 0,
+        scale: 1,
+        dScale: 0,
+        width: Math.round(activeAeLayer.width),
+        origWidth: Math.max(1, activeAeLayer.width),
+        dWidth: 0,
+        rot: activeAeLayer.rotationDeg,
+        dRot: 0,
+        snappedCenter: false,
+        snappedAngle: false,
+      });
     } else {
       const tf = state.editInspector.transform;
       gizmoDragRef.current = {
@@ -445,6 +524,23 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         latestWidth: 400,
         latestRot: tf.rotationDeg,
       };
+      setGizmoTelemetry({
+        mode,
+        target: 'clip',
+        x: Math.round(tf.x),
+        y: Math.round(tf.y),
+        dx: 0,
+        dy: 0,
+        scale: tf.scale,
+        dScale: 0,
+        width: 400,
+        origWidth: 400,
+        dWidth: 0,
+        rot: tf.rotationDeg,
+        dRot: 0,
+        snappedCenter: false,
+        snappedAngle: false,
+      });
     }
     setDraggingCanvas(true);
   };
@@ -456,6 +552,8 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
 
     const dxProj = (e.clientX - d.startClientX) / Math.max(0.05, scaleX * viewZoom);
     const dyProj = (e.clientY - d.startClientY) / Math.max(0.05, scaleY * viewZoom);
+    let snappedCenter = false;
+    let snappedAngle = false;
 
     if (d.mode === 'move') {
       let nx = Math.round(d.origX + dxProj);
@@ -474,6 +572,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
           snapY = true;
         }
       }
+      snappedCenter = snapX || snapY;
       setSnapGuides({ cx: snapX, cy: snapY });
       d.latestX = nx;
       d.latestY = ny;
@@ -488,10 +587,33 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     } else if (d.mode === 'rotate') {
       const curAngle = Math.atan2(e.clientY - d.centerScreenY, e.clientX - d.centerScreenX);
       let deg = d.origRot + ((curAngle - d.startAngle) * 180) / Math.PI;
-      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
-      else if (!e.altKey && Math.abs(deg) < 4) deg = 0;
+      if (e.shiftKey) {
+        deg = Math.round(deg / 15) * 15;
+        snappedAngle = true;
+      } else if (!e.altKey && Math.abs(deg) < 4) {
+        deg = 0;
+        snappedAngle = true;
+      }
       d.latestRot = Number(deg.toFixed(1));
     }
+
+    setGizmoTelemetry({
+      mode: d.mode,
+      target: d.target,
+      x: Math.round(d.latestX),
+      y: Math.round(d.latestY),
+      dx: Math.round(d.latestX - d.origX),
+      dy: Math.round(d.latestY - d.origY),
+      scale: d.latestScale,
+      dScale: Number((d.latestScale - d.origScale).toFixed(2)),
+      width: Math.round(d.latestWidth),
+      origWidth: Math.max(1, d.origWidth),
+      dWidth: Math.round(d.latestWidth - d.origWidth),
+      rot: d.latestRot,
+      dRot: Number((d.latestRot - d.origRot).toFixed(1)),
+      snappedCenter,
+      snappedAngle,
+    });
 
     if (d.target === 'ae' && d.layerId) {
       setOptAe({ id: d.layerId, x: d.latestX, y: d.latestY, width: d.latestWidth, rotationDeg: d.latestRot });
@@ -524,6 +646,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     gizmoDragRef.current = null;
     setDraggingCanvas(false);
     setSnapGuides({ cx: false, cy: false });
+    setGizmoTelemetry(null);
 
     if (d.target === 'ae' && d.layerId) {
       onTransformAeLayer(
@@ -541,9 +664,39 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     }
   };
 
+  // A/B Wipe Handle drag handlers
+  const updateAbSplitFromPointer = (clientX: number) => {
+    const stageEl = abStageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    setAbSplit(clamp((clientX - rect.left) / rect.width, 0.04, 0.96));
+  };
+
+  const handleAbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setAbDragging(true);
+    updateAbSplitFromPointer(e.clientX);
+  };
+
+  const handleAbPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!abDragging) return;
+    e.stopPropagation();
+    updateAbSplitFromPointer(e.clientX);
+  };
+
+  const handleAbPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!abDragging) return;
+    e.stopPropagation();
+    setAbDragging(false);
+  };
+
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.vp-ai-popover, .vp-hud-top-center')) return;
+    if (target.closest('.vp-ai-popover, .vp-hud-top-center, .vp-ab-divider')) return;
 
     // Middle mouse button OR Hand tool pans the canvas!
     if (e.button === 1 || (e.button === 0 && tool === 'hand')) {
@@ -597,6 +750,15 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     setDraggingCanvas(false);
   };
 
+  const handleStageDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('.vp-ai-popover, .vp-hud-top-center, .vp-ab-divider')) return;
+    if (tool === 'hand') {
+      setViewZoom(1);
+      setViewPan({ x: 0, y: 0 });
+    }
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (workspace === 'forge3d' || tool === 'orbit') {
       if (!isNativeHost) {
@@ -635,23 +797,53 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
     inputRef.current?.focus();
   };
 
-  // Real stereo peak telemetry from Rust AudioMasterClock / mockHost waveform!
+  const handlePlayFromStart = () => {
+    onSeek(0);
+    if (!transport.playing) onPlayToggle();
+  };
+
+  // Compute screen-clamped Gizmo Telemetry HUD anchor inside #viewport-slot
+  const gizmoHudPos = useMemo(() => {
+    if (!gizmoTelemetry || !gizmoBox) return null;
+    const rawX = (gizmoBox.cx - slotSize.w * 0.5) * viewZoom + slotSize.w * 0.5 + viewPan.x;
+    const rawY = (gizmoBox.cy - gizmoBox.bh * 0.5 - 24 - slotSize.h * 0.5) * viewZoom + slotSize.h * 0.5 + viewPan.y;
+    return {
+      left: clamp(rawX, 92, Math.max(92, slotSize.w - 92)),
+      top: clamp(rawY, 34, Math.max(34, slotSize.h - 14)),
+    };
+  }, [gizmoTelemetry, gizmoBox, slotSize.w, slotSize.h, viewZoom, viewPan.x, viewPan.y]);
+
+  // Compute Gizmo label pill dimensions inside top-left corner so it never collides with outer artwork
+  const gizmoLabelPill = useMemo(() => {
+    if (!gizmoBox) return null;
+    const text = gizmoBox.label.length > 22 ? `${gizmoBox.label.slice(0, 21)}…` : gizmoBox.label;
+    const estWidth = Math.min(Math.max(48, gizmoBox.bw - 10), Math.max(46, text.length * 6.4 + 12));
+    return { text, width: estWidth };
+  }, [gizmoBox]);
+
+  // Real stereo peak telemetry from Rust AudioMasterClock / mockHost waveform
   const peakL = transport.playing && !muted ? Math.round(Math.min(1, (transport.peakL ?? 0) * volume) * 100) : 0;
   const peakR = transport.playing && !muted ? Math.round(Math.min(1, (transport.peakR ?? 0) * volume) * 100) : 0;
 
   return (
     <div className="resolve-viewer-col viewport-stage">
-      {/* Slim 30px Viewer Top Strip: Master Preview Badge (on Overview) or View Zoom + Preview Scale + Overlays */}
+      {/* Slim 30px Viewer Top Strip: Master Preview Badge (on Overview) + View Zoom + Preview Scale + A/B Wipe + Overlays */}
       <div className="dr-viewer-topstrip">
         <div className="topbar-group">
           {isOverview && (
             <>
-              <span className="tag cyan" style={{ fontWeight: 600 }}>
-                最终成片预览 · MASTER
+              <span
+                className="tag cyan"
+                style={{ fontWeight: 600 }}
+                title={`最终成片预览 · MASTER (${project.width}×${project.height} · ${project.fps}p)`}
+              >
+                {isCompactBar ? '成片预览' : '最终成片预览 · MASTER'}
               </span>
-              <span className="mono card-sub">
-                {project.width}×{project.height} · {project.fps}p
-              </span>
+              {isWideBar && (
+                <span className="mono card-sub">
+                  {project.width}×{project.height} · {project.fps}p
+                </span>
+              )}
               <div className="topbar-sep" />
             </>
           )}
@@ -722,6 +914,18 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
                   <GizmoIcon size={12} />
                 </button>
               )}
+              {canAbCompare && (
+                <button
+                  type="button"
+                  className={`vp-ab-toggle ${abCompare ? 'active' : ''}`}
+                  onClick={() => setAbCompare((v) => !v)}
+                  aria-pressed={abCompare}
+                  title="开启 / 关闭 原片 vs 成片 分屏滑块对比（左原片 · 右调色与 PostFX 成片）"
+                >
+                  <SplitCompareIcon size={12} />
+                  <span>原片对比</span>
+                </button>
+              )}
             </>
           )}
         </div>
@@ -729,8 +933,13 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         <div className="topbar-group">
           {isOverview && (
             <>
-              <span className="tag mono">
-                {state.music.masterLufs.toFixed(1)} LUFS · Peak {state.music.masterPeakDb.toFixed(1)} dB
+              <span
+                className="tag mono"
+                title={`${state.music.masterLufs.toFixed(1)} LUFS · Peak ${state.music.masterPeakDb.toFixed(1)} dB`}
+              >
+                {isCompactBar
+                  ? `${state.music.masterLufs.toFixed(1)} LUFS`
+                  : `${state.music.masterLufs.toFixed(1)} LUFS · Peak ${state.music.masterPeakDb.toFixed(1)} dB`}
               </span>
               <button type="button" className="resolve-tl-tool active-soft" onClick={onToggleZen} title="纯画面全屏审片 (Tab)">
                 全屏审片
@@ -777,6 +986,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
             onPointerUp={handleStagePointerUp}
+            onDoubleClick={handleStageDoubleClick}
             onWheel={handleWheel}
           >
             <div
@@ -793,6 +1003,8 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
                   orbit={mockOrbit}
                   optimisticClipTransform={optClip}
                   optimisticAeLayer={optAe}
+                  abCompareEnabled={abActive}
+                  abSplitRatio={abSplit}
                 />
               )}
 
@@ -868,37 +1080,59 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
                       strokeDasharray="5 3"
                       onPointerDown={(e) => startGizmoDrag(e, 'move')}
                     />
-                    {/* Target Tag */}
-                    <text
-                      x={-gizmoBox.bw * 0.5 + 4}
-                      y={-gizmoBox.bh * 0.5 - 5}
-                      fill="#9fc8ef"
-                      fontSize="10"
-                      fontFamily="var(--font-mono)"
-                      style={{ pointerEvents: 'none' }}
-                    >
-                      {gizmoBox.label}
-                    </text>
+
+                    {/* Dark Translucent Target Tag Pill (inset top-left so it never collides with outer titles) */}
+                    {gizmoLabelPill && gizmoBox.bh >= 28 && (
+                      <g style={{ pointerEvents: 'none' }}>
+                        <rect
+                          x={-gizmoBox.bw * 0.5 + 5}
+                          y={-gizmoBox.bh * 0.5 + 5}
+                          width={gizmoLabelPill.width}
+                          height={15}
+                          rx={2.5}
+                          fill="rgba(11, 13, 18, 0.88)"
+                          stroke="rgba(125, 176, 227, 0.45)"
+                          strokeWidth="0.9"
+                        />
+                        <text
+                          x={-gizmoBox.bw * 0.5 + 10}
+                          y={-gizmoBox.bh * 0.5 + 15.5}
+                          fill="#cfe3f8"
+                          fontSize="9.5"
+                          fontFamily="var(--font-mono)"
+                        >
+                          {gizmoLabelPill.text}
+                        </text>
+                      </g>
+                    )}
 
                     {/* Center Anchor */}
                     <circle cx={0} cy={0} r={3.2} fill="#14161b" stroke="#7db0e3" strokeWidth="1.2" />
 
-                    {/* Rotation Stem & Handle */}
+                    {/* Compact High-Contrast Rotation Stem & Handle */}
                     <line
                       x1={0}
                       y1={-gizmoBox.bh * 0.5}
                       x2={0}
-                      y2={-gizmoBox.bh * 0.5 - 18}
-                      stroke="#7db0e3"
+                      y2={-gizmoBox.bh * 0.5 - 10}
+                      stroke="rgba(10, 12, 16, 0.85)"
+                      strokeWidth="3.2"
+                    />
+                    <line
+                      x1={0}
+                      y1={-gizmoBox.bh * 0.5}
+                      x2={0}
+                      y2={-gizmoBox.bh * 0.5 - 10}
+                      stroke="#8ec2f4"
                       strokeWidth="1.2"
                     />
                     <circle
                       className="vp-gizmo-rot"
                       cx={0}
-                      cy={-gizmoBox.bh * 0.5 - 20}
-                      r={4.5}
-                      fill="#181b22"
-                      stroke="#7db0e3"
+                      cy={-gizmoBox.bh * 0.5 - 12}
+                      r={4.2}
+                      fill="#121620"
+                      stroke="#8ec2f4"
                       strokeWidth="1.5"
                       onPointerDown={(e) => startGizmoDrag(e, 'rotate')}
                     />
@@ -927,7 +1161,173 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
                   </g>
                 </svg>
               )}
+
+              {/* A/B Split-Screen "原片 vs 成片" Wipe Overlay */}
+              {abActive && (
+                <div
+                  ref={abStageRef}
+                  className="vp-ab-stage"
+                  style={{
+                    left: frameRect.fx,
+                    top: frameRect.fy,
+                    width: frameRect.fw,
+                    height: frameRect.fh,
+                  }}
+                >
+                  {isNativeHost && (
+                    <div
+                      className="vp-ab-native-raw-tint"
+                      style={{ width: `${abSplit * 100}%` }}
+                    />
+                  )}
+                  {abSplit >= 0.14 && (
+                    <span className="vp-ab-badge left mono">
+                      <span className="vp-ab-dot" />
+                      <span>原片 · RAW</span>
+                    </span>
+                  )}
+                  {abSplit <= 0.86 && (
+                    <span className="vp-ab-badge right mono">
+                      <span className="vp-ab-dot" />
+                      <span>成片 · GRADED</span>
+                    </span>
+                  )}
+                  <div
+                    role="slider"
+                    aria-label="原片与成片分屏对比滑块"
+                    aria-valuemin={4}
+                    aria-valuemax={96}
+                    aria-valuenow={Math.round(abSplit * 100)}
+                    tabIndex={0}
+                    className={[
+                      'vp-ab-divider',
+                      abDragging ? 'dragging' : '',
+                      tool === 'box' || tool === 'brush' ? 'passthrough' : '',
+                    ].join(' ')}
+                    style={{ left: `${abSplit * 100}%` }}
+                    onPointerDown={handleAbPointerDown}
+                    onPointerMove={handleAbPointerMove}
+                    onPointerUp={handleAbPointerUp}
+                    onPointerCancel={handleAbPointerUp}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setAbSplit(0.5);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft') {
+                        e.stopPropagation();
+                        setAbSplit((v) => clamp(v - 0.04, 0.04, 0.96));
+                      } else if (e.key === 'ArrowRight') {
+                        e.stopPropagation();
+                        setAbSplit((v) => clamp(v + 0.04, 0.04, 0.96));
+                      }
+                    }}
+                    title="左右拖动对比原片与调色成片（双击居中 50%）"
+                  >
+                    <div className="vp-ab-line" />
+                    <div className="vp-ab-knob" aria-hidden="true">
+                      ◂▸
+                    </div>
+                    {abDragging && (
+                      <span className="vp-ab-ratio-pill">
+                        原片 {Math.round(abSplit * 100)}% · 成片 {100 - Math.round(abSplit * 100)}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
+
+            {/* Live Gizmo Drag Numeric Telemetry HUD */}
+            {gizmoTelemetry && gizmoHudPos && (
+              <div
+                className={`vp-gizmo-hud ${gizmoTelemetry.snappedCenter || gizmoTelemetry.snappedAngle ? 'snapped' : ''}`}
+                style={{ left: gizmoHudPos.left, top: gizmoHudPos.top }}
+                role="status"
+                aria-live="polite"
+              >
+                {gizmoTelemetry.mode === 'move' && (
+                  <>
+                    <span className="vp-gizmo-hud-mode">位置</span>
+                    <span>
+                      X {gizmoTelemetry.x} · Y {gizmoTelemetry.y}
+                    </span>
+                    <span className="vp-gizmo-hud-delta">
+                      ({fmtSigned(gizmoTelemetry.dx)}, {fmtSigned(gizmoTelemetry.dy)})
+                    </span>
+                    {gizmoTelemetry.snappedCenter && (
+                      <span className="vp-gizmo-hud-snap">吸附中心</span>
+                    )}
+                  </>
+                )}
+                {gizmoTelemetry.mode === 'scale' && (
+                  <>
+                    <span className="vp-gizmo-hud-mode">缩放</span>
+                    {gizmoTelemetry.target === 'ae' ? (
+                      <>
+                        <span>
+                          ×{(gizmoTelemetry.width / gizmoTelemetry.origWidth).toFixed(2)} · {gizmoTelemetry.width}px
+                        </span>
+                        <span className="vp-gizmo-hud-delta">({fmtSigned(gizmoTelemetry.dWidth)}px)</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>×{gizmoTelemetry.scale.toFixed(2)}</span>
+                        <span className="vp-gizmo-hud-delta">({fmtSigned(gizmoTelemetry.dScale, 2)}×)</span>
+                      </>
+                    )}
+                  </>
+                )}
+                {gizmoTelemetry.mode === 'rotate' && (
+                  <>
+                    <span className="vp-gizmo-hud-mode">旋转</span>
+                    <span>{gizmoTelemetry.rot.toFixed(1)}°</span>
+                    <span className="vp-gizmo-hud-delta">({fmtSigned(gizmoTelemetry.dRot, 1)}°)</span>
+                    {gizmoTelemetry.snappedAngle && (
+                      <span className="vp-gizmo-hud-snap">
+                        {gizmoTelemetry.rot === 0 ? '归零' : '15°'}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Armed AI Annotation Framing Hint (Q Box / W Brush) */}
+            {(tool === 'box' || tool === 'brush') && (
+              <div
+                className={[
+                  'vp-arm-frame',
+                  tool === 'brush' ? 'brush' : 'box',
+                  !hasMask && !drawing ? 'idle' : '',
+                ].join(' ')}
+                aria-hidden="true"
+              >
+                <span className="vp-arm-corner tl" />
+                <span className="vp-arm-corner tr" />
+                <span className="vp-arm-corner bl" />
+                <span className="vp-arm-corner br" />
+                <div className="vp-arm-badge">
+                  <span className="vp-arm-dot" />
+                  <span>
+                    {hasMask
+                      ? tool === 'brush'
+                        ? 'AI 涂抹已锁定 · 输入修改指令或继续补绘'
+                        : 'AI 框选已锁定 · 输入修改指令或重新框选'
+                      : tool === 'brush'
+                        ? 'AI 涂抹已就绪 (W) · 在画面拖动绘制目标区域'
+                        : 'AI 框选已就绪 (Q) · 在画面拖动框选目标区域'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Subtle Double-Click Reset Hint while Hand Tool is active & zoomed/panned */}
+            {tool === 'hand' && (viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) && (
+              <div className="vp-hand-hint mono" aria-hidden="true">
+                双击画布复位适应 (100%)
+              </div>
+            )}
 
             {/* AI Box / Brush Annotation Drawing Surface */}
             {(tool === 'box' || tool === 'brush') && (
@@ -1027,6 +1427,7 @@ export const ViewportOverlay: React.FC<ViewportOverlayProps> = ({
         onLoopToggle={onLoopToggle}
         onStep={onStep}
         onExitZen={onExitZen}
+        onPlayFromStart={handlePlayFromStart}
       />
     </div>
   );

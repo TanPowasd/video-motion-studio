@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { TimelineMarker, TransportState, ViewportTool } from '../ipc/types';
 import {
   BoxIcon,
@@ -34,6 +34,63 @@ export function formatTimecode(frame: number, fps: number): string {
   const hh = Math.floor(totalSec / 3600);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+}
+
+/**
+ * Parses user-entered timecodes or seconds into a clamped frame index:
+ * - Plain seconds: `12.5`, `12.5s`, `8`
+ * - Frame literal: `f142`, `#142`
+ * - Colon formats: `HH:MM:SS:FF`, `MM:SS:FF`, `MM:SS` / `SS:FF`
+ */
+export function parseTimecodeToFrame(raw: string, fps: number, totalFrames: number): number | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const safeFps = Math.max(1, fps);
+  const maxFrame = Math.max(0, totalFrames - 1);
+  const clampFrame = (f: number) => Math.max(0, Math.min(maxFrame, Math.round(f)));
+
+  // Explicit frame index (`f142` or `#142`)
+  if (/^[f#]\d+$/i.test(text)) {
+    const f = Number.parseInt(text.slice(1), 10);
+    return Number.isFinite(f) ? clampFrame(f) : null;
+  }
+
+  // Colon-separated timecode
+  if (text.includes(':')) {
+    const parts = text.split(':').map((p) => p.trim());
+    if (parts.some((p) => p === '' || Number.isNaN(Number(p)))) return null;
+    const nums = parts.map(Number);
+    if (nums.some((n) => n < 0)) return null;
+
+    const roundFps = Math.max(1, Math.round(safeFps));
+    if (nums.length === 4) {
+      const [hh, mm, ss, ff] = nums;
+      return clampFrame((hh * 3600 + mm * 60 + ss) * roundFps + ff);
+    }
+    if (nums.length === 3) {
+      const [mm, ss, ff] = nums;
+      return clampFrame((mm * 60 + ss) * roundFps + ff);
+    }
+    if (nums.length === 2) {
+      const [a, b] = nums;
+      if (parts[1].includes('.')) {
+        return clampFrame((a * 60 + b) * safeFps);
+      }
+      const asMmSs = (a * 60 + b) * roundFps;
+      if (asMmSs <= totalFrames) {
+        return clampFrame(asMmSs);
+      }
+      return clampFrame(a * roundFps + b);
+    }
+    return null;
+  }
+
+  // Plain seconds (`12.5` or `12.5s`)
+  const secStr = text.replace(/s$/i, '').trim();
+  if (!/^\d+(\.\d+)?$/.test(secStr)) return null;
+  const sec = Number.parseFloat(secStr);
+  if (!Number.isFinite(sec) || sec < 0) return null;
+  return clampFrame(sec * safeFps);
 }
 
 interface ViewportAiPopoverProps {
@@ -139,6 +196,7 @@ interface ViewportTransportBarProps {
   onLoopToggle: () => void;
   onStep: (delta: number) => void;
   onExitZen: () => void;
+  onPlayFromStart?: () => void;
 }
 
 export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
@@ -156,12 +214,77 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
   onLoopToggle,
   onStep,
   onExitZen,
+  onPlayFromStart,
 }) => {
   const totalFrames = Math.max(1, transport.totalFrames - 1);
   const durationSec = Math.max(1, transport.totalFrames / Math.max(1, transport.fps));
   const progressPct = Math.max(0, Math.min(100, (transport.frame / totalFrames) * 100));
-  const pendingSeekRef = React.useRef<number | null>(null);
-  const rafSeekRef = React.useRef<number | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
+  const rafSeekRef = useRef<number | null>(null);
+
+  const [editingTc, setEditingTc] = useState(false);
+  const [tcDraft, setTcDraft] = useState('');
+  const [tcError, setTcError] = useState(false);
+  const tcInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (editingTc && tcInputRef.current) {
+      tcInputRef.current.focus();
+      tcInputRef.current.select();
+    }
+  }, [editingTc]);
+
+  // Chapter anchors matching OverviewStoryboardDeck so Prev/Next stepping aligns with cards
+  const chapters = useMemo(() => {
+    const anchors: Array<{ timeSec: number; label: string }> = [];
+    if (markers.length >= 2) {
+      for (const m of markers) {
+        anchors.push({ timeSec: m.timeSec, label: m.label });
+      }
+      const last = markers[markers.length - 1];
+      if (durationSec - last.timeSec > durationSec * 0.22) {
+        const tailT = Number(Math.min(durationSec - 0.5, last.timeSec + (durationSec - last.timeSec) * 0.55).toFixed(2));
+        anchors.push({ timeSec: tailT, label: '尾声 · 收束' });
+      }
+    } else {
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        anchors.push({ timeSec: Number(((i / count) * durationSec).toFixed(2)), label: `镜头 ${i + 1}` });
+      }
+    }
+    if (anchors.length < 5 && durationSec >= 6) {
+      const extras: typeof anchors = [];
+      for (let i = 0; i < anchors.length; i++) {
+        extras.push(anchors[i]);
+        const nextT = i + 1 < anchors.length ? anchors[i + 1].timeSec : durationSec;
+        if (nextT - anchors[i].timeSec >= 5 && extras.length < 6) {
+          extras.push({
+            timeSec: Number(((anchors[i].timeSec + nextT) * 0.5).toFixed(2)),
+            label: `${anchors[i].label} · 中段`,
+          });
+        }
+      }
+      anchors.splice(0, anchors.length, ...extras);
+    }
+    anchors.sort((a, b) => a.timeSec - b.timeSec);
+    return anchors;
+  }, [markers, durationSec]);
+
+  const prevChapter = useMemo(() => {
+    const threshold = transport.seconds - 0.15;
+    for (let i = chapters.length - 1; i >= 0; i--) {
+      if (chapters[i].timeSec < threshold) return chapters[i];
+    }
+    return transport.frame > 0 ? { timeSec: 0, label: chapters[0]?.label ?? '片头' } : null;
+  }, [chapters, transport.seconds, transport.frame]);
+
+  const nextChapter = useMemo(() => {
+    const threshold = transport.seconds + 0.15;
+    for (let i = 0; i < chapters.length; i++) {
+      if (chapters[i].timeSec > threshold) return chapters[i];
+    }
+    return null;
+  }, [chapters, transport.seconds]);
 
   const scrubAt = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -175,6 +298,37 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
           pendingSeekRef.current = null;
         }
       });
+    }
+  };
+
+  const openTimecodeEdit = () => {
+    setTcDraft(formatTimecode(transport.frame, transport.fps));
+    setTcError(false);
+    setEditingTc(true);
+  };
+
+  const commitTimecode = (closeOnFail: boolean) => {
+    const parsed = parseTimecodeToFrame(tcDraft, transport.fps, transport.totalFrames);
+    if (parsed !== null) {
+      onSeek(parsed);
+      setEditingTc(false);
+      setTcError(false);
+      return;
+    }
+    if (closeOnFail) {
+      setEditingTc(false);
+      setTcError(false);
+    } else {
+      setTcError(true);
+    }
+  };
+
+  const handlePlayFromStart = () => {
+    if (onPlayFromStart) {
+      onPlayFromStart();
+    } else {
+      onSeek(0);
+      if (!transport.playing) onPlayToggle();
     }
   };
 
@@ -207,18 +361,29 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
       </div>
 
       {/* Always-On Canvas Tools + Transport + Volume */}
-      <div className="resolve-transport-row">
+      <div className={`resolve-transport-row ${isOverview ? 'is-overview' : ''}`}>
         <div className="resolve-transport-left" role="toolbar" aria-label={isOverview ? '成片审片快捷工具' : '画布工具'}>
           {isOverview ? (
-            <button
-              type="button"
-              className={`vp-tool-btn ${tool === 'box' ? 'active-ai' : ''}`}
-              onClick={() => onToolChange(tool === 'box' ? 'select' : 'box')}
-              title="审片时发现瑕疵？直接框选画面派单给外部 AI (Q)"
-            >
-              <BoxIcon size={12} />
-              <span>发现问题？框选给 AI</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className={`vp-tool-btn ${tool === 'box' ? 'active-ai' : ''}`}
+                onClick={() => onToolChange(tool === 'box' ? 'select' : 'box')}
+                title="审片时发现瑕疵？直接框选画面派单给外部 AI (Q)"
+              >
+                <BoxIcon size={12} />
+                <span>框选给 AI</span>
+              </button>
+              <button
+                type="button"
+                className="vp-rehearse-btn"
+                onClick={handlePlayFromStart}
+                title="立即回到 00:00:00:00 从头连续预演最终成片"
+              >
+                <PlayIcon size={10} />
+                <span>从头预演</span>
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -234,7 +399,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
                 type="button"
                 className={`vp-tool-btn ${tool === 'hand' ? 'active' : ''}`}
                 onClick={() => onToolChange('hand')}
-                title="抓手平移画布视图 (G 或中键拖动)"
+                title="抓手平移画布视图 (G 或中键拖动 · 双击画布复位适应)"
               >
                 <HandIcon size={12} />
               </button>
@@ -269,6 +434,23 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
         </div>
 
         <div className="resolve-transport-center">
+          {isOverview && (
+            <button
+              type="button"
+              className="vp-chapter-btn"
+              disabled={!prevChapter}
+              onClick={() => {
+                if (prevChapter) onSeek(Math.round(prevChapter.timeSec * transport.fps));
+              }}
+              title={
+                prevChapter
+                  ? `上一幕：${prevChapter.label} (${formatTimecode(Math.round(prevChapter.timeSec * transport.fps), transport.fps)})`
+                  : '已在片头第一幕'
+              }
+            >
+              <span>‹ 上一幕</span>
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -314,15 +496,68 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
           >
             <LoopIcon size={13} />
           </button>
-          <span className={`resolve-tc-digits mono ${transport.playing ? 'playing' : ''}`}>
-            {formatTimecode(transport.frame, transport.fps)}
-            {isOverview && (
-              <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-                {' / '}
-                {formatTimecode(transport.totalFrames, transport.fps)}
-              </span>
-            )}
-          </span>
+          {isOverview && (
+            <button
+              type="button"
+              className="vp-chapter-btn"
+              disabled={!nextChapter}
+              onClick={() => {
+                if (nextChapter) onSeek(Math.round(nextChapter.timeSec * transport.fps));
+              }}
+              title={
+                nextChapter
+                  ? `下一幕：${nextChapter.label} (${formatTimecode(Math.round(nextChapter.timeSec * transport.fps), transport.fps)})`
+                  : '已在最后一幕'
+              }
+            >
+              <span>下一幕 ›</span>
+            </button>
+          )}
+
+          {editingTc ? (
+            <input
+              ref={tcInputRef}
+              type="text"
+              className={`vp-tc-input mono ${tcError ? 'error' : ''}`}
+              value={tcDraft}
+              onChange={(e) => {
+                setTcDraft(e.target.value);
+                if (tcError) setTcError(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  commitTimecode(false);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setEditingTc(false);
+                  setTcError(false);
+                }
+              }}
+              onBlur={() => commitTimecode(true)}
+              placeholder="12.5 或 MM:SS:FF"
+              aria-label="输入时间码或秒数跳转"
+              title="输入秒数 (如 12.5) 或时间码 (MM:SS:FF) 后按 Enter 跳转"
+            />
+          ) : (
+            <button
+              type="button"
+              className={`resolve-tc-digits vp-tc-btn mono ${transport.playing ? 'playing' : ''}`}
+              onClick={openTimecodeEdit}
+              title="点击输入秒数 (如 12.5) 或时间码 (MM:SS:FF) 精准跳转"
+              aria-label="编辑当前时间码"
+            >
+              <span>{formatTimecode(transport.frame, transport.fps)}</span>
+              {isOverview && (
+                <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                  {' / '}
+                  {formatTimecode(transport.totalFrames, transport.fps)}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         <div className="resolve-transport-right">
@@ -339,7 +574,7 @@ export const ViewportHud: React.FC<ViewportTransportBarProps> = ({
             <input
               type="range"
               className="range-slider"
-              style={{ width: 60 }}
+              style={{ width: 54 }}
               min={0}
               max={1}
               step={0.02}

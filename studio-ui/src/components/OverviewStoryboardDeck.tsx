@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { StudioState } from '../ipc/types';
 import { formatTimecode } from './ViewportHud';
+import '../styles/overview-stage.css';
 
 interface OverviewStoryboardDeckProps {
   state: StudioState;
@@ -32,8 +33,8 @@ const StoryboardThumbCanvas: React.FC<{
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const w = 160;
-    const h = 90;
+    const w = 158;
+    const h = 76;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -45,9 +46,12 @@ const StoryboardThumbCanvas: React.FC<{
 
     const { grade, postFx } = state.editInspector;
     const t = slot.timeSec;
+    const exposure = postFx?.exposure ?? 1;
     const rShift = Math.round(clamp((grade.gain[0] - 1) * 90 + grade.temperature * 48 + grade.lift[0] * 70, -40, 55));
     const gShift = Math.round(clamp((grade.gamma[1] - 1) * 80 - grade.tint * 32, -35, 45));
     const bShift = Math.round(clamp((grade.gain[2] - 1) * 90 - grade.temperature * 48 + grade.lift[2] * 70, -40, 55));
+
+    ctx.filter = `brightness(${clamp(exposure, 0.4, 2.0).toFixed(2)}) contrast(${clamp(grade.contrast, 0.5, 2.0).toFixed(2)}) saturate(${clamp(grade.saturation, 0, 2.2).toFixed(2)})`;
 
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, `rgb(${clamp(16 + rShift, 6, 72)}, ${clamp(20 + gShift, 8, 68)}, ${clamp(34 + bShift, 12, 86)})`);
@@ -65,63 +69,83 @@ const StoryboardThumbCanvas: React.FC<{
       ctx.stroke();
     }
 
-    // Visual motion card-ring snapshot at timestamp t
+    // Safe artwork band below top badge strip (y = 20..60) so corner pills never collide with thumbnail text
     const cx = w * 0.5;
-    const cy = h * 0.52;
+    const artTop = 20;
+    const artH = h - 35;
+    const cy = artTop + artH * 0.56;
+
+    // Visual motion card-ring snapshot at timestamp t
     for (let i = 0; i < 6; i++) {
       const ang = t * 0.65 + (i / 6) * Math.PI * 2;
-      const px = cx + Math.cos(ang) * 34;
-      const py = cy + Math.sin(ang) * 14;
+      const px = cx + Math.cos(ang) * 32;
+      const py = cy + Math.sin(ang) * 9.5;
       const depth = (Math.sin(ang) + 1) * 0.5;
-      const cw = 9 + depth * 7;
-      const ch = 13 + depth * 10;
-      ctx.fillStyle = `rgba(22, 27, 42, ${0.45 + depth * 0.48})`;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(76, 134, 196, 0.72)' : 'rgba(201, 72, 68, 0.65)';
-      ctx.lineWidth = 0.8;
+      const cw = 7.5 + depth * 5.5;
+      const ch = 10 + depth * 7;
+      ctx.fillStyle = `rgba(22, 27, 42, ${0.48 + depth * 0.46})`;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(76, 134, 196, 0.78)' : 'rgba(201, 72, 68, 0.7)';
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
       ctx.roundRect(px - cw * 0.5, py - ch * 0.5, cw, ch, 1.5);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Active AE layers at timestamp t
+    // Active AE layers mapped inside the safe central band clear of top corner timecode/AE pills
     for (const layer of state.editInspector.aeLayers ?? []) {
       if (!layer.enabled || t < layer.startSec || t > layer.endSec) continue;
       const lx = (layer.x / Math.max(1, state.project.width)) * w;
-      const ly = (layer.y / Math.max(1, state.project.height)) * h;
+      const ly = artTop + (layer.y / Math.max(1, state.project.height)) * artH;
       if (layer.kind === 'text') {
         ctx.fillStyle = layer.color || '#eef2f8';
-        ctx.font = '600 7px "Segoe UI", sans-serif';
+        ctx.font = '600 6.5px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText((layer.text || layer.name).slice(0, 20), lx, ly);
+        ctx.fillText((layer.text || layer.name).slice(0, 18), lx, clamp(ly, 26, h - 20));
         ctx.textAlign = 'start';
       } else if (layer.kind === 'shape') {
         ctx.strokeStyle = layer.color || '#7db0e3';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(lx, ly, 9, 0, Math.PI * 2);
+        ctx.arc(lx, clamp(ly, 27, h - 20), 7, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        ctx.fillRect(lx - 18, ly - 8, 36, 16);
+        ctx.fillRect(lx - 15, clamp(ly, 25, h - 22) - 5, 30, 10);
       }
     }
 
     // Center hero title
     ctx.fillStyle = '#eef2f8';
-    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.font = '700 9px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(state.project.name === 'world-execute-demo' ? 'world.execute(me);' : state.project.name.slice(0, 18), cx, h * 0.4);
+    ctx.fillText(
+      state.project.name === 'world-execute-demo' ? 'world.execute(me);' : state.project.name.slice(0, 18),
+      cx,
+      cy - 3,
+    );
 
-    // Active subtitle strip at bottom of exported frame
+    ctx.filter = 'none';
+
+    // Subtle Bloom glow cue on thumbnail
+    if ((postFx?.bloomIntensity ?? 0) > 0.1) {
+      const bloomGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, w * 0.42);
+      bloomGrad.addColorStop(0, `rgba(110, 175, 240, ${clamp((postFx?.bloomIntensity ?? 0) * 0.2, 0, 0.28)})`);
+      bloomGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bloomGrad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Active subtitle strip at bottom of exported frame (inset left of duration pill)
     if (slot.subtitleText) {
-      ctx.fillStyle = 'rgba(10, 12, 16, 0.72)';
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.8)';
       ctx.beginPath();
-      ctx.roundRect(w * 0.14, h - 18, w * 0.72, 12, 2);
+      ctx.roundRect(5, h - 15, w - 42, 10.5, 2);
       ctx.fill();
       ctx.fillStyle = '#f4f6fa';
-      ctx.font = '500 7.5px "Segoe UI", sans-serif';
-      ctx.fillText(slot.subtitleText.slice(0, 24), cx, h - 9.5);
+      ctx.font = '500 6.8px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(slot.subtitleText.slice(0, 19), 5 + (w - 42) * 0.5, h - 7.5);
     }
     ctx.textAlign = 'start';
 
@@ -245,8 +269,15 @@ export const OverviewStoryboardDeck: React.FC<OverviewStoryboardDeckProps> = ({
 
       {/* Contact Sheet Strip */}
       <div className="ov-storyboard-row">
-        {slots.map((slot) => {
-          const active = transport.seconds >= slot.timeSec - 0.05 && transport.seconds < slot.endSec;
+        {slots.map((slot, idx) => {
+          const isLast = idx === slots.length - 1;
+          const active =
+            transport.seconds >= slot.timeSec - 0.05 &&
+            (isLast ? transport.seconds <= slot.endSec + 0.05 : transport.seconds < slot.endSec);
+          const slotDur = Math.max(0.1, slot.endSec - slot.timeSec);
+          const chapterPct = active
+            ? clamp(((transport.seconds - slot.timeSec) / slotDur) * 100, 0, 100)
+            : 0;
           const frame = Math.round(slot.timeSec * transport.fps);
           return (
             <button
@@ -255,12 +286,13 @@ export const OverviewStoryboardDeck: React.FC<OverviewStoryboardDeckProps> = ({
               className={`ov-story-card ${active ? 'active' : ''}`}
               onClick={() => onSeek(frame)}
               onDoubleClick={() => onPlayAtFrame(frame)}
-              title={`跳转到 ${slot.label} (${formatTimecode(frame, transport.fps)}) · 双击直接播放`}
+              title={`跳转到 ${slot.label} (${formatTimecode(frame, transport.fps)} · 时长 ${slotDur.toFixed(1)}s) · 双击直接播放`}
             >
               <div className="ov-thumb-wrap">
                 <StoryboardThumbCanvas state={state} slot={slot} />
                 <span className="ov-thumb-tc mono">{formatTimecode(frame, transport.fps)}</span>
                 {slot.aeCount > 0 && <span className="ov-thumb-ae">AE×{slot.aeCount}</span>}
+                <span className="ov-thumb-dur mono">{slotDur.toFixed(1)}s</span>
               </div>
               <div className="ov-story-meta">
                 <div className="field-row" style={{ gap: 4 }}>
@@ -270,6 +302,15 @@ export const OverviewStoryboardDeck: React.FC<OverviewStoryboardDeckProps> = ({
                   </span>
                 </div>
                 <span className="ov-story-sub">{slot.clipLabel}</span>
+              </div>
+              {/* Live Mini Playhead Progress Bar pinned at the bottom edge of active card */}
+              <div className="ov-card-progress-track" aria-hidden="true">
+                {active && (
+                  <div
+                    className="ov-card-progress-fill"
+                    style={{ width: `${chapterPct.toFixed(1)}%` }}
+                  />
+                )}
               </div>
             </button>
           );
@@ -290,6 +331,13 @@ export const OverviewStoryboardDeck: React.FC<OverviewStoryboardDeckProps> = ({
           }}
           title="拖动预览最终导出成片任意时间点"
         >
+          {slots.slice(1).map((s) => (
+            <div
+              key={`tick-${s.id}`}
+              className="ov-master-chapter-tick"
+              style={{ left: `${clamp((s.timeSec / durationSec) * 100, 0, 100)}%` }}
+            />
+          ))}
           {timeline.clips.map((c) => {
             const tr = timeline.tracks.find((t) => t.id === c.trackId);
             const leftPct = Math.max(0, Math.min(100, (c.startSec / durationSec) * 100));

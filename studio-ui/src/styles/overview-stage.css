@@ -1,0 +1,543 @@
+/* Vmotion Studio v2 — Cinema Stage, Direct Manipulation & Final Overview Polish
+ * Owned exclusively by stage-overview; imported by ViewportOverlay & OverviewStoryboardDeck.
+ */
+
+/* ── 1. A/B Split-Screen "原片 vs 成片" Wipe Comparison ── */
+.vp-ab-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.vp-ab-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+.vp-ab-toggle.active {
+  color: #e8f4ff;
+  background: rgba(76, 134, 196, 0.24);
+  border-color: rgba(125, 176, 227, 0.62);
+}
+
+.vp-ab-stage {
+  position: absolute;
+  z-index: 9;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+/* Native-host visual cue on the ungraded left half */
+.vp-ab-native-raw-tint {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(18, 20, 26, 0.08);
+  backdrop-filter: saturate(0.72) contrast(0.92) brightness(0.96);
+  -webkit-backdrop-filter: saturate(0.72) contrast(0.92) brightness(0.96);
+  pointer-events: none;
+}
+
+.vp-ab-badge {
+  position: absolute;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(14, 15, 19, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #dcdce2;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+.vp-ab-badge.left {
+  left: 8px;
+  color: #c7c9d1;
+}
+.vp-ab-badge.right {
+  right: 8px;
+  color: #dcecff;
+  border-color: rgba(125, 176, 227, 0.42);
+}
+.vp-ab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8a8e99;
+  flex-shrink: 0;
+}
+.vp-ab-badge.right .vp-ab-dot {
+  background: #6ec4ad;
+  box-shadow: 0 0 6px rgba(110, 196, 173, 0.7);
+}
+
+.vp-ab-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  margin-left: -12px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.vp-ab-divider.passthrough {
+  pointer-events: none;
+}
+.vp-ab-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: rgba(240, 244, 250, 0.88);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 10px rgba(76, 134, 196, 0.35);
+}
+.vp-ab-knob {
+  position: relative;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(20, 22, 28, 0.94);
+  border: 1.5px solid rgba(235, 242, 252, 0.9);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f0f4fa;
+  font-size: 9px;
+  letter-spacing: -1px;
+  transition: transform var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.vp-ab-divider:hover .vp-ab-knob,
+.vp-ab-divider.dragging .vp-ab-knob {
+  transform: scale(1.08);
+  border-color: #7db0e3;
+  background: #1c2432;
+}
+.vp-ab-ratio-pill {
+  position: absolute;
+  bottom: calc(50% + 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: rgba(15, 17, 22, 0.94);
+  border: 1px solid rgba(125, 176, 227, 0.52);
+  color: #e6f0fa;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+/* ── 2. Live Gizmo Numeric Telemetry HUD ── */
+.vp-gizmo-hud {
+  position: absolute;
+  z-index: 15;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: rgba(16, 18, 24, 0.94);
+  border: 1px solid rgba(125, 176, 227, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  color: #eef3fa;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.vp-gizmo-hud.snapped {
+  border-color: rgba(110, 196, 173, 0.8);
+}
+.vp-gizmo-hud-mode {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(76, 134, 196, 0.28);
+  color: #9fc8ef;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.vp-gizmo-hud-delta {
+  color: #8f9bb0;
+  font-size: 10px;
+}
+.vp-gizmo-hud-snap {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(52, 138, 116, 0.28);
+  color: #7ee0c6;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+/* ── 3. Armed AI Mask Framing (Q Box / W Brush) ── */
+@keyframes vpArmPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.vp-arm-frame {
+  position: absolute;
+  inset: 7px;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 3px;
+}
+.vp-arm-frame.box {
+  border: 1px dashed rgba(110, 196, 173, 0.42);
+  box-shadow: inset 0 0 26px rgba(52, 138, 116, 0.12);
+}
+.vp-arm-frame.brush {
+  border: 1px dashed rgba(224, 108, 104, 0.46);
+  box-shadow: inset 0 0 26px rgba(201, 72, 68, 0.13);
+}
+.vp-arm-frame.idle {
+  animation: vpArmPulse 2.4s ease-in-out infinite;
+}
+
+.vp-arm-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-style: solid;
+  border-width: 0;
+}
+.vp-arm-frame.box .vp-arm-corner {
+  border-color: rgba(110, 196, 173, 0.92);
+}
+.vp-arm-frame.brush .vp-arm-corner {
+  border-color: rgba(226, 114, 110, 0.94);
+}
+.vp-arm-corner.tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 2px; }
+.vp-arm-corner.tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 2px; }
+.vp-arm-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 2px; }
+.vp-arm-corner.br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 2px; }
+
+.vp-arm-badge {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: rgba(14, 16, 21, 0.86);
+  font-size: 10px;
+  font-weight: 500;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.vp-arm-frame.box .vp-arm-badge {
+  border: 1px solid rgba(110, 196, 173, 0.5);
+  color: #9fe6d2;
+}
+.vp-arm-frame.brush .vp-arm-badge {
+  border: 1px solid rgba(226, 114, 110, 0.55);
+  color: #f4b2af;
+}
+.vp-arm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.vp-arm-frame.box .vp-arm-dot {
+  background: #6ec4ad;
+  box-shadow: 0 0 7px rgba(110, 196, 173, 0.85);
+}
+.vp-arm-frame.brush .vp-arm-dot {
+  background: #e2726e;
+  box-shadow: 0 0 7px rgba(226, 114, 110, 0.85);
+}
+
+/* Subtle Hand Tool Reset Hint Pill */
+.vp-hand-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  z-index: 8;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(16, 17, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  pointer-events: none;
+}
+
+/* ── 4. ViewportHud: Editable Timecode & Overview Chapter Stepping ── */
+.resolve-transport-row.is-overview {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.vp-tc-btn {
+  cursor: text;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.vp-tc-btn:hover {
+  border-color: var(--border-strong);
+  background: #1d1e24;
+  color: #ffffff;
+}
+
+.vp-tc-input {
+  width: 108px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: #111318;
+  border: 1px solid var(--accent-blue);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  outline: none;
+  box-shadow: 0 0 0 1px rgba(76, 134, 196, 0.35);
+}
+.vp-tc-input.error {
+  border-color: var(--accent-red);
+  box-shadow: 0 0 0 1px rgba(201, 72, 68, 0.45);
+}
+
+.vp-chapter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 23px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.vp-chapter-btn:hover:not(:disabled) {
+  background: var(--bg-elevated-2);
+  border-color: var(--border-strong);
+  color: #ffffff;
+}
+.vp-rehearse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 3px;
+  background: rgba(52, 138, 116, 0.18);
+  border: 1px solid rgba(110, 196, 173, 0.45);
+  color: #9fe6d2;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.vp-rehearse-btn:hover {
+  background: rgba(52, 138, 116, 0.3);
+  border-color: rgba(110, 196, 173, 0.72);
+  color: #d6fff3;
+}
+
+/* ── 5. Overview Deliver Inspector: Compact Bitrate/Size Readout & Snapshot Action ── */
+.ov-deliver-compact .ov-check-list {
+  gap: 4px;
+}
+.ov-deliver-compact .card-collapse-head {
+  padding: 5px 10px;
+}
+.ov-deliver-compact .card-collapse-body {
+  padding: 6px 10px 7px;
+  gap: 5px;
+}
+.ov-deliver-compact .select-input {
+  padding: 3px 6px;
+}
+
+.ov-est-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.ov-est-tile {
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ov-est-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+.ov-est-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-est-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.ov-deliver-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.ov-export-btn,
+.ov-snapshot-btn {
+  width: 100%;
+  height: 27px;
+  padding: 0 7px;
+  justify-content: center;
+  font-size: 10.5px;
+}
+.ov-snapshot-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 2px;
+  background: rgba(52, 138, 116, 0.16);
+  border: 1px solid rgba(110, 196, 173, 0.38);
+  color: #9fe6d2;
+  font-size: 9.5px;
+}
+.ov-snapshot-feedback.error {
+  background: rgba(201, 72, 68, 0.16);
+  border-color: rgba(226, 114, 110, 0.42);
+  color: #f3b5b2;
+}
+.ov-snapshot-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 6. Overview Storyboard Deck: Opaque Badges, Duration Tag & Active Card Progress Bar ── */
+.ov-deck .ov-storyboard-row {
+  padding: 6px 10px 5px;
+}
+.ov-story-card {
+  position: relative;
+}
+.ov-deck .ov-thumb-wrap {
+  aspect-ratio: auto;
+  height: 76px;
+  flex-shrink: 0;
+}
+.ov-deck .ov-story-meta {
+  padding: 3px 6px 6px;
+}
+.ov-thumb-tc {
+  background: rgba(10, 12, 16, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  line-height: 1.25;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+.ov-thumb-ae {
+  background: rgba(34, 64, 102, 0.92) !important;
+  border: 1px solid rgba(125, 176, 227, 0.48);
+  line-height: 1.25;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+.ov-thumb-dur {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(10, 12, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #d4dae6;
+  font-size: 8.5px;
+  line-height: 1.25;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.ov-card-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 3;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  pointer-events: none;
+}
+.ov-story-card.active .ov-card-progress-track {
+  background: rgba(76, 134, 196, 0.18);
+}
+.ov-card-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #4c86c4 0%, #6ec4ad 100%);
+  transition: width 70ms linear;
+}
+.ov-card-progress-fill::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #f0f6ff;
+}
+
+.ov-master-chapter-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
