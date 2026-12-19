@@ -136,7 +136,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
           type="button"
           role="tab"
           aria-selected={activeTab === 'properties'}
-          className={`inspector-tab ${activeTab === 'properties' ? 'active' : ''}`}
+          className={`inspector-tab tab-properties ${activeTab === 'properties' ? 'active' : ''}`}
           onClick={() => onTabChange('properties')}
         >
           {page === 'overview' ? '成片与交付' : '属性检查器'}
@@ -145,7 +145,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
           type="button"
           role="tab"
           aria-selected={activeTab === 'copilot'}
-          className={`inspector-tab ${activeTab === 'copilot' ? 'active' : ''}`}
+          className={`inspector-tab tab-copilot ${activeTab === 'copilot' ? 'active' : ''}`}
           onClick={() => onTabChange('copilot')}
         >
           <span>AI 协同</span>

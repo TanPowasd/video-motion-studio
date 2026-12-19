@@ -24,10 +24,14 @@
   --glass-bg-strong: #26262a;
   --glass-border: #3a3a42;
 
-  /* Subtle architectural dividers (zero bright web borders) */
+  /* Subtle architectural dividers & studio micro-contrast (zero loud web borders) */
   --border: #131315;
   --border-subtle: #313138;
   --border-strong: #45454e;
+  --border-hairline: rgba(255, 255, 255, 0.05);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --specular-top-strong: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --inner-recess: inset 0 1px 2px rgba(0, 0, 0, 0.34);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.65);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.78);
 

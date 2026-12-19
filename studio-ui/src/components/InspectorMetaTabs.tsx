@@ -24,6 +24,12 @@ const STATUS_LABEL: Record<string, string> = {
   done: '已完成',
 };
 
+const MASK_LABEL: Record<string, string> = {
+  box: '框选',
+  brush: '涂抹',
+  point: '点选',
+};
+
 export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
   state,
   onArmViewportTool,
@@ -73,17 +79,9 @@ export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
           </button>
         </div>
         {state.overrides.length > 0 && (
-          <div
-            className="field-row"
-            style={{
-              padding: '6px 8px',
-              background: 'var(--bg-input)',
-              borderRadius: 3,
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
+          <div className="copilot-override-strip">
             <span className="card-sub" style={{ color: 'var(--text-primary)' }}>
-              有 <strong>{state.overrides.length}</strong> 处可视化微调可写回源码
+              <strong>{state.overrides.length}</strong> 处可视化微调待写回
             </span>
             <button type="button" className="pill-btn primary" style={{ height: 21, padding: '0 7px', fontSize: 10 }} onClick={onOpenWriteback}>
               <DiffIcon size={10} /> 审阅写回
@@ -94,7 +92,7 @@ export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
 
       {/* 2. Hot-Reload Error (Auto-surfaced on top when broken) */}
       {hasHotErr && state.diagnostics.hotReloadError && (
-        <div className="card" style={{ background: '#261717', borderBottomColor: 'rgba(201,72,68,0.4)' }}>
+        <div className="card copilot-error-card">
           <div className="card-title" style={{ color: '#f0b2b0' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <AlertIcon size={12} /> 热重载编译错误（已保留上一健康帧）
@@ -109,124 +107,135 @@ export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
 
       {/* 3. Active Inbox Queue */}
       <CollapsibleCard
-        title={`待处理批注 (${pendingItems.length})`}
+        title={`协同批注队列 (${pendingItems.length})`}
         defaultOpen
         right={
-          doneItems.length > 0 ? <span className="card-sub">已完成 {doneItems.length}</span> : undefined
+          doneItems.length > 0 ? <span className="card-sub mono">已完成 {doneItems.length}</span> : undefined
         }
       >
         {state.inbox.length === 0 ? (
-          <div className="card-sub">
+          <div className="card-sub" style={{ lineHeight: 1.5 }}>
             按 <span className="kbd">Q</span> 在画面框选问题区域，即可创建结构化批注交给外部 AI，或一键复制指令。
           </div>
         ) : (
-          state.inbox.map((req) => {
-            const draft = customReplies[req.id] ?? '';
-            return (
-              <div
-                key={req.id}
-                style={{
-                  padding: 8,
-                  background: '#1c1c20',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 3,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                }}
-              >
-                <div className="field-row">
-                  <button
-                    type="button"
-                    className="resolve-tl-tool mono"
-                    style={{ height: 19, padding: '0 5px', fontSize: 10 }}
-                    onClick={() => onSeekFrame(req.frame)}
-                    title="跳转到该批注所在帧"
-                  >
-                    {req.id} · F{req.frame}
-                  </button>
-                  <span className={`tag ${req.status === 'question' ? 'amber' : req.status === 'done' ? 'green' : 'cyan'}`}>
-                    {STATUS_LABEL[req.status] ?? req.status}
-                  </span>
-                </div>
-
-                <div style={{ fontSize: 11.5, color: 'var(--text-primary)', lineHeight: 1.45 }}>
-                  {req.prompt}
-                </div>
-
-                <div className="mono card-sub">
-                  {req.hitNodeId ?? '当前视口'} · {req.sourceRef ?? state.project.entryFile}
-                </div>
-
-                {req.question && (
-                  <div className="inbox-question-box">
-                    <div style={{ fontSize: 11, fontWeight: 500, color: '#ebc074' }}>
-                      {req.question.prompt}
-                    </div>
-                    {req.question.options.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="pill-btn"
-                        style={{
-                          justifyContent: 'flex-start',
-                          height: 'auto',
-                          padding: '5px 8px',
-                          whiteSpace: 'normal',
-                          textAlign: 'left',
-                        }}
-                        onClick={() => onAnswerInboxQuestion(req.id, req.question!.id, opt.label)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <input
-                        type="text"
-                        className="text-input"
-                        placeholder="输入自定义补充回复…"
-                        value={draft}
-                        onChange={(e) => setCustomReplies((prev) => ({ ...prev, [req.id]: e.target.value }))}
-                      />
-                      <button
-                        type="button"
-                        className="pill-btn cyan"
-                        disabled={!draft.trim()}
-                        onClick={() => {
-                          onAnswerInboxQuestion(req.id, req.question!.id, draft.trim());
-                          setCustomReplies((prev) => ({ ...prev, [req.id]: '' }));
-                        }}
-                      >
-                        回复
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {req.summary && (
-                  <div className="card-sub" style={{ color: 'var(--accent-ai-text)' }}>
-                    {req.summary}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="resolve-tl-tool"
-                    onClick={() => onCopyPrompt(buildStructuredPrompt(req))}
-                    title="未连接 MCP 时可直接复制结构化指令贴给任意外部 AI"
-                  >
-                    <CopyIcon size={10} /> 复制指令
-                  </button>
-                  {req.status !== 'done' && (
-                    <button type="button" className="resolve-tl-tool" onClick={() => onResolveInbox(req.id)}>
-                      标记完成
+          <div className="copilot-card-list">
+            {state.inbox.map((req) => {
+              const draft = customReplies[req.id] ?? '';
+              const tc = formatTimecode(req.frame, state.transport.fps);
+              const isDone = req.status === 'done';
+              return (
+                <article
+                  key={req.id}
+                  className={`copilot-card status-${req.status} ${isDone ? 'is-done' : ''}`}
+                >
+                  {/* Card Header: Timeline Badge + Status Dot & Timestamp */}
+                  <div className="copilot-card-head">
+                    <button
+                      type="button"
+                      className="copilot-tc-badge mono"
+                      onClick={() => onSeekFrame(req.frame)}
+                      title={`点击跳转到第 ${req.frame} 帧 (${tc})`}
+                    >
+                      <span className="copilot-tc-frame">F{req.frame}</span>
+                      <span className="copilot-tc-sep">·</span>
+                      <span>{tc}</span>
                     </button>
+
+                    <div className="copilot-status-wrap">
+                      <span className={`copilot-status-pill status-${req.status}`}>
+                        <span className={`copilot-status-dot status-${req.status}`} />
+                        {STATUS_LABEL[req.status] ?? req.status}
+                      </span>
+                      {req.createdAt && (
+                        <span className="copilot-time mono">{req.createdAt}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Prompt Body */}
+                  <div className="copilot-prompt">{req.prompt}</div>
+
+                  {/* Source & Node Metadata */}
+                  <div className="copilot-source-row mono">
+                    <span className="copilot-mask-chip">{MASK_LABEL[req.maskKind] ?? req.maskKind}</span>
+                    <span className="copilot-source-path" title={`${req.hitNodeId ?? '当前视口'} · ${req.sourceRef ?? state.project.entryFile}`}>
+                      {req.hitNodeId ?? '当前视口'} · {req.sourceRef ?? state.project.entryFile}
+                    </span>
+                  </div>
+
+                  {/* Interactive Question Prompt */}
+                  {req.question && (
+                    <div className="inbox-question-box">
+                      <div style={{ fontSize: 10.5, fontWeight: 500, color: '#ebc074' }}>
+                        {req.question.prompt}
+                      </div>
+                      <div className="copilot-q-options">
+                        {req.question.options.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className="pill-btn copilot-q-opt"
+                            onClick={() => onAnswerInboxQuestion(req.id, req.question!.id, opt.label)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        <input
+                          type="text"
+                          className="text-input"
+                          placeholder="输入自定义补充回复…"
+                          value={draft}
+                          onChange={(e) => setCustomReplies((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                        />
+                        <button
+                          type="button"
+                          className="pill-btn cyan"
+                          disabled={!draft.trim()}
+                          onClick={() => {
+                            onAnswerInboxQuestion(req.id, req.question!.id, draft.trim());
+                            setCustomReplies((prev) => ({ ...prev, [req.id]: '' }));
+                          }}
+                        >
+                          回复
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </div>
-              </div>
-            );
-          })
+
+                  {req.summary && (
+                    <div className="copilot-summary">
+                      {req.summary}
+                    </div>
+                  )}
+
+                  {/* Clean Dedicated Action Bar */}
+                  <div className="copilot-actions">
+                    <button
+                      type="button"
+                      className="copilot-action-btn"
+                      onClick={() => onCopyPrompt(buildStructuredPrompt(req))}
+                      title="未连接 MCP 时可直接复制结构化指令贴给任意外部 AI"
+                    >
+                      <CopyIcon size={10} /> 复制指令
+                    </button>
+                    {!isDone ? (
+                      <button
+                        type="button"
+                        className="copilot-action-btn resolve"
+                        onClick={() => onResolveInbox(req.id)}
+                      >
+                        标记完成
+                      </button>
+                    ) : (
+                      <span className="copilot-done-chip mono">#{req.id} 已归档</span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
       </CollapsibleCard>
 
@@ -248,15 +257,21 @@ export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
         }
       >
         <div className="field-row">
-          <span className="card-sub">热重载守护 (&lt;50ms)</span>
+          <span className="card-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span className={`copilot-audit-dot ${hasHotErr ? 'err' : 'ok'}`} />
+            热重载守护 (&lt;50ms)
+          </span>
           <span className={`tag ${hasHotErr ? 'crimson' : 'green'}`}>
             {hasHotErr ? '有错误' : '正常'}
           </span>
         </div>
 
         <div className="field-row">
-          <span className="card-sub">位级确定性校验</span>
-          <span className={`tag ${state.diagnostics.lastDeterminismDiff === 0 ? 'green' : ''}`}>
+          <span className="card-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <span className={`copilot-audit-dot ${state.diagnostics.lastDeterminismDiff === 0 ? 'ok' : 'idle'}`} />
+            位级确定性校验
+          </span>
+          <span className={`tag mono ${state.diagnostics.lastDeterminismDiff === 0 ? 'green' : ''}`}>
             {state.diagnostics.lastDeterminismDiff === null
               ? '未运行'
               : `max_diff = ${state.diagnostics.lastDeterminismDiff}`}
@@ -274,15 +289,7 @@ export const InspectorMetaTabs: React.FC<InspectorMetaTabsProps> = ({
           </div>
         ))}
 
-        <div
-          style={{
-            borderTop: '1px solid var(--border)',
-            paddingTop: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}
-        >
+        <div className="copilot-trust-divider">
           <div className="field-row">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: 'var(--text-primary)' }}>
               <ShieldIcon size={11} /> 目录安全策略

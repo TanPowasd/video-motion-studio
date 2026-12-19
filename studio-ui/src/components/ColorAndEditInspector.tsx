@@ -15,12 +15,45 @@ export interface ColorWheelProps {
   rgb: [number, number, number];
   neutral: number;
   size?: number;
+  showMaster?: boolean;
   onChange: (next: [number, number, number]) => void;
 }
 
-export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, size = 86, onChange }) => {
+function clampChannel(val: number, neutral: number): number {
+  const lo = neutral === 0 ? -0.45 : 0.15;
+  const hi = neutral === 0 ? 0.45 : 2.15;
+  return Number(Math.max(lo, Math.min(hi, val)).toFixed(3));
+}
+
+function formatWheelNum(val: number, neutral: number): string {
+  if (neutral === 0) {
+    const rounded = Math.abs(val) < 0.004 ? 0 : val;
+    return `${rounded >= 0 ? '+' : ''}${rounded.toFixed(2)}`;
+  }
+  return val.toFixed(2);
+}
+
+export const ColorWheel: React.FC<ColorWheelProps> = ({
+  label,
+  rgb,
+  neutral,
+  size = 86,
+  showMaster = false,
+  onChange,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
+  const lumaDragRef = useRef<{ startX: number; startLuma: number; baseChroma: [number, number, number] } | null>(null);
+  const channelDragRef = useRef<{ idx: 0 | 1 | 2; startX: number; startVal: number } | null>(null);
+  const [lumaActive, setLumaActive] = useState(false);
+
+  const baseLuma = (rgb[0] + rgb[1] + rgb[2]) / 3;
+  const lumaSpan = neutral === 0 ? 0.35 : 0.65;
+  const lumaNorm = Math.max(-1, Math.min(1, (baseLuma - neutral) / lumaSpan));
+  const isModified =
+    Math.abs(rgb[0] - neutral) > 0.004 ||
+    Math.abs(rgb[1] - neutral) > 0.004 ||
+    Math.abs(rgb[2] - neutral) > 0.004;
 
   const dx = Math.max(-1, Math.min(1, (rgb[0] - rgb[2]) * 1.4));
   const dy = Math.max(-1, Math.min(1, ((rgb[0] + rgb[2]) * 0.5 - rgb[1]) * 1.4));
@@ -40,6 +73,7 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
     const cy = size / 2;
     const r = size / 2 - 3;
 
+    // Color spectrum wheel
     for (let deg = 0; deg < 360; deg += 2) {
       const a0 = ((deg - 1) * Math.PI) / 180;
       const a1 = ((deg + 2) * Math.PI) / 180;
@@ -47,21 +81,29 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, a0, a1);
       ctx.closePath();
-      ctx.fillStyle = `hsl(${deg}, 72%, 46%)`;
+      ctx.fillStyle = `hsl(${deg}, 70%, 45%)`;
       ctx.fill();
     }
 
     const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
-    grad.addColorStop(0, '#1B1B1E');
-    grad.addColorStop(0.72, 'rgba(27, 27, 30, 0.8)');
-    grad.addColorStop(1, 'rgba(27, 27, 30, 0.12)');
+    grad.addColorStop(0, '#1A1A1E');
+    grad.addColorStop(0.7, 'rgba(26, 26, 30, 0.82)');
+    grad.addColorStop(0.92, 'rgba(26, 26, 30, 0.24)');
+    grad.addColorStop(1, 'rgba(26, 26, 30, 0.08)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
+    // Subtle machined rim ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     // DaVinci Resolve precision crosshair + neutral inner ring
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - r, cy);
@@ -77,14 +119,22 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
 
     const px = cx + dx * (r - 7);
     const py = cy + dy * (r - 7);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(px, py);
     ctx.stroke();
 
+    // Center dot
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Active chroma puck
     ctx.fillStyle = '#141518';
-    ctx.strokeStyle = '#ff8a5b';
+    ctx.strokeStyle = isModified ? '#ff9364' : '#c8c8d2';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(px, py, 4.4, 0, Math.PI * 2);
@@ -92,20 +142,116 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
     ctx.stroke();
 
     ctx.restore();
-  }, [dx, dy, size]);
+  }, [dx, dy, size, isModified]);
 
   const applyPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
-    const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
-    const rVal = Number((neutral + nx * 0.25 + ny * 0.12).toFixed(3));
-    const gVal = Number((neutral - ny * 0.22).toFixed(3));
-    const bVal = Number((neutral - nx * 0.25 + ny * 0.12).toFixed(3));
-    onChange([rVal, gVal, bVal]);
+    let nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    let ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    const len = Math.hypot(nx, ny);
+    if (len > 1) {
+      nx /= len;
+      ny /= len;
+    }
+    // Zero-sum chromatic offsets preserve current Luma Master offset!
+    const rOff = nx * 0.24 + ny * 0.12;
+    const gOff = -ny * 0.24;
+    const bOff = -nx * 0.24 + ny * 0.12;
+    onChange([
+      clampChannel(baseLuma + rOff, neutral),
+      clampChannel(baseLuma + gOff, neutral),
+      clampChannel(baseLuma + bOff, neutral),
+    ]);
   };
 
+  const handleLumaDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setLumaActive(true);
+    lumaDragRef.current = {
+      startX: e.clientX,
+      startLuma: baseLuma,
+      baseChroma: [rgb[0] - baseLuma, rgb[1] - baseLuma, rgb[2] - baseLuma],
+    };
+  };
+
+  const handleLumaMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = lumaDragRef.current;
+    if (!drag) return;
+    const fine = e.shiftKey ? 0.25 : 1;
+    const sensitivity = (lumaSpan / 72) * fine;
+    const nextLuma = Math.max(
+      neutral - lumaSpan,
+      Math.min(neutral + lumaSpan, drag.startLuma + (e.clientX - drag.startX) * sensitivity),
+    );
+    onChange([
+      clampChannel(nextLuma + drag.baseChroma[0], neutral),
+      clampChannel(nextLuma + drag.baseChroma[1], neutral),
+      clampChannel(nextLuma + drag.baseChroma[2], neutral),
+    ]);
+  };
+
+  const handleLumaUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!lumaDragRef.current) return;
+    lumaDragRef.current = null;
+    setLumaActive(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const resetLumaOnly = () => {
+    const chroma: [number, number, number] = [rgb[0] - baseLuma, rgb[1] - baseLuma, rgb[2] - baseLuma];
+    onChange([
+      clampChannel(neutral + chroma[0], neutral),
+      clampChannel(neutral + chroma[1], neutral),
+      clampChannel(neutral + chroma[2], neutral),
+    ]);
+  };
+
+  const handleChannelDown = (idx: 0 | 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    channelDragRef.current = { idx, startX: e.clientX, startVal: rgb[idx] };
+  };
+
+  const handleChannelMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = channelDragRef.current;
+    if (!drag) return;
+    const fine = e.shiftKey ? 0.25 : 1;
+    const nextVal = clampChannel(drag.startVal + (e.clientX - drag.startX) * 0.004 * fine, neutral);
+    const next: [number, number, number] = [rgb[0], rgb[1], rgb[2]];
+    next[drag.idx] = nextVal;
+    onChange(next);
+  };
+
+  const handleChannelUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!channelDragRef.current) return;
+    channelDragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const fillLeftPct = lumaNorm >= 0 ? 50 : 50 + lumaNorm * 50;
+  const fillWidthPct = Math.abs(lumaNorm) * 50;
+  const thumbPct = 50 + lumaNorm * 46;
+
   return (
-    <div className="wheel-box">
+    <div className={`wheel-box ${showMaster ? 'with-master' : ''}`}>
+      <div className="wheel-head">
+        <span className="wheel-label">{label}</span>
+        {showMaster && (
+          <button
+            type="button"
+            className={`wheel-reset-btn ${isModified ? 'visible' : ''}`}
+            title={`复位 ${label}`}
+            onClick={() => onChange([neutral, neutral, neutral])}
+            tabIndex={isModified ? 0 : -1}
+          >
+            ↺
+          </button>
+        )}
+      </div>
+
       <canvas
         ref={canvasRef}
         className="wheel-canvas"
@@ -124,7 +270,59 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({ label, rgb, neutral, siz
         onDoubleClick={() => onChange([neutral, neutral, neutral])}
         title="拖动调色 · 双击复位"
       />
-      <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--text-secondary)' }}>{label}</span>
+
+      {showMaster && (
+        <>
+          {/* DaVinci Resolve-style Knurled Luma Master Brightness Wheel/Bar */}
+          <div
+            className={`wheel-luma-bar ${lumaActive ? 'active' : ''}`}
+            onPointerDown={handleLumaDown}
+            onPointerMove={handleLumaMove}
+            onPointerUp={handleLumaUp}
+            onPointerCancel={handleLumaUp}
+            onDoubleClick={resetLumaOnly}
+            title={`Luma 主亮度 (${formatWheelNum(baseLuma, neutral)}) · 左右拖动微调 · Shift 精细 · 双击复位`}
+          >
+            <div className="wheel-luma-grooves" />
+            <div className="wheel-luma-center-tick" />
+            {fillWidthPct > 0.5 && (
+              <div
+                className="wheel-luma-fill"
+                style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
+              />
+            )}
+            <div className="wheel-luma-thumb" style={{ left: `${thumbPct}%` }} />
+            <span className="wheel-luma-tag mono">Y {formatWheelNum(baseLuma, neutral)}</span>
+          </div>
+
+          {/* Crisp R / G / B Numeric Micro-Readout */}
+          <div className="wheel-rgb-row mono">
+            {([
+              { ch: 'R', idx: 0 as const, cls: 'r' },
+              { ch: 'G', idx: 1 as const, cls: 'g' },
+              { ch: 'B', idx: 2 as const, cls: 'b' },
+            ]).map((item) => (
+              <div
+                key={item.ch}
+                className={`wheel-rgb-cell ${item.cls}`}
+                onPointerDown={(e) => handleChannelDown(item.idx, e)}
+                onPointerMove={handleChannelMove}
+                onPointerUp={handleChannelUp}
+                onPointerCancel={handleChannelUp}
+                onDoubleClick={() => {
+                  const next: [number, number, number] = [rgb[0], rgb[1], rgb[2]];
+                  next[item.idx] = neutral;
+                  onChange(next);
+                }}
+                title={`${label} ${item.ch} 通道 · 左右拖动微调 · 双击复位`}
+              >
+                <span className={`wheel-rgb-key ${item.cls}`}>{item.ch}</span>
+                <span className="wheel-rgb-val">{formatWheelNum(rgb[item.idx], neutral)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 };
@@ -139,17 +337,18 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
   const curveRef = useRef<HTMLCanvasElement | null>(null);
 
   const curveColors: Record<keyof CurveChannels, string> = {
-    luma: '#F1F4FA',
-    r: '#F43F5E',
-    g: '#34D399',
-    b: '#38BDF8',
+    luma: '#E8EBF2',
+    r: '#E55B5B',
+    g: '#4BC98A',
+    b: '#4CA6EE',
   };
 
   useEffect(() => {
     const canvas = curveRef.current;
     if (!canvas) return;
-    const w = 310;
-    const h = 126;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(220, Math.floor(rect.width || 274));
+    const h = Math.max(104, Math.floor(rect.height || 116));
     const dpr = window.devicePixelRatio || 1;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -158,20 +357,23 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#0C0F17';
+    ctx.fillStyle = '#141417';
     ctx.fillRect(0, 0, w, h);
 
     // Subtle 4x4 grid + neutral diagonal
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+    ctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
+      const gx = Math.round((w * i) / 4) + 0.5;
+      const gy = Math.round((h * i) / 4) + 0.5;
       ctx.beginPath();
-      ctx.moveTo((w * i) / 4, 0);
-      ctx.lineTo((w * i) / 4, h);
-      ctx.moveTo(0, (h * i) / 4);
-      ctx.lineTo(w, (h * i) / 4);
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.13)';
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(0, h);
@@ -181,9 +383,9 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
 
     const pts = [...state.curves[curveChannel]].sort((a, b) => a.x - b.x);
     ctx.strokeStyle = curveColors[curveChannel];
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.9;
     ctx.shadowColor = curveColors[curveChannel];
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = 5;
     ctx.beginPath();
     pts.forEach((p, i) => {
       const px = p.x * w;
@@ -199,11 +401,11 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
     ctx.shadowBlur = 0;
 
     for (const p of pts) {
-      ctx.fillStyle = '#0C0F17';
+      ctx.fillStyle = '#141417';
       ctx.strokeStyle = curveColors[curveChannel];
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.7;
       ctx.beginPath();
-      ctx.arc(p.x * w, (1 - p.y) * h, 4.2, 0, Math.PI * 2);
+      ctx.arc(p.x * w, (1 - p.y) * h, 3.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -348,9 +550,9 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           }
         >
           <div className="wheels-row">
-            <ColorWheel label="暗部" rgb={grade.lift} neutral={0} onChange={(lift) => onPatch({ grade: { ...grade, lift } }, 'clip:grade:lift')} />
-            <ColorWheel label="中灰" rgb={grade.gamma} neutral={1} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } }, 'clip:grade:gamma')} />
-            <ColorWheel label="高光" rgb={grade.gain} neutral={1} onChange={(gain) => onPatch({ grade: { ...grade, gain } }, 'clip:grade:gain')} />
+            <ColorWheel label="暗部" rgb={grade.lift} neutral={0} size={74} onChange={(lift) => onPatch({ grade: { ...grade, lift } }, 'clip:grade:lift')} />
+            <ColorWheel label="中灰" rgb={grade.gamma} neutral={1} size={74} onChange={(gamma) => onPatch({ grade: { ...grade, gamma } }, 'clip:grade:gamma')} />
+            <ColorWheel label="高光" rgb={grade.gain} neutral={1} size={74} onChange={(gain) => onPatch({ grade: { ...grade, gain } }, 'clip:grade:gain')} />
           </div>
           <div className="field-grid-2">
             <ScrubNumber label="对比度" value={grade.contrast} min={0.5} max={1.8} step={0.02} precision={2} defaultValue={1} onChange={(contrast) => onPatch({ grade: { ...grade, contrast } }, 'clip:grade:contrast')} />
@@ -484,10 +686,10 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           </div>
           <div className="scope-bars" title="RGB 与亮度分量">
             {[
-              { label: 'Y', val: scopes.lumaMean, color: '#EEF2F8' },
-              { label: 'R', val: scopes.rMean, color: '#F43F5E' },
-              { label: 'G', val: scopes.gMean, color: '#34D399' },
-              { label: 'B', val: scopes.bMean, color: '#38BDF8' },
+              { label: 'Y', val: scopes.lumaMean, color: '#DCE0E8' },
+              { label: 'R', val: scopes.rMean, color: '#E55B5B' },
+              { label: 'G', val: scopes.gMean, color: '#4BC98A' },
+              { label: 'B', val: scopes.bMean, color: '#4CA6EE' },
             ].map((b) => (
               <div key={b.label} className="scope-col">
                 <div className="scope-fill" style={{ height: `${Math.round(b.val * 100)}%`, background: b.color }} />
@@ -497,8 +699,8 @@ export const ColorAndEditInspector: React.FC<ColorAndEditInspectorProps> = ({
           </div>
         </div>
         <div className="field-row mono card-sub">
-          <span>暗部裁切: {scopes.blackClipPct.toFixed(1)}%</span>
-          <span>高光裁切: {scopes.whiteClipPct.toFixed(1)}%</span>
+          <span>暗部裁切 {scopes.blackClipPct.toFixed(1)}%</span>
+          <span>高光裁切 {scopes.whiteClipPct.toFixed(1)}%</span>
         </div>
       </CollapsibleCard>
     </>
