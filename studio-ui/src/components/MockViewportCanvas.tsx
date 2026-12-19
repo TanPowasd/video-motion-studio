@@ -277,7 +277,7 @@ function renderBaseScene(
     });
     const activeClip =
       playheadVidClip ?? state.timeline.clips.find((c) => c.id === state.timeline.selectedClipId);
-    ctx.fillText(activeClip ? activeClip.label : state.project.name, 0, fh * 0.28);
+    ctx.fillText(activeClip ? activeClip.label : state.project.name, 0, fh * 0.312);
     ctx.textAlign = 'start';
     ctx.restore();
 

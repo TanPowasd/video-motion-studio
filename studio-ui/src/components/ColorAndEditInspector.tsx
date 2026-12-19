@@ -273,9 +273,9 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
 
       {showMaster && (
         <>
-          {/* DaVinci Resolve-style Knurled Luma Master Brightness Wheel/Bar */}
+          {/* DaVinci Resolve-style Knurled Luma Master Wheel Row (Zero Label/Thumb Overlap) */}
           <div
-            className={`wheel-luma-bar ${lumaActive ? 'active' : ''}`}
+            className={`wheel-luma-row ${lumaActive ? 'active' : ''}`}
             onPointerDown={handleLumaDown}
             onPointerMove={handleLumaMove}
             onPointerUp={handleLumaUp}
@@ -283,16 +283,19 @@ export const ColorWheel: React.FC<ColorWheelProps> = ({
             onDoubleClick={resetLumaOnly}
             title={`Luma 主亮度 (${formatWheelNum(baseLuma, neutral)}) · 左右拖动微调 · Shift 精细 · 双击复位`}
           >
-            <div className="wheel-luma-grooves" />
-            <div className="wheel-luma-center-tick" />
-            {fillWidthPct > 0.5 && (
-              <div
-                className="wheel-luma-fill"
-                style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
-              />
-            )}
-            <div className="wheel-luma-thumb" style={{ left: `${thumbPct}%` }} />
-            <span className="wheel-luma-tag mono">Y {formatWheelNum(baseLuma, neutral)}</span>
+            <span className="wheel-luma-key mono">Y</span>
+            <div className="wheel-luma-bar">
+              <div className="wheel-luma-grooves" />
+              <div className="wheel-luma-center-tick" />
+              {fillWidthPct > 0.5 && (
+                <div
+                  className="wheel-luma-fill"
+                  style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
+                />
+              )}
+              <div className="wheel-luma-thumb" style={{ left: `${thumbPct}%` }} />
+            </div>
+            <span className="wheel-luma-val mono">{formatWheelNum(baseLuma, neutral)}</span>
           </div>
 
           {/* Crisp R / G / B Numeric Micro-Readout */}

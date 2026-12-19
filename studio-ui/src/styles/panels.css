@@ -222,72 +222,86 @@
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-/* Knurled Resolve Luma Master Wheel Track */
-.wheel-luma-bar {
-  position: relative;
+/* Knurled Resolve Luma Master Wheel Row (Label + Tactile Track + Value, Zero Overlap) */
+.wheel-luma-row {
   width: 100%;
   height: 18px;
+  padding: 0 5px;
   border-radius: 2px;
   background: #141417;
-  border: 1px solid #32323a;
+  border: 1px solid #303038;
   box-shadow: var(--inner-recess);
   cursor: ew-resize;
-  overflow: hidden;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 5px;
 }
-.wheel-luma-bar:hover,
-.wheel-luma-bar.active { border-color: #50505c; }
+.wheel-luma-row:hover,
+.wheel-luma-row.active { border-color: #50505c; background: #17171c; }
+.wheel-luma-key {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #b8b8c4;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.wheel-luma-bar {
+  position: relative;
+  flex: 1;
+  min-width: 36px;
+  height: 10px;
+  border-radius: 2px;
+  background: #0e0e11;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  pointer-events: none;
+}
 .wheel-luma-grooves {
   position: absolute;
   inset: 1px;
   background: repeating-linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.035) 0px,
-    rgba(255, 255, 255, 0.035) 1px,
+    rgba(255, 255, 255, 0.06) 0px,
+    rgba(255, 255, 255, 0.06) 1px,
     transparent 1px,
-    transparent 5px
+    transparent 4px
   );
   pointer-events: none;
 }
 .wheel-luma-center-tick {
   position: absolute;
   left: 50%;
-  top: 2px;
-  bottom: 2px;
+  top: 1px;
+  bottom: 1px;
   width: 1px;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.24);
   pointer-events: none;
 }
 .wheel-luma-fill {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  background: rgba(122, 178, 230, 0.28);
+  top: 1px;
+  bottom: 1px;
+  background: rgba(122, 178, 230, 0.34);
   pointer-events: none;
 }
 .wheel-luma-thumb {
   position: absolute;
-  top: 1px;
-  bottom: 1px;
+  top: 0;
+  bottom: 0;
   width: 4px;
   margin-left: -2px;
   border-radius: 1px;
-  background: #d8d8e2;
-  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  background: #e2e2ec;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
-.wheel-luma-tag {
-  position: relative;
-  z-index: 2;
+.wheel-luma-val {
+  min-width: 28px;
+  text-align: right;
   font-size: 8.5px;
-  color: rgba(224, 224, 234, 0.72);
-  background: rgba(18, 18, 22, 0.72);
-  padding: 0 4px;
-  border-radius: 2px;
+  color: var(--text-primary);
+  flex-shrink: 0;
   pointer-events: none;
-  line-height: 1.25;
 }
 
 /* R / G / B Numeric Micro-Readout Row */

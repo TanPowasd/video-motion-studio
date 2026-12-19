@@ -471,39 +471,68 @@ export function drawTimelineCanvas({
     }
   }
 
-  // Section & Local markers on ruler
-  for (const m of allMarkers) {
-    const mx = m.timeSec * pxPerSec;
-    const isMarkerHover = hoverMarkerId === m.id;
+  // Section & Local markers on ruler (collision-aware pills; hovered marker always draws cleanly on top)
+  const orderedMarkers = [...allMarkers].sort((a, b) => a.timeSec - b.timeSec);
+  let lastMarkerPillRight = -Infinity;
+  let hoveredMarkerObj: TimelineMarker | null = null;
+
+  for (const m of orderedMarkers) {
+    if (hoverMarkerId === m.id) {
+      hoveredMarkerObj = m;
+      continue;
+    }
+    const mx = Math.max(1, m.timeSec * pxPerSec);
     const isLocal = m.id.startsWith('local-');
 
-    if (isMarkerHover) {
-      ctx.save();
-      ctx.strokeStyle = `${m.color}66`;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
+    ctx.fillStyle = m.color;
+    ctx.fillRect(mx, 13, 2, RULER_H - 13);
+
+    ctx.font = '600 9px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    const lw = ctx.measureText(m.label).width + 9;
+    const pillX = mx + 3;
+    if (pillX >= lastMarkerPillRight + 3) {
+      ctx.fillStyle = pal.markerBg;
       ctx.beginPath();
-      ctx.moveTo(Math.round(mx) + 0.5, RULER_H);
-      ctx.lineTo(Math.round(mx) + 0.5, height);
-      ctx.stroke();
-      ctx.restore();
+      ctx.roundRect(pillX, 13, lw, 10.5, 2.5);
+      ctx.fill();
+      if (isLocal) {
+        ctx.strokeStyle = `${m.color}70`;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      ctx.fillStyle = m.color;
+      ctx.fillText(m.label, pillX + 4, 21);
+      lastMarkerPillRight = pillX + lw;
     }
+  }
+
+  if (hoveredMarkerObj) {
+    const m = hoveredMarkerObj;
+    const mx = Math.max(1, m.timeSec * pxPerSec);
+    ctx.save();
+    ctx.strokeStyle = `${m.color}66`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(mx) + 0.5, RULER_H);
+    ctx.lineTo(Math.round(mx) + 0.5, height);
+    ctx.stroke();
+    ctx.restore();
 
     ctx.fillStyle = m.color;
     ctx.fillRect(mx, 13, 2, RULER_H - 13);
     ctx.font = '600 9px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     const lw = ctx.measureText(m.label).width + 9;
+    const pillX = Math.min(width - lw - 2, mx + 3);
     ctx.fillStyle = pal.markerBg;
     ctx.beginPath();
-    ctx.roundRect(mx + 3, 13, lw, 10.5, 2.5);
+    ctx.roundRect(pillX, 13, lw, 10.5, 2.5);
     ctx.fill();
-    if (isMarkerHover || isLocal) {
-      ctx.strokeStyle = isMarkerHover ? m.color : `${m.color}70`;
-      ctx.lineWidth = isMarkerHover ? 1.2 : 0.8;
-      ctx.stroke();
-    }
+    ctx.strokeStyle = m.color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     ctx.fillStyle = m.color;
-    ctx.fillText(m.label, mx + 7, 21);
+    ctx.fillText(m.label, pillX + 4, 21);
   }
 
   // Work-Area In/Out bracket handles on ruler

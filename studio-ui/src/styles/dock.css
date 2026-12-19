@@ -824,22 +824,24 @@
   pointer-events: none;
 }
 .ae-ruler-tick.minor {
-  height: 5px;
+  height: 3.5px;
   background: rgba(255, 255, 255, 0.1);
 }
 .ae-ruler-tick.major {
-  height: 9px;
+  height: 6px;
   background: rgba(255, 255, 255, 0.24);
 }
 .ae-ruler-tick-label {
   position: absolute;
-  bottom: 9px;
+  bottom: 7px;
   left: 0;
   transform: translateX(-50%);
   font-size: 8.5px;
-  color: #82828e;
+  color: #8b8b98;
+  text-shadow: 0 0 3px #17171b, 0 0 2px #17171b;
   white-space: nowrap;
   line-height: 1;
+  z-index: 3;
 }
 .ae-ruler-tick-label.edge-left { transform: translateX(0); }
 .ae-ruler-tick-label.edge-right { transform: translateX(-100%); }
@@ -849,19 +851,20 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: #e4e4ee;
+  background: rgba(228, 228, 238, 0.42);
   pointer-events: none;
-  z-index: 4;
+  z-index: 2;
 }
 .ae-ruler-playhead-cap {
   position: absolute;
   top: 0;
-  left: -4px;
+  left: -3.5px;
   width: 0;
   height: 0;
-  border-left: 4.5px solid transparent;
-  border-right: 4.5px solid transparent;
-  border-top: 6px solid #7ab2e6;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4.5px solid #7ab2e6;
+  z-index: 5;
 }
 .ae-ruler-scrub-pill {
   position: absolute;
